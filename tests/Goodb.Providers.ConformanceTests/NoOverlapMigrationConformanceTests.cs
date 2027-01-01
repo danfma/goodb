@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Recording;
 using Goodb.Migrations.Status;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -437,6 +438,220 @@ public sealed class NoOverlapMigrationConformanceTests
             await Assert
                 .That((await IndexDrift.StatusAsync(database, Bare, Added)).Standing)
                 .IsEqualTo(Standing.UpToDate);
+        }
+    }
+
+    private const string Leaves = """
+        create postgres::extension btree_gist
+        create module hotel
+
+        create entity Leave {
+          id: Int @primary
+          person: Int
+          first_day: Date
+          last_day: Date
+
+          rules { check(first_day <= last_day) }
+        }
+        """;
+
+    private const string OfDays =
+        "postgres::no_overlap(first_day, last_day, per: person, name: \"one\")";
+
+    private const string WithItsEnd =
+        "postgres::no_overlap(first_day, last_day, per: person, includes_end: true, name: \"one\")";
+
+    private const string RulesOfLeaves =
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+        + "WHERE conrelid = 'hotel.leave'::regclass AND contype = 'x'";
+
+    private const string MadeWithItsEnd =
+        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day, '[]') WITH &&)";
+
+    [Test]
+    public async Task One_with_its_end_is_made_and_another_without_it_takes_its_place()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        string[] texts =
+        [
+            Leaves,
+            $"alter entity Leave {{ add {WithItsEnd} }}",
+            $$"""
+                alter entity Leave {
+                  remove postgres::no_overlap(name: "one")
+                  remove check(name: "leave_check")
+                  add check(first_day < last_day)
+                  add {{OfDays}}
+                }
+                """,
+        ];
+
+        string[] ranges =
+        [
+            "daterange(first_day, last_day, '[]'::text)",
+            "daterange(first_day, last_day)",
+        ];
+
+        await AppliesAsync(database, Leaves);
+
+        for (var count = 2; count <= texts.Length; count++)
+        {
+            await AppliesAsync(database, texts[..count]);
+
+            await Assert
+                .That((await database.RowsAsync(RulesOfLeaves)).Single())
+                .IsEqualTo($"EXCLUDE USING gist (person WITH =, {ranges[count - 2]} WITH &&)");
+
+            var status = await IndexDrift.StatusAsync(database, texts[..count]);
+
+            await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+            await Assert.That(status.Warnings).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task Periods_that_share_their_last_day_alone_refuse_it_and_are_listed()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await AppliesAsync(database, Leaves);
+
+        await database.ExecuteAsync(
+            "INSERT INTO hotel.leave VALUES (1, 1, '2027-01-10', '2027-01-12'), (2, 1, '2027-01-12', '2027-01-14'), "
+                + "(3, 1, '2027-01-15', '2027-01-15')"
+        );
+
+        var refusal = (
+            await ApplyAsync(database, Leaves, $"alter entity Leave {{ add {WithItsEnd} }}")
+        ).Refusal!;
+
+        await Assert.That(refusal.Code).IsEqualTo("ORM244");
+
+        var start = refusal.Message.IndexOf("SELECT one.", StringComparison.Ordinal);
+        await Assert.That(start).IsGreaterThan(0).Because(refusal.Message);
+
+        var query = refusal
+            .Message[start..refusal.Message.IndexOf(';', start)]
+            .Replace("SELECT one.*, other.*", "SELECT one.id + other.id", StringComparison.Ordinal);
+
+        await Assert
+            .That(
+                await database.RowsAsync($"SELECT string_agg(x::text, ',') FROM ({query}) AS p(x)")
+            )
+            .IsEquivalentTo(["3"]);
+    }
+
+    [Test]
+    [Arguments(WithItsEnd, MadeWithItsEnd, null)]
+    [Arguments(
+        WithItsEnd,
+        "EXCLUDE USING gist (daterange(first_day, last_day, '[]'::text) WITH &&, person WITH =)",
+        null
+    )]
+    [Arguments(
+        WithItsEnd,
+        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day + 1) WITH &&)",
+        "(last_day + 1)"
+    )]
+    [Arguments(
+        WithItsEnd,
+        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day, '[)') WITH &&)",
+        "'[]'"
+    )]
+    [Arguments(
+        WithItsEnd,
+        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day) WITH &&)",
+        "'[]'"
+    )]
+    [Arguments(
+        WithItsEnd,
+        "EXCLUDE USING gist (person WITH =, daterange(first_day, last_day, '(]') WITH &&)",
+        "'(]'"
+    )]
+    [Arguments(OfDays, MadeWithItsEnd, "'[]'")]
+    public async Task Status_and_adopt_tell_the_bounds_of_a_block_of_SQL(
+        string rule,
+        string made,
+        string? said
+    )
+    {
+        // What 'adopt' is of has the check that it needs in either case.
+        var leaves = Leaves.Replace(
+            "first_day <= last_day",
+            rule == OfDays ? "first_day < last_day" : "first_day <= last_day",
+            StringComparison.Ordinal
+        );
+
+        var byHand = $"postgres::sql {{ ALTER TABLE hotel.leave ADD CONSTRAINT one {made}; }}";
+        string[] adopted = [leaves, byHand, $"alter entity Leave {{ adopt {rule} }}"];
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await AppliesAsync(database, leaves, byHand);
+
+        var refusal = (await ApplyAsync(database, adopted)).Refusal;
+
+        // The same database, where the migrations made the rule of the file and a person made this one.
+        await using var drifted = await AppliedDatabase.CreateAsync();
+        string[] added = [leaves, $"alter entity Leave {{ add {rule} }}"];
+        await AppliesAsync(drifted, added);
+
+        await drifted.ExecuteAsync(
+            $"ALTER TABLE hotel.leave DROP CONSTRAINT one; ALTER TABLE hotel.leave ADD CONSTRAINT one {made}"
+        );
+
+        var status = await IndexDrift.StatusAsync(drifted, added);
+
+        if (said is null)
+        {
+            await Assert.That(refusal?.Message).IsNull();
+
+            var ofAdopted = await IndexDrift.StatusAsync(database, adopted);
+
+            foreach (var one in new[] { status, ofAdopted })
+            {
+                await Assert.That(one.Standing).IsEqualTo(Standing.UpToDate);
+                await Assert.That(one.Warnings).IsEmpty();
+            }
+
+            return;
+        }
+
+        await Assert.That(refusal?.Code).IsEqualTo("ORM575");
+        await Assert.That(refusal?.Message).Contains(said);
+        await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
+        await Assert.That(status.Divergences.Single().Code).IsEqualTo("ORM645");
+        await Assert.That(status.Divergences.Single().Message).Contains(said);
+    }
+
+    [Test]
+    public async Task Baseline_warns_of_one_without_its_end_and_not_of_one_with_it()
+    {
+        string[] texts = [Leaves, $"alter entity Leave {{ add {WithItsEnd} }}"];
+
+        foreach (var bounds in new[] { "'[]'", "'[)'" })
+        {
+            await using var database = await AppliedDatabase.CreateAsync();
+
+            await database.ExecuteAsync(
+                "CREATE EXTENSION btree_gist; CREATE SCHEMA hotel; CREATE TABLE hotel.leave (id integer PRIMARY KEY, "
+                    + "person integer NOT NULL, first_day date NOT NULL, last_day date NOT NULL, "
+                    + "CONSTRAINT leave_check CHECK (first_day <= last_day), CONSTRAINT one "
+                    + MadeWithItsEnd.Replace("'[]'", bounds, StringComparison.Ordinal)
+                    + ")"
+            );
+
+            var report = await new MigrationRecorder(
+                Directory(texts),
+                database.DataSource,
+                AppliedDatabase.ToolVersion
+            ).BaselineAsync(through: texts.Length);
+
+            await Assert.That(report.Refusal?.Message).IsNull();
+
+            await Assert
+                .That(report.Notes.Count(x => x.Contains("\"one\"", StringComparison.Ordinal)))
+                .IsEqualTo(bounds == "'[]'" ? 0 : 1)
+                .Because(string.Join('\n', report.Notes));
         }
     }
 

@@ -344,3 +344,36 @@ entity Stay {
           (argument
             (identifier)
             (string_literal)))))))
+
+==================
+No overlap of a period that has its last day (115)
+==================
+
+entity Leave {
+  rules {
+    postgres::no_overlap(first_day, last_day, per: person, includes_end: true)
+  }
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (rules_block
+      (rule_declaration
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (identifier)
+            (identifier))
+          (argument
+            (identifier)
+            (boolean_literal)))))))

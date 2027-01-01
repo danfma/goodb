@@ -14,6 +14,8 @@ public sealed class NoOverlapTests
 {
     private const string OfBookings = "booking_room_id_starts_ends_excl";
 
+    private const string OfLeaves = "leave_person_job_first_day_last_day_excl";
+
     [Test]
     public async Task Two_bookings_of_a_room_never_share_a_moment()
     {
@@ -112,6 +114,92 @@ public sealed class NoOverlapTests
         var empty = await RefusalOf(() => session.Close(4, "d", Day(20), Day(20)));
 
         await Assert.That(empty.SqlState).IsEqualTo(PostgresErrorCodes.CheckViolation);
+    }
+
+    [Test]
+    public async Task The_last_day_of_a_leave_is_taken()
+    {
+        await using var database = await StaysDatabase.CreateAsync();
+        await using var session = await database.OpenAsync();
+        await session.AskLeave(1, 1, "a", Day(10), Day(12), refused: false);
+
+        var refusal = await RefusalOf(() =>
+            session.AskLeave(2, 1, "a", Day(12), Day(14), refused: false)
+        );
+
+        await Assert.That(refusal.SqlState).IsEqualTo(PostgresErrorCodes.ExclusionViolation);
+        await Assert.That(refusal.ConstraintName).IsEqualTo(OfLeaves);
+
+        // A leave of one day is one, before, on and after the other.
+        await Overlaps(() => session.AskLeave(2, 1, "a", Day(12), Day(12), refused: false));
+        await Overlaps(() => session.AskLeave(2, 1, "a", Day(8), Day(10), refused: false));
+        await session.AskLeave(3, 1, "a", Day(13), Day(13), refused: false);
+        await session.AskLeave(4, 1, "a", Day(9), Day(9), refused: false);
+        await Overlaps(() => session.AskLeave(5, 1, "a", Day(13), Day(13), refused: false));
+    }
+
+    [Test]
+    public async Task A_leave_is_compared_by_both_members_and_by_the_rows_of_the_condition()
+    {
+        await using var database = await StaysDatabase.CreateAsync();
+        await using var session = await database.OpenAsync();
+        await session.AskLeave(1, 1, "a", Day(10), Day(12), refused: false);
+        await session.AskLeave(2, 1, "b", Day(10), Day(12), refused: false);
+        await session.AskLeave(3, 2, "a", Day(10), Day(12), refused: false);
+        await session.AskLeave(4, 1, "a", Day(10), Day(12), refused: true);
+
+        await Overlaps(() => session.AskLeave(5, 2, "a", Day(12), Day(13), refused: false));
+    }
+
+    [Test]
+    public async Task A_leave_without_a_last_day_has_no_end_and_none_ends_before_it_begins()
+    {
+        await using var database = await StaysDatabase.CreateAsync();
+        await using var session = await database.OpenAsync();
+        await session.AskLeave(1, 1, "a", Day(20), null, refused: false);
+        await session.AskLeave(2, 1, "a", Day(10), Day(19), refused: false);
+
+        await Overlaps(() =>
+            session.AskLeave(3, 1, "a", Day(1).AddYears(5), Day(1).AddYears(5), refused: false)
+        );
+
+        var refusal = await RefusalOf(() =>
+            session.AskLeave(4, 2, "a", Day(12), Day(10), refused: false)
+        );
+
+        await Assert.That(refusal.SqlState).IsEqualTo(PostgresErrorCodes.CheckViolation);
+        await Assert.That(refusal.ConstraintName).IsEqualTo("leave_check");
+    }
+
+    // Npgsql writes the largest day as 'infinity', which has no day after it for PostgreSQL to move the end to.
+    [Test]
+    public async Task The_largest_day_may_be_the_last_one_and_the_first()
+    {
+        await using var database = await StaysDatabase.CreateAsync();
+        await using var session = await database.OpenAsync();
+        await session.AskLeave(1, 1, "a", Day(10), DateOnly.MaxValue, refused: false);
+
+        await Assert
+            .That(await database.LastDayAsync(1))
+            .IsEqualTo("infinity [2027-03-10,infinity]");
+
+        await Overlaps(() =>
+            session.AskLeave(2, 1, "a", DateOnly.MaxValue, DateOnly.MaxValue, refused: false)
+        );
+
+        await Overlaps(() =>
+            session.AskLeave(2, 1, "a", new DateOnly(9999, 12, 30), null, refused: false)
+        );
+
+        await session.AskLeave(2, 1, "a", Day(1), Day(9), refused: false);
+
+        // The day before it is a day as any other.
+        await session.AskLeave(3, 2, "a", Day(10), DateOnly.MaxValue.AddDays(-1), refused: false);
+        await session.AskLeave(4, 2, "a", DateOnly.MaxValue, DateOnly.MaxValue, refused: false);
+
+        await Assert
+            .That(await database.LastDayAsync(3))
+            .IsEqualTo("9999-12-30 [2027-03-10,9999-12-31)");
     }
 
     [Test]
@@ -266,7 +354,7 @@ public sealed class NoOverlapTests
 
         await Assert
             .That((string?)await asked.ExecuteScalarAsync())
-            .IsEqualTo($"{OfBookings},shift_desk_hall_desk_number_begins_finishes_excl");
+            .IsEqualTo($"{OfBookings},{OfLeaves},shift_desk_hall_desk_number_begins_finishes_excl");
     }
 
     private static async Task<IReadOnlyList<T>> RaceAsync<T>(
@@ -318,6 +406,19 @@ public sealed class NoOverlapTests
         : IAsyncDisposable
     {
         public ValueTask<ISession> OpenAsync() => factory.OpenSessionAsync();
+
+        /// <summary>The last day of a leave as the table has it, and the range that the rule makes of it.</summary>
+        public async Task<string?> LastDayAsync(int leave)
+        {
+            await using var source = NpgsqlDataSource.Create(database.ConnectionString);
+
+            await using var asked = source.CreateCommand(
+                "SELECT last_day::text || ' ' || daterange(first_day, last_day, '[]')::text "
+                    + $"FROM stays.leave WHERE id = {leave}"
+            );
+
+            return (string?)await asked.ExecuteScalarAsync();
+        }
 
         public async ValueTask DisposeAsync()
         {

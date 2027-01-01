@@ -77,6 +77,10 @@ internal sealed record Annotation(
     public bool AreNullsSame =>
         Arguments.Any(x => x is { Name: AnnotationArguments.DistinctNulls, Value: "false" });
 
+    /// <summary>Whether it says that the last day of a period belongs to it (115).</summary>
+    public bool IncludesEnd =>
+        Arguments.Any(x => x is { Name: AnnotationArguments.IncludesEnd, Value: "true" });
+
     /// <summary>Whether a condition is written in quotes, which is not read while the parentheses are being written.</summary>
     public bool HasQuotedCondition { get; init; }
 

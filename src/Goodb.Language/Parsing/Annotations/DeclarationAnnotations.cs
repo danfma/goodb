@@ -810,6 +810,7 @@ internal static class DeclarationAnnotations
         {
             AreNullsSame = annotation.AreNullsSame,
             IsNoOverlap = definition.Name == AnnotationCatalog.NoOverlap,
+            IncludesEnd = annotation.IncludesEnd,
             IsPostgreSqlOnly = annotation.Database is not null,
             IsNamedAsRule = annotation.IsNamedAsRule,
             Method = Named(annotation, AnnotationArguments.Using),

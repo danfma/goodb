@@ -307,6 +307,12 @@ internal static class AnnotationArgumentExpectations
         {
             return argumentName switch
             {
+                AnnotationArguments.IncludesEnd
+                    when definition.Name == AnnotationCatalog.NoOverlap
+                        && AllowsEntityIndexOptions(annotation, target) => new ExpectedWords([
+                    "true",
+                    "false",
+                ]),
                 AnnotationArguments.Include
                 or AnnotationArguments.Per when AllowsEntityIndexOptions(annotation, target) =>
                     new ExpectedMemberName(entity)
@@ -420,8 +426,9 @@ internal static class AnnotationArgumentExpectations
                 || AllowsEntityIndexOptions(annotation, target),
             AnnotationArguments.DistinctNulls => AllowsEntityIndexOptions(annotation, target),
             AnnotationArguments.Using => annotation.Database is not null,
-            AnnotationArguments.Include or AnnotationArguments.Per => annotation.Database
-                is not null
+            AnnotationArguments.Include
+            or AnnotationArguments.Per
+            or AnnotationArguments.IncludesEnd => annotation.Database is not null
                 && AllowsEntityIndexOptions(annotation, target),
             AnnotationCatalog.Roles => annotation.Database is not null
                 && !written.Any(x => x.Name == AnnotationCatalog.Force),

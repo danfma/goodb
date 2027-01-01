@@ -86,16 +86,15 @@ internal static class IndexSql
 
         string Of(string row, string column) => $"{row}.{Renderer.Quote(column)}";
 
-        string RangeOf(string row) =>
-            $"{period.Range.Name}({Of(row, period.Start)}, {Of(row, period.End)})";
-
         var rows = change.Index.Condition is { } condition
             ? $"(SELECT ctid, * FROM {table} WHERE ({Renderer.IndexCondition(condition)}))"
             : $"(SELECT ctid, * FROM {table})";
 
         var pairs = alike
             .Select(x => $"{Of("one", x)} = {Of("other", x)}")
-            .Append($"{RangeOf("one")} && {RangeOf("other")}")
+            .Append(
+                $"{Renderer.PeriodRange(period, "one")} && {Renderer.PeriodRange(period, "other")}"
+            )
             .Prepend("one.ctid < other.ctid");
 
         var said = alike.Count == 0 ? "" : $" and are alike in ({string.Join(", ", alike)})";

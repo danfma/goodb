@@ -82,9 +82,9 @@ internal static class NoOverlapRules
             ];
         }
 
-        return entity.IsTemplate || HasALength(entity, index)
+        return entity.IsTemplate || HasItsCheck(entity, index)
             ? []
-            : [WithoutALength(entity, index)];
+            : [WithoutItsCheck(entity, index)];
     }
 
     /// <summary>
@@ -184,6 +184,19 @@ internal static class NoOverlapRules
                     index,
                     $"the start and the end of 'postgres::no_overlap' of '{entity.Name}' are two members of one type, "
                         + $"{PeriodTypes.Listed}: {Said(index.Start.Name, start)} and {Said(index.End.Name, end)}"
+                ),
+            ];
+        }
+
+        if (index.IncludesEnd && !PeriodTypes.MayIncludeEnd(start!.DslType))
+        {
+            return
+            [
+                Refused(
+                    index,
+                    $"'includes_end: true' of 'postgres::no_overlap' of '{entity.Name}' is for two members of Date, and "
+                        + $"{Said(index.Start.Name, start)}: two bookings where one ends when the other begins would collide; "
+                        + "leave it out"
                 ),
             ];
         }
@@ -311,7 +324,7 @@ internal static class NoOverlapRules
             );
 
     // SQL is not read, and a check of SQLite alone is none of the table.
-    private static bool HasALength(EntityModel entity, IndexModel index) =>
+    private static bool HasItsCheck(EntityModel entity, IndexModel index) =>
         entity
             .Properties.SelectMany(x => x.Constraints)
             .Concat(entity.Constraints)
@@ -319,16 +332,22 @@ internal static class NoOverlapRules
             .SelectMany(x => Joined(x.Check!))
             .Any(x => IsStartBeforeEnd(x, index));
 
+    // A period that has its last day may be of one day, where the two are the same (115).
     private static bool IsStartBeforeEnd(Expression condition, IndexModel index) =>
         condition is ComparisonExpression comparison
         && comparison.Operator switch
         {
-            ComparisonOperator.Less => IsMember(comparison.Left, index.Start.Name)
-                && IsMember(comparison.Right, index.End.Name),
-            ComparisonOperator.Greater => IsMember(comparison.Left, index.End.Name)
-                && IsMember(comparison.Right, index.Start.Name),
+            ComparisonOperator.Less => IsPeriod(index, comparison.Left, comparison.Right),
+            ComparisonOperator.Greater => IsPeriod(index, comparison.Right, comparison.Left),
+            ComparisonOperator.LessOrEqual => index.IncludesEnd
+                && IsPeriod(index, comparison.Left, comparison.Right),
+            ComparisonOperator.GreaterOrEqual => index.IncludesEnd
+                && IsPeriod(index, comparison.Right, comparison.Left),
             _ => false,
         };
+
+    private static bool IsPeriod(IndexModel index, Expression start, Expression end) =>
+        IsMember(start, index.Start.Name) && IsMember(end, index.End.Name);
 
     private static bool IsMember(Expression expression, string member) =>
         expression.Unwrapped is NameExpression name && name.Path == member;
@@ -344,13 +363,26 @@ internal static class NoOverlapRules
         || entity.References.Any(x => x.Name == PartName.MemberOf(name))
         || entity.Collections.Any(x => x.Name == name);
 
-    private static DiagnosticInfo WithoutALength(EntityModel entity, IndexModel index) =>
-        Refused(
+    private static DiagnosticInfo WithoutItsCheck(EntityModel entity, IndexModel index)
+    {
+        var (start, end) = (index.Start.Name, index.End.Name);
+
+        var (need, comparison) = index.IncludesEnd
+            ? (
+                "a period does not end before it begins: PostgreSQL refuses such a row without a word of which rule it breaks",
+                "<="
+            )
+            : (
+                "a period has a length: two of no length never overlap, so both would be taken",
+                "<"
+            );
+
+        return Refused(
             index,
-            $"'postgres::no_overlap({index.Start.Name}, {index.End.Name}, …)' of '{entity.Name}' needs a check that a period "
-                + "has a length: two of no length never overlap, so both would be taken; write "
-                + $"'check({index.Start.Name} < {index.End.Name})' in 'rules'"
+            $"'postgres::no_overlap({start}, {end}, …)' of '{entity.Name}' needs a check that {need}; write "
+                + $"'check({start} {comparison} {end})' in 'rules'"
         );
+    }
 
     private static DiagnosticInfo Unknown(EntityModel entity, IndexMember member) =>
         new(

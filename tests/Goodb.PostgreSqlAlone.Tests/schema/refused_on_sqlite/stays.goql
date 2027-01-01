@@ -56,6 +56,21 @@ entity Closing {
   }
 }
 
+# 115: periods whose last day belongs to them, of a person in one job.
+entity Leave {
+  id: Int @primary
+  person: Int
+  job: String
+  first_day: Date
+  last_day: Date?
+  refused: Bool
+
+  rules {
+    check(first_day <= last_day)
+    postgres::no_overlap(first_day, last_day, per: (person, job), where: refused == false, includes_end: true)
+  }
+}
+
 record BookingRow {
   id: Int
   room: Int?
@@ -133,4 +148,15 @@ mutation close_or_move(id: Int, code: String, first_day: Date?, open_again: Date
     c.open_again = open_again
   }
   else update same
+}
+
+mutation ask_leave(id: Int, person: Int, job: String, first_day: Date, last_day: Date?, refused: Bool) {
+  insert Leave l {
+    l.id = id
+    l.person = person
+    l.job = job
+    l.first_day = first_day
+    l.last_day = last_day
+    l.refused = refused
+  }
 }

@@ -139,8 +139,13 @@ internal static class IndexDefinitions
 
         var included = index.Include.Select(column).Distinct();
 
-        return $"{index.IsUnique}|{index.AreNullsSame}|{index.Method?.Value}{index.Period?.Range.Name}|{string.Join(",", key)}|{string.Join(",", included)}|{condition}";
+        return $"{index.IsUnique}|{index.AreNullsSame}|{index.Method?.Value}{PeriodSaid(index.Period)}|{string.Join(",", key)}|{string.Join(",", included)}|{condition}";
     }
+
+    private static string PeriodSaid(PeriodDef? period) =>
+        period is null ? string.Empty
+        : period.IncludesEnd ? $"{period.Range.Name}[]"
+        : period.Range.Name;
 
     public static bool IsSame(IndexDef first, IndexDef second) =>
         SqliteNameComparer.Instance.Equals(first.Name, second.Name)

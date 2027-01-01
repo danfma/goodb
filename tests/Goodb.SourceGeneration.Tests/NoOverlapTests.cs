@@ -333,6 +333,170 @@ public sealed class NoOverlapTests
         await Assert.That(string.Join("\n", conflict)).Contains("is not a key of 'T'");
     }
 
+    [Test]
+    [Arguments(
+        "day <= last",
+        "per: room, includes_end: true",
+        "CONSTRAINT \"t_room_id_day_last_excl\" EXCLUDE USING gist (\"room_id\" WITH =, daterange(\"day\", \"last\", '[]') WITH &&)"
+    )]
+    [Arguments(
+        "day <= last",
+        "includes_end: true, name: \"one\", per: (code, seat), where: cancelled is null",
+        "CONSTRAINT \"one\" EXCLUDE USING gist (\"code\" WITH =, \"seat_hall\" WITH =, \"seat_number\" WITH =, "
+            + "daterange(\"day\", \"last\", '[]') WITH &&) WHERE (\"cancelled\" IS NULL)"
+    )]
+    [Arguments(
+        "day < last",
+        "includes_end: false",
+        "CONSTRAINT \"t_day_last_excl\" EXCLUDE USING gist (daterange(\"day\", \"last\") WITH &&)"
+    )]
+    public async Task The_last_day_belongs_to_the_period_where_the_rule_says_so(
+        string check,
+        string arguments,
+        string sql
+    )
+    {
+        var schema = Schema($"check({check}); postgres::no_overlap(day, last, {arguments});");
+
+        await Assert.That(Reported(schema)).IsEmpty();
+        await Assert.That(Generated(schema)).Contains(sql);
+    }
+
+    [Test]
+    [Arguments("check(day <= last)")]
+    [Arguments("check(last >= day, name: \"n\")")]
+    [Arguments("check(id > 0 && (code == \"a\" && day <= last))")]
+    [Arguments("check(day < last)")]
+    [Arguments("check(last > day)")]
+    public async Task A_period_of_one_day_is_one_where_its_last_day_belongs_to_it(string check)
+    {
+        await Assert
+            .That(
+                Reported(Schema($"{check}; postgres::no_overlap(day, last, includes_end: true);"))
+            )
+            .IsEmpty();
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("check(last <= day);")]
+    [Arguments("check(day >= last);")]
+    [Arguments("check(day == last);")]
+    [Arguments("check(cancelled is not null || day <= last);")]
+    [Arguments("check(\"day <= last\", language: \"sql\", name: \"n\");")]
+    public async Task What_lets_a_period_end_before_it_begins_is_refused(string check)
+    {
+        var schema = Schema($"{check} postgres::no_overlap(day, last, includes_end: true);");
+
+        await Assert
+            .That(Reported(schema))
+            .IsEquivalentTo([
+                "ORM036 'postgres::no_overlap(day, last, …)' of 'T' needs a check that a period does not end before it "
+                    + "begins: PostgreSQL refuses such a row without a word of which rule it breaks; write "
+                    + "'check(day <= last)' in 'rules'",
+            ]);
+
+        await Assert.That(PlaceOf(schema)).IsEqualTo("no_overlap");
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments(", includes_end: false")]
+    public async Task A_period_without_its_last_day_still_needs_a_length(string option)
+    {
+        var schema = Schema($"check(day <= last); postgres::no_overlap(day, last{option});");
+
+        await Assert
+            .That(string.Join("\n", Reported(schema)))
+            .Contains("has a length")
+            .And.Contains("'check(day < last)'");
+    }
+
+    [Test]
+    [Arguments("DateTime")]
+    [Arguments("LocalDateTime")]
+    public async Task A_moment_that_ends_a_period_never_belongs_to_it(string type)
+    {
+        foreach (var written in new[] { type, "Moment" })
+        {
+            var schema =
+                $"module app\nscalar Moment extending {type}\n"
+                + $"entity T {{ id: Int @primary; starts: {written}; ends: {written}\n"
+                + "rules { check(starts < ends); postgres::no_overlap(starts, ends, includes_end: true) } }";
+
+            var reported = Reported(schema);
+
+            await Assert.That(reported).Count().IsEqualTo(1);
+            await Assert.That(reported[0]).StartsWith("ORM036 'includes_end: true' ");
+
+            await Assert
+                .That(reported[0])
+                .Contains("two bookings where one ends when the other begins would collide");
+
+            await Assert
+                .That(Reported(schema.Replace("includes_end: true", "includes_end: false")))
+                .IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task A_scalar_over_a_day_may_be_the_last_one()
+    {
+        const string schema =
+            "module app\nscalar Day extending Date\n"
+            + "entity T { id: Int @primary; starts: Day; ends: Day?\n"
+            + "rules { check(starts <= ends); postgres::no_overlap(starts, ends, includes_end: true) } }";
+
+        await Assert.That(Reported(schema)).IsEmpty();
+        await Assert
+            .That(Generated(schema))
+            .Contains("(daterange(\"starts\", \"ends\", '[]') WITH &&)");
+    }
+
+    [Test]
+    [Arguments(
+        "postgres::no_overlap(day, last, includes_end: \"true\")",
+        "ORM109",
+        "takes true or false"
+    )]
+    [Arguments(
+        "postgres::no_overlap(day, last, includes_end: yes)",
+        "ORM109",
+        "takes true or false"
+    )]
+    [Arguments(
+        "postgres::no_overlap(day, last, includes_end: true, includes_end: true)",
+        "ORM109",
+        "'includes_end:' is written twice"
+    )]
+    [Arguments("postgres::index(day, last, includes_end: true)", "ORM109", "'includes_end:'")]
+    [Arguments("unique(day, last, includes_end: true)", "ORM109", "'includes_end:'")]
+    [Arguments(
+        "postgres::no_overlap(day, last, includes_end: true); postgres::no_overlap(day, last)",
+        "ORM032",
+        "'t_day_last_excl'"
+    )]
+    public async Task What_the_option_cannot_say_is_refused(string rule, string code, string said)
+    {
+        var reported = Reported(Schema($"check(day < last); {rule};"));
+
+        await Assert.That(reported.Select(x => x[..6]).Distinct()).IsEquivalentTo([code]);
+        await Assert.That(string.Join("\n", reported)).Contains(said);
+    }
+
+    [Test]
+    public async Task A_project_of_SQLite_is_refused_with_the_option_too()
+    {
+        var reported = Reported(
+            Schema("check(day <= last); postgres::no_overlap(day, last, includes_end: true);"),
+            "PostgreSql;Sqlite"
+        );
+
+        await Assert.That(reported).Count().IsEqualTo(1);
+        await Assert.That(reported[0]).StartsWith("ORM036 ");
+        await Assert.That(reported[0]).Contains("<GoodbDatabases>PostgreSql</GoodbDatabases>");
+    }
+
     private static string Schema(string rules, string extension = Extension) =>
         $"module app\n{extension}entity Room {{ id: Int @primary }}\n"
         + "entity Seat { hall: Int; number: Int; rules { primary(hall, number) } }\n"

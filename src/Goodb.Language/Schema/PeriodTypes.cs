@@ -25,6 +25,9 @@ internal static class PeriodTypes
             _ => null,
         };
 
+    /// <summary>Whether a period of the type may include its end (115): a day lasts, and a moment does not.</summary>
+    public static bool MayIncludeEnd(string dslType) => dslType == Day;
+
     /// <summary>
     /// Whether the column of the member is that of its type: another one would be converted to the range by the time zone
     /// of the session, which no index takes.
@@ -54,7 +57,7 @@ internal static class PeriodTypes
             && end is { StandsForReference: false }
             && start.DslType == end.DslType
             && RangeOf(start.DslType) is { } range
-            ? new PeriodDef(range, columns[start.Name][0], columns[end.Name][0])
+            ? new PeriodDef(range, columns[start.Name][0], columns[end.Name][0], index.IncludesEnd)
             : null;
     }
 }

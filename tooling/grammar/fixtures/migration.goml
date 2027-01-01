@@ -47,7 +47,7 @@ alter entity Customer {
   adopt index(customer, number)
   add index(customer.id, number desc)
   add index(lower(notes) desc, number)
-  add postgres::no_overlap(starts, ends, per: (customer, number))
+  add postgres::no_overlap(starts, ends, per: (customer, number), includes_end: true)
   add unique(crm.fold(email, "x"), where: number > 0)
   adopt unique(number, where: number > 0, name: "live_number")
   remove unique(customer, number, name: "u")

@@ -224,6 +224,9 @@ internal sealed record IndexModel(
     /// <summary>The end of the period, of a <see cref="IsNoOverlap"/>.</summary>
     public IndexMember End => Members[Members.Count - 1];
 
+    /// <summary>Whether the last day belongs to the period (115), of a <see cref="IsNoOverlap"/> over two days.</summary>
+    public bool IncludesEnd { get; init; }
+
     /// <summary>Whether it was written <c>@postgres::index</c>, which SQLite creates nothing for.</summary>
     public bool IsPostgreSqlOnly { get; init; }
 

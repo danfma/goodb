@@ -10,8 +10,20 @@ public sealed class NoOverlapCompletionTests
 {
     [Test]
     [Arguments("postgres::no_overlap(|);", "code,ends,id,starts")]
-    [Arguments("postgres::no_overlap(starts, |);", "code,ends,id,language,name,per,where")]
-    [Arguments("postgres::no_overlap(starts, ends, |);", "code,id,language,name,per,where")]
+    [Arguments(
+        "postgres::no_overlap(starts, |);",
+        "code,ends,id,includes_end,language,name,per,where"
+    )]
+    [Arguments(
+        "postgres::no_overlap(starts, ends, |);",
+        "code,id,includes_end,language,name,per,where"
+    )]
+    [Arguments("postgres::no_overlap(starts, ends, includes_end: |);", "false,true")]
+    [Arguments(
+        "postgres::no_overlap(starts, ends, includes_end: true, |);",
+        "language,name,per,where"
+    )]
+    [Arguments("postgres::index(starts, includes_end: |);", "")]
     [Arguments("postgres::no_overlap(starts, ends, per: |);", "code,id")]
     [Arguments("postgres::no_overlap(starts, ends, per: (code, |));", "id")]
     [Arguments("postgres::no_overlap(starts, ends, using: |);", "")]
@@ -31,6 +43,15 @@ public sealed class NoOverlapCompletionTests
 
         await Assert.That(labels).Contains("postgres::no_overlap");
         await Assert.That(labels).DoesNotContain("no_overlap");
+    }
+
+    [Test]
+    public async Task Its_hover_says_that_the_end_may_be_included()
+    {
+        var told = Hovers.AnnotationTelling.OfRule("no_overlap")!.Value;
+
+        await Assert.That(told.Declaration).Contains("[, includes_end: true]");
+        await Assert.That(told.Comment).Contains("'check(start <= end)'");
     }
 
     private static string WithRule(string rule) =>

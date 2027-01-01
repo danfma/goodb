@@ -17,6 +17,9 @@ internal static class AnnotationArguments
     /// <summary>The members that two rows have alike for their periods to be compared (108).</summary>
     public const string Per = "per";
 
+    /// <summary>Whether the last day of a period belongs to it (115).</summary>
+    public const string IncludesEnd = "includes_end";
+
     /// <summary>Whether two nulls are two values to a <c>unique</c>, as they are without it (101).</summary>
     public const string DistinctNulls = "distinct_nulls";
 
@@ -51,7 +54,14 @@ internal static class AnnotationArguments
     private static readonly string[] OfUniqueIndex = [.. OfIndex, DistinctNulls];
 
     private static readonly string[] OfMemberIndex = [Name, Using];
-    private static readonly string[] OfNoOverlap = [Per, Where, Name, CheckLanguage.Argument];
+    private static readonly string[] OfNoOverlap =
+    [
+        Per,
+        Where,
+        IncludesEnd,
+        Name,
+        CheckLanguage.Argument,
+    ];
 
     /// <summary><see langword="null"/> when the arguments are those the annotation takes there.</summary>
     public static string? Fault(
@@ -193,7 +203,7 @@ internal static class AnnotationArguments
                 continue;
             }
 
-            if (argument.Name is Force or DistinctNulls)
+            if (argument.Name is Force or DistinctNulls or IncludesEnd)
             {
                 if (
                     argument.Kind != TokenKind.Identifier

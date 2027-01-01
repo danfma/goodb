@@ -85,6 +85,11 @@ internal static class DeclarationText
             arguments.Add($"{AnnotationArguments.Per}: {written}");
         }
 
+        if (index.IncludesEnd)
+        {
+            arguments.Add($"{AnnotationArguments.IncludesEnd}: true");
+        }
+
         if (index.Method is { } method)
         {
             arguments.Add("using: " + GoodbqlText.Quoted(method));

@@ -184,6 +184,10 @@ public sealed class CreateNoOverlapTests
         "postgres::no_overlap(name: "
     )]
     [Arguments(
+        "alter entity Stay { add check(starts <= ends); add postgres::no_overlap(starts, ends, includes_end: true) }",
+        "would collide"
+    )]
+    [Arguments(
         "alter entity Stay { remove sqlite::no_overlap(name: \"one\") }",
         "write 'postgres::no_overlap(…)'"
     )]
@@ -212,6 +216,70 @@ public sealed class CreateNoOverlapTests
 
         await Assert.That(string.Join("\n", diagnostics.Select(x => x.Message))).Contains(said);
     }
+
+    private const string OfDays = "postgres::no_overlap(starts, ends, per: room, name: \"one\")";
+
+    private const string WithItsEnd =
+        "postgres::no_overlap(starts, ends, per: room, includes_end: true, name: \"one\")";
+
+    [Test]
+    public async Task The_same_members_with_and_without_their_end_are_two_rules()
+    {
+        foreach (var (before, after) in new[] { (OfDays, WithItsEnd), (WithItsEnd, OfDays) })
+        {
+            var first = Of([], Days(before));
+            await Assert.That(first).Contains(before);
+
+            var second = Of([first], Days(after));
+            var removed = second.IndexOf(
+                "remove postgres::no_overlap(name: \"one\")",
+                StringComparison.Ordinal
+            );
+            var added = second.IndexOf($"add {after}", StringComparison.Ordinal);
+
+            await Assert.That(removed).IsGreaterThan(0).Because(second);
+            await Assert.That(added).IsGreaterThan(removed).Because(second);
+            await Assert.That(second).Contains(MayFail);
+            await Assert.That(Of([first, second], Days(after))).IsEqualTo(string.Empty);
+        }
+    }
+
+    [Test]
+    public async Task What_says_the_default_of_the_end_changes_nothing()
+    {
+        var said = OfDays.Replace(
+            "per: room",
+            "per: room, includes_end: false",
+            StringComparison.Ordinal
+        );
+        var first = Of([], Days(said));
+
+        await Assert.That(first).DoesNotContain("includes_end");
+        await Assert.That(Of([first], Days(OfDays))).IsEqualTo(string.Empty);
+
+        var written = first.Replace(OfDays, said, StringComparison.Ordinal);
+
+        await Assert.That(written).Contains("includes_end: false");
+        await Assert.That(Of([written], Days(OfDays))).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task An_adopted_one_with_its_end_is_that_of_the_schema()
+    {
+        string[] files =
+        [
+            Of([], Days("")),
+            $"module app; alter entity Stay {{ adopt {WithItsEnd} }}",
+        ];
+
+        await Assert.That(Of(files, Days(WithItsEnd))).IsEqualTo(string.Empty);
+        await Assert.That(Of(files, Days(OfDays))).Contains($"add {OfDays}");
+    }
+
+    private static string Days(string rule) =>
+        Schema(rule)
+            .Replace("starts: DateTime", "starts: Date", StringComparison.Ordinal)
+            .Replace("ends: DateTime", "ends: Date", StringComparison.Ordinal);
 
     private static string Without(string member, string schema) =>
         string.Join(

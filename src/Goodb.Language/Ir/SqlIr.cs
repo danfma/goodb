@@ -473,11 +473,12 @@ internal sealed record IndexDef(
     public PeriodDef? Period { get; init; }
 }
 
-/// <summary>A period of a row: from the start on, and before the end (108).</summary>
+/// <summary>A period of a row: from the start on, and before the end (108) or up to it (115).</summary>
 /// <param name="Range">The function of PostgreSQL that makes a range of the two columns.</param>
 /// <param name="Start">The column of the start.</param>
 /// <param name="End">The column of the end, whose null is no end.</param>
-internal sealed record PeriodDef(RangeFunction Range, string Start, string End);
+/// <param name="IncludesEnd">Whether the end belongs to the period.</param>
+internal sealed record PeriodDef(RangeFunction Range, string Start, string End, bool IncludesEnd);
 
 /// <summary>Creates an index of a table that is there.</summary>
 /// <param name="Table">The table.</param>
