@@ -44,7 +44,7 @@ internal static class PostgreSqlSyntaxForms
         ["localtime"] = null,
         ["localtimestamp"] = "'now() in zone tz'",
         ["merge_action"] = null,
-        ["nullif"] = "'a == b ? null : a', where the value is assigned",
+        ["nullif"] = "'a == b ? null : a'",
         ["treat"] = null,
         ["trim"] = "the function 'postgres::\"btrim\"', or 'trim(a)' for every white space",
         ["user"] = "the function 'postgres::\"current_user\"'",

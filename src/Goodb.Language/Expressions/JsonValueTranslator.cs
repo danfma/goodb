@@ -92,7 +92,7 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
             targetType
         )
         {
-            Absence = Absence.Possible,
+            Absence = document.Absence.IsWritten ? Absence.Written : Absence.Possible,
         };
     }
 
