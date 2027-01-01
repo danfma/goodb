@@ -950,6 +950,45 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             _ => false,
         };
 
+    // SQLite gives a 'now()' in a 'WITH' the time of its first read, which is later than that of the rest of the statement
+    // (107). A value that is the same each time has it where the value is read, and so has what is computed from it.
+    protected override SelectBlock LowerHeld(SelectBlock block)
+    {
+        if (block.Held.Count == 0)
+        {
+            return block;
+        }
+
+        var inPlace = new Dictionary<string, SqlExpr>(System.StringComparer.Ordinal);
+        var held = new List<HeldBlock>();
+
+        var rewriter = new SqlRewriter(
+            static x => x,
+            replaceHeld: x => inPlace.TryGetValue(x.Rows, out var value) ? value : x
+        );
+
+        foreach (var written in block.Held)
+        {
+            var rows = written with { Block = rewriter.Rewrite(written.Block) };
+
+            if (rows.Value is { } value && IsSameButForNow(value))
+            {
+                inPlace[rows.Name] = new GroupExpr(value);
+            }
+            else
+            {
+                held.Add(rows);
+            }
+        }
+
+        return inPlace.Count == 0
+            ? block
+            : rewriter.Rewrite(block with { Held = [] }) with
+            {
+                Held = [.. held],
+            };
+    }
+
     // SQLite has no lateral subquery, so the rows with the values computed for them are a step of their own, which is
     // materialized so that each value is computed once. What needs no value is applied in that step, which keeps
     // the order of the clauses.
@@ -1242,4 +1281,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     private static string RenderDuplicateMismatch(string prefix, string positionSql) =>
         "goodb_shared_part_mismatch('" + prefix + "' || " + positionSql + " || '|')";
+
+    private static bool IsSameButForNow(SqlExpr value) =>
+        SqlInspect.Any(value, static x => x is NowExpr)
+        && !SqlInspect.CallsDatabase(value)
+        && !SqlInspect.MayChange(value);
 }

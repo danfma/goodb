@@ -759,6 +759,62 @@ query isolated_subscribers_by_member(email: String) {
   select { s.id; s.email }
 }
 
+# A filter by instants that are computed from the zone of another row, under a policy that holds the owner too (#406).
+entity Studio {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int @primary
+  tz: String
+
+  rules {
+    unique(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id, force: true)
+  }
+}
+
+entity Rehearsal {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int @primary
+  studio: Studio by (tenant_id shared, id)
+  starts: DateTime
+
+  rules {
+    index(studio, starts)
+    postgres::policy(tenant_id == session.tenant_id, force: true)
+  }
+}
+
+query isolated_rehearsals_of(studio: Int, day: Date, next: Date) {
+  let tz = max(from p in Studio select p.tz)
+  let begins = datetime(day, "00:00", tz)
+  let finish = datetime(next, "00:00", tz)
+  from r in Rehearsal
+  where r.tenant_id == session.tenant_id && r.studio.id == studio && r.starts >= begins && r.starts < finish
+  order by r.id
+  select { r.id; begins }
+}
+
+# The parameter of a held value is sent also where the clause that reads the value is left out.
+query isolated_rehearsals_since(day: Date?) {
+  let tz = max(from p in Studio select p.tz)
+  let begins = datetime(day ?? "2026-01-01", "00:00", tz)
+  from r in Rehearsal
+  where r.starts >= begins when day
+  select { r.id }
+}
+
+# One value of each kind of place that reads it: in parentheses, and beside the 'now()' of the statement.
+query isolated_studios_in_use(day: Date) {
+  let tz = max(from p in Studio select p.tz)
+  let today = datetime((now() in zone tz).date, "00:00", tz)
+  from p in Studio
+  order by p.id
+  select {
+    p.id
+    later = count(let begins = datetime(day, "00:00", tz) from r in Rehearsal where r.studio.id == p.id && r.starts >= begins)
+    is_past = today <= now()
+  }
+}
+
 # Feature 055 meets 062 and 041: each row of a list takes the tenant of the session.
 record NewOperation {
   id: Int

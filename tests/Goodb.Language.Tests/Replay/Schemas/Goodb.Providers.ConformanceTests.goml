@@ -1223,6 +1223,10 @@ entity Guest {
   }
 }
 create
+entity Studio { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; tz: String; rules { unique(tenant_id, id); postgres::policy(tenant_id == session.tenant_id, force: true) } }
+create
+entity Rehearsal { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; studio: Studio by (tenant_id shared, id); starts: DateTime; rules { index(studio, starts); postgres::policy(tenant_id == session.tenant_id, force: true) } }
+create
 entity Subscriber {
   tenant_id: Uuid @default(session.tenant_id)
   id: Int

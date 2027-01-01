@@ -79,6 +79,8 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   loop around, and so are the rows of a named query, packed in one value (`PackedRowsExpr`, read by a `PackedSource`): an
   array of records on PostgreSQL, a JSON text on SQLite, which holds no bytes. Their innermost block has a `ReadsRowExpr` for
   each key of the rows around, or a plan would keep the rows of one outer row for the next.
+- What is computed from a held value is held too (`SqlInspect.ComputesFromHeld`). Under a policy PostgreSQL filters by it, row by row, and
+  searches the index by a held value that is read as it is (#406). `SqliteRenderer.LowerHeld` writes one that reads `now()` back in its place.
 - `LetUses` counts the places that read a name, once for each place of the SQL. A place inside a loop which the `let` is outside of
   counts as two.
 

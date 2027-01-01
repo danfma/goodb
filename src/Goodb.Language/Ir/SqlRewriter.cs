@@ -12,7 +12,8 @@ internal sealed class SqlRewriter(
     Func<ColumnExpr, SqlExpr> replace,
     Func<RowValueExpr, SqlExpr>? replaceRow = null,
     Func<ParamExpr, SqlExpr>? replaceParam = null,
-    Func<AggregateExpr, SqlExpr?>? replaceAggregate = null
+    Func<AggregateExpr, SqlExpr?>? replaceAggregate = null,
+    Func<HeldValueExpr, SqlExpr>? replaceHeld = null
 )
 {
     private static readonly IReadOnlyCollection<string> None = [];
@@ -48,6 +49,8 @@ internal sealed class SqlRewriter(
     public SqlJoinClause Rewrite(SqlJoinClause join) => Rewrite(join, None);
 
     public SqlOrderExpr Rewrite(SqlOrderExpr term) => Rewrite(term, None);
+
+    public SelectBlock Rewrite(SelectBlock block) => Rewrite(block, None);
 
     public SqlGroupExpr Rewrite(SqlGroupExpr term) => Rewrite(term, None);
 
@@ -187,8 +190,8 @@ internal sealed class SqlRewriter(
             WithinFirstExpr w => w with { Place = Next(w.Place) },
             RowValueExpr r => replaceRow is not null ? replaceRow(r) : r,
             ParamExpr p => replaceParam is not null ? replaceParam(p) : p,
+            HeldValueExpr h => replaceHeld is not null ? replaceHeld(h) : h,
             CheckConditionExpr
-            or HeldValueExpr
             or FilledExpr
             or NextPositionExpr
             or LiteralExpr

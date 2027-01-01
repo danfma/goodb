@@ -41,6 +41,9 @@ public sealed class LetBeforeFromTests
     private const string HeldBatch =
         "WITH \"$batch\" AS MATERIALIZED (SELECT \"gen_random_uuid\"() AS \"v\") ";
 
+    private const string HeldMost =
+        "WITH \"$most\" AS MATERIALIZED (SELECT (SELECT max(\"s#2\".\"id\") FROM \"app\".\"sale\" \"s#2\") AS \"v\")";
+
     private const string TaggedRows =
         "WITH \"$rows\" AS MATERIALIZED (SELECT \"__rows\".\"id\", \"__rows\".\"tag\" FROM (SELECT \"s\".\"id\", CAST(\"gen_random_uuid\"() AS uuid) AS \"tag\" FROM \"app\".\"sale\" \"s\") \"__rows\") ";
 
@@ -93,6 +96,68 @@ public sealed class LetBeforeFromTests
         string unit,
         string sql
     ) => await Assert.That(Statements(unit)).Contains(sql);
+
+    // PostgreSQL searches no index by what is computed of a held value in the filter, where a policy holds the role (#406).
+    [Test]
+    [Arguments(
+        "query q(a: Int) { let most = max(from s in Sale select s.id); let next = most + a; from s in Sale where s.id > next select { s.id; next } }",
+        HeldMost
+            + ", \"$next\" AS MATERIALIZED (SELECT (SELECT \"v\" FROM \"$most\") + $1 AS \"v\") SELECT \"s\".\"id\", (SELECT \"v\" FROM \"$next\") FROM \"app\".\"sale\" \"s\" WHERE \"s\".\"id\" > (SELECT \"v\" FROM \"$next\")"
+    )]
+    [Arguments(
+        "query q(a: Int) { let most = max(from s in Sale select s.id); from c in Customer select { c.id; n = count(let next = most + a from o in c.sales where o.id > next) } }",
+        ", \"$next\" AS MATERIALIZED (SELECT (SELECT \"v\" FROM \"$most\") + $1 AS \"v\") SELECT \"c\".\"id\", (SELECT CAST(count(*) AS integer) FROM \"app\".\"sale\" \"o\" WHERE \"o\".\"customer_id\" = \"c\".\"id\" AND \"o\".\"id\" > (SELECT \"v\" FROM \"$next\"))"
+    )]
+    public async Task A_value_that_is_computed_from_a_held_one_is_held_too(
+        string unit,
+        string sql
+    ) => await Assert.That(Statements(unit)).Contains(x => x.Contains(sql));
+
+    // The name alone computes nothing, a view is left for who reads it, and the parameter of a 'when' may not be sent.
+    [Test]
+    [Arguments(
+        "query q() { let most = max(from s in Sale select s.id); let same = (most); from s in Sale where s.id < same select { s.id } }"
+    )]
+    [Arguments(
+        "query q(a: Int) { let most = max(from s in Sale select s.id); from c in Customer select { c.id; n = count(let next = c.id + most from o in c.sales where o.id > next) } }"
+    )]
+    [Arguments(
+        "query q(a: Int?) { let most = max(from s in Sale select s.id); from c in Customer where any(let next = most + a from o in c.sales where o.id > next) when a select { c.id } }"
+    )]
+    [Arguments(
+        "view Part { let batch = new_id(); let isSame = batch is null; from s in Sale select { s.id; isSame } }"
+    )]
+    public async Task What_computes_nothing_for_the_whole_statement_is_written_in_its_place(
+        string unit
+    )
+    {
+        var statements = Statements(unit).Where(x => x.Contains("MATERIALIZED")).ToList();
+
+        await Assert.That(statements).IsNotEmpty();
+
+        await Assert
+            .That(statements)
+            .DoesNotContain(x =>
+                x.Contains("\"$next\" AS")
+                || x.Contains("\"$same\" AS")
+                || x.Contains("\"$isSame\" AS")
+            );
+    }
+
+    // SQLite gives a 'now()' in a 'WITH' the time of its first read, so there it stays where it is read.
+    [Test]
+    public async Task A_now_beside_a_held_value_is_held_on_PostgreSql_alone()
+    {
+        var statements = Statements(
+            "query q() { let most = max(from s in Sale select s.id); let at = most > 1 ? now() : null; let late = at is null; from s in Sale where s.id < most select { s.id; at; late } }"
+        );
+
+        var ofNow = statements.Where(x => x.Contains("$most")).ToList();
+
+        await Assert.That(ofNow.Count(x => x.Contains("\"$at\" AS MATERIALIZED"))).IsEqualTo(1);
+        await Assert.That(ofNow.Count(x => x.Contains("\"$late\" AS MATERIALIZED"))).IsEqualTo(1);
+        await Assert.That(ofNow).Contains(x => !x.Contains("$at") && !x.Contains("$late"));
+    }
 
     [Test]
     [Arguments(

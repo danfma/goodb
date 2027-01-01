@@ -189,11 +189,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         if (!scope.IsReadApart)
         {
-            var item = new ExpressionItem(PredicateTranslator.Output(value), HeldValueExpr.Column);
-
-            context.Held.Add(
-                new HeldBlock(rows, new SelectBlock(SingleRowSource.Instance, [item]))
-            );
+            context.Held.Add(HeldBlock.OfValue(rows, PredicateTranslator.Output(value)));
         }
 
         return value.AsColumn(rows, HeldValueExpr.Column) with

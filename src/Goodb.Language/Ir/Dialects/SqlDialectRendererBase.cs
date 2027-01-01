@@ -778,6 +778,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             WritesAveragedValueTwice
         );
 
+    /// <summary>Puts what a whole statement computes once (107) in the form the dialect writes it in.</summary>
+    protected virtual SelectBlock LowerHeld(SelectBlock block) => block;
+
     /// <summary>
     /// What reads the value of <paramref name="expression"/>, already written, where it leaves the statement; null
     /// where it leaves as it is.
@@ -785,8 +788,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected virtual string? RenderRead(string sql, SqlExpr expression) => null;
 
     // The block whose rows the statement returns.
-    private void ComposeResult(SqlComposer composer, SelectBlock block, bool numbered)
+    private void ComposeResult(SqlComposer composer, SelectBlock written, bool numbered)
     {
+        var block = LowerHeld(written);
         ComposeHeld(composer, block.Held, numbered);
 
         if (!block.Distinct || !block.Items.Any(IsConvertedOnRead))

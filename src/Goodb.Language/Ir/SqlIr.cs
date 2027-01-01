@@ -1172,7 +1172,24 @@ internal sealed record SelectBlock(RowSource From, EquatableArray<SqlSelectItem>
 }
 
 /// <summary>Rows that a statement computes once (107), by the name that <see cref="HeldValueExpr"/> and <see cref="HeldSource"/> read.</summary>
-internal sealed record HeldBlock(string Name, SelectBlock Block);
+internal sealed record HeldBlock(string Name, SelectBlock Block)
+{
+    /// <summary>The value that is held, which a <see cref="HeldValueExpr"/> reads; null where rows are.</summary>
+    public SqlExpr? Value =>
+        Block is { From: SingleRowSource, Items: { Count: 1 } items }
+        && items[0] is ExpressionItem { Alias: HeldValueExpr.Column } item
+            ? item.Expr
+            : null;
+
+    public static HeldBlock OfValue(string name, SqlExpr value) =>
+        new(
+            name,
+            new SelectBlock(
+                SingleRowSource.Instance,
+                [new ExpressionItem(value, HeldValueExpr.Column)]
+            )
+        );
+}
 
 /// <summary>The one value of a block of one row and one column.</summary>
 internal sealed record ScalarExpr(SelectBlock Block) : SqlExpr;

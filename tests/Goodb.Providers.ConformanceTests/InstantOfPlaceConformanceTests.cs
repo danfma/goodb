@@ -6,7 +6,6 @@ using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Passes;
 using Goodb.SourceGeneration.Expressions;
-using Microsoft.Data.Sqlite;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -532,7 +531,7 @@ public sealed class InstantOfPlaceConformanceTests
         foreach (var sql in new[] { ofColumn, ofParameter })
         {
             await Assert
-                .That(await SqlitePlanAsync(harness.ConnectionString, sql))
+                .That(await SqliteQueryPlan.OfAsync(harness.ConnectionString, sql))
                 .Matches(@"SEARCH p USING .*tenant_id_until_idx \(tenant_id=\? AND until>\?\)");
         }
     }
@@ -649,31 +648,6 @@ public sealed class InstantOfPlaceConformanceTests
         provider == "postgres"
             ? GoodbPostgres.CreateSessionFactory(harness.ConnectionString, log.ForPostgreSql())
             : GoodbSqlite.CreateSessionFactory(harness.ConnectionString, log.ForSqlite());
-
-    // A connection of its own has none of the functions of the provider, which a plan only looks for.
-    private static async Task<string> SqlitePlanAsync(string connectionString, string sql)
-    {
-        await using var connection = new SqliteConnection(connectionString);
-        await connection.OpenAsync();
-
-        connection.CreateFunction(
-            "goodb_instant",
-            static (string? day, string? _, string? _) => day,
-            isDeterministic: true
-        );
-
-        await using var command = connection.CreateCommand();
-        command.CommandText = "EXPLAIN QUERY PLAN " + sql;
-        await using var reader = await command.ExecuteReaderAsync();
-        var plan = new List<string>();
-
-        while (await reader.ReadAsync())
-        {
-            plan.Add(reader.GetString(3));
-        }
-
-        return string.Join('\n', plan);
-    }
 
     private static async Task AssertSameOnBoth(
         Func<ISession, Task<IReadOnlyList<string>>> scenario,

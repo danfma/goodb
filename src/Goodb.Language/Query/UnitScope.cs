@@ -2119,8 +2119,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         var calls = SqlInspect.CallsDatabase(value.Sql);
         var mayChange = SqlInspect.CallsImpure(value.Sql);
 
-        // What is the same each time (111) is held so that it is computed once, which a view leaves to who reads it.
-        if (!IsInLoop && (mayChange || (!unit.IsOfAView && IsWorthHolding(value, calls))))
+        if (IsHeldForTheStatement(value, joins, calls, mayChange))
         {
             return Collections!.HoldValue(let.Name, value);
         }
@@ -2149,8 +2148,44 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             };
     }
 
-    private static bool IsWorthHolding(Operand value, bool calls) =>
-        calls || SqlInspect.MayChange(value.Sql);
+    // What is the same each time (111) is held so that it is computed once, which a view leaves to who reads it.
+    private bool IsHeldForTheStatement(
+        Operand value,
+        IReadOnlyList<SqlJoin> joins,
+        bool calls,
+        bool mayChange
+    )
+    {
+        if (!IsInLoop && mayChange)
+        {
+            return true;
+        }
+
+        if (unit.IsOfAView)
+        {
+            return false;
+        }
+
+        if (!IsInLoop)
+        {
+            return calls
+                || SqlInspect.MayChange(value.Sql)
+                || SqlInspect.ComputesFromHeld(value.Sql);
+        }
+
+        // Under a 'when' the statement may be sent without the parameters of the value, which then goes with the clause.
+        return Guards.Count == 0
+            && !calls
+            && SqlInspect.ComputesFromHeld(value.Sql)
+            && ReadsNoRow(value, joins);
+    }
+
+    private static bool ReadsNoRow(Operand value, IReadOnlyList<SqlJoin> joins) =>
+        joins.Count == 0
+        && !SqlInspect.Any(
+            value.Sql,
+            static x => x is ColumnExpr or AggregateExpr || SqlInspect.IsSubqueryNode(x)
+        );
 
     // Null where it has no place, which is an error for what may be another value each time.
     private Operand? HeldInLoop(LetClause let, Operand value, IReadOnlyList<SqlJoin> joins)

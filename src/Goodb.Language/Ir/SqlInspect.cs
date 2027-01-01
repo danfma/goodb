@@ -94,6 +94,18 @@ internal static class SqlInspect
     public static bool CallsImpure(SqlExpr expr) => Any(expr, IsImpure, skipsSubqueries: false);
 
     /// <summary>
+    /// Whether <paramref name="expr"/> computes something from a value that the statement holds (107), and is more than that
+    /// value. Under a policy PostgreSQL searches no index by it, while it does by a held value that is read as it is (#406).
+    /// </summary>
+    public static bool ComputesFromHeld(SqlExpr expr) =>
+        expr switch
+        {
+            GroupExpr group => ComputesFromHeld(group.Inner),
+            HeldValueExpr => false,
+            _ => Any(expr, static x => x is HeldValueExpr),
+        };
+
+    /// <summary>
     /// The functions whose <c>@pure</c> would make <paramref name="expr"/> the same value each time (111); none where it also
     /// reads rows.
     /// </summary>
