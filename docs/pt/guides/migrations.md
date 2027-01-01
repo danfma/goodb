@@ -236,9 +236,15 @@ external entity platform.Operator {
 - Uma cuja **chave muda** é escrita logo antes do `declare` que dá às referências a ela as colunas novas. Não escreva
   nenhum outro comando entre os dois: ele criaria as chaves estrangeiras antes de as colunas delas existirem.
 - Uma referência a ela que sai na mesma migration, ou uma entidade que tem uma, é escrita **antes** da entidade externa:
-  `keep` e `drop` pegam as colunas da chave que está declarada naquele ponto. Onde o `create` não consegue fazer isso,
-  porque outra coisa ainda se refere à entidade até mais tarde, escreva duas migrations: primeiro o que sai, depois a
-  chave.
+  `keep` e `drop` pegam as colunas da chave que está declarada naquele ponto. Onde o `create` não consegue fazer isso, como
+  com uma referência na chave primária da própria entidade, ou uma entidade à qual outra coisa se refere até mais tarde,
+  são necessárias duas migrations. Ele escreve o que sai, e um `todo` no lugar da chave nova: tire o `todo`, e rode o
+  `create` de novo para a chave. As referências a essa entidade que são novas, ou que ficam, vêm com a chave dela. Onde nem
+  isso é possível, o `create` recusa: primeiro tire do schema o que sai, rode o `create`, e depois mude a chave.
+- Uma entidade **mantida** que volta **sem uma referência** cujo alvo, a essa altura, tem outras colunas de chave não pode
+  ser restaurada sobre elas. O `create` diz isso em um `todo`: escreva `alter entity X { drop referencia }`, que apaga a
+  coluna mantida, ou traga a entidade de volta com a referência. Uma que está na chave primária da entidade sai em um
+  `declare`, cujo SQL remove a chave junto.
 - Uma entidade que **vira externa** é escrita do mesmo jeito. A tabela fica, e as migrations deixam de gerenciá-la.
 - Uma entidade **mantida** que volta como externa não precisa de `restore entity`: o comando a traz de volta e não
   executa nada.
