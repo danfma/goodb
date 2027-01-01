@@ -501,17 +501,8 @@ internal sealed class SchemaParser
             ParseRecord(annotations);
         }
         else if (
-            _tokens.IsKeyword("query")
-            || _tokens.IsKeyword("mutation")
-            || _tokens.IsKeyword("command")
-            || _tokens.IsKeyword("group")
-            || (
-                _tokens.IsKeyword("stream")
-                && (
-                    _tokens.Peek.Text is "query" or "mutation"
-                    || _tokens.Peek.Kind == TokenKind.Cursor
-                )
-            )
+            DeclarationWords.StartsUnit(_tokens.Current, _tokens.Peek)
+            || (_tokens.IsKeyword("stream") && _tokens.Peek.Kind == TokenKind.Cursor)
         )
         {
             // Nothing is declared by the removed 'command', which the UnitParser refuses.
@@ -661,6 +652,9 @@ internal sealed class SchemaParser
             }
         );
     }
+
+    /// <summary>The words that this parser reads a declaration by, which <see cref="DeclarationWords"/> has too.</summary>
+    internal static IEnumerable<string> DeclarationsBeginWith => Declarations.Select(x => x.First);
 
     /// <summary>
     /// Skips a foreign top-level unit declaration (<c>query</c>/<c>mutation</c>/<c>command</c>) that lives in

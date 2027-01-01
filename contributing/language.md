@@ -40,6 +40,7 @@ front end reaches the generator, the tool and the language server is in [the arc
   ([090](../specs/090-line-ends/spec.md)).
 - A word that begins a declaration is a line of `DeclarationWords`, and one that begins a statement or a change of a migration a
   line of `MigrationWords`. Recovery from an error, the words after `module` and `scalar`, and the missing `;` go by them.
+  `SchemaParser.Declarations` has what a completion offers for each, and a test holds its words to the table.
 - **A new continuation**, which is what goes on with an item from the next line, is read by the parser of that item before it asks for
   the end: an operator in `ExpressionParser`, an annotation or `by (` in the reader of members, a clause in `UnitParser`. The grammars cannot
   do that, as their scanner decides at the new line: add it to `is_operator_continuation`, `starts_word_operator_continuation` or

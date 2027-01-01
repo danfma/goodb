@@ -291,6 +291,8 @@ if command -v tree-sitter >/dev/null 2>&1; then
     done
 
     echo "  ✓ both grammars end an item as the compiler does ($count cases)"
+  else
+    echo "• jq not found — skipping the cases of line ends"
   fi
 
   # The two kinds of grammar agree on what each word of every .goql and .goml file is.

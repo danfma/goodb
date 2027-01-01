@@ -5,6 +5,7 @@ using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
@@ -53,6 +54,7 @@ public sealed class LineEndCasesTests
     public async Task A_scalar_without_a_name_takes_no_declaration_below_it()
     {
         var read = ReadSchema("module app\nalias X = A\nscalar\nentity A { id: Int @primary }");
+
         var names = FileDeclarations.Read(
             "app.goql",
             "module app\nscalar\nentity A { id: Int @primary }"
@@ -60,6 +62,43 @@ public sealed class LineEndCasesTests
 
         await Assert.That(read.Codes).IsEquivalentTo(["ORM001"]);
         await Assert.That(names.Named.Select(x => x.Name)).IsEquivalentTo(["A"]);
+    }
+
+    // Both were so before the table of words (#114), which changes nothing that is taken or refused.
+    [Test]
+    [Arguments("record")]
+    [Arguments("struct")]
+    public async Task A_word_of_a_record_in_quotes_is_still_passed_over(string word)
+    {
+        var read = ReadSchema($"module app\n\"{word}\"\nentity A {{ id: Int @primary }}");
+
+        await Assert.That(read.Codes).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_brace_after_the_module_is_told_that_the_line_has_to_end()
+    {
+        var read = UnitParser.Parse("app.goql", "module app }", ModuleNames.None);
+
+        await Assert
+            .That(read.Diagnostics.Single().Message)
+            .Contains("expected ';' or a new line after the module declaration but found '}'");
+    }
+
+    [Test]
+    public async Task A_brace_below_the_module_is_what_is_not_expected()
+    {
+        var read = UnitParser.Parse("app.goql", "module app\n}", ModuleNames.None);
+
+        await Assert.That(read.Diagnostics.Single().Message).Contains("unexpected '}'");
+    }
+
+    [Test]
+    public async Task Every_word_that_the_schema_reads_is_in_the_table_of_words()
+    {
+        var words = SchemaParser.DeclarationsBeginWith.Where(x => x != ExtensionWord.Keyword);
+
+        await Assert.That(words.Where(x => !DeclarationWords.Has(x))).IsEmpty();
     }
 
     public static IEnumerable<LineEndCase> Taken() => Cases().Where(x => x.Means is not null);
@@ -73,7 +112,7 @@ public sealed class LineEndCasesTests
     {
         var file = MigrationParser.Parse("migrations/0001_test.goml", text);
 
-        return (CodesOf(file.Diagnostics), ModelOf(file.Statements));
+        return (CodesOf(file.Diagnostics), ModelText.OfMeaning(file.Statements));
     }
 
     // Both parsers read the same file: one its declarations, the other its units.
@@ -94,13 +133,9 @@ public sealed class LineEndCasesTests
 
         return (
             CodesOf(schema.Diagnostics.Concat(units.Diagnostics)),
-            ModelOf(schema) + ModelOf(units)
+            ModelText.OfMeaning(schema) + ModelText.OfMeaning(units)
         );
     }
-
-    // A view and a condition keep their text as it was written, which differs where the items end in another way.
-    private static string ModelOf(object model) =>
-        string.Concat(ModelText.Of(model).Where(x => x != ';' && !char.IsWhiteSpace(x)));
 
     private static IReadOnlyList<string> CodesOf(IEnumerable<DiagnosticInfo> diagnostics) =>
         [.. diagnostics.Select(x => x.Descriptor.Id).Distinct()];

@@ -17,5 +17,5 @@ internal sealed record DeclarationWord(string Text)
     public bool IsOfTheFile { get; init; }
 
     /// <summary>Whether it is a word of before, by which nothing but the recovery from an error goes.</summary>
-    public bool IsFormer { get; init; }
+    public bool IsForRecovery { get; init; }
 }

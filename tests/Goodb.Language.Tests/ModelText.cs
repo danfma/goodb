@@ -13,12 +13,24 @@ internal static class ModelText
     public static string Of(object? model)
     {
         var text = new StringBuilder();
-        Write(model, text);
+        Write(model, text, withWrittenText: true);
 
         return text.ToString();
     }
 
-    private static void Write(object? value, StringBuilder text)
+    /// <summary>
+    /// The same without what keeps the text as it was written, a view and a condition, for two texts whose items end in
+    /// another way.
+    /// </summary>
+    public static string OfMeaning(object? model)
+    {
+        var text = new StringBuilder();
+        Write(model, text, withWrittenText: false);
+
+        return text.ToString();
+    }
+
+    private static void Write(object? value, StringBuilder text, bool withWrittenText)
     {
         switch (value)
         {
@@ -33,19 +45,19 @@ internal static class ModelText
 
                 foreach (var item in items)
                 {
-                    Write(item, text);
+                    Write(item, text, withWrittenText);
                     text.Append(',');
                 }
 
                 text.Append(']');
                 break;
             default:
-                WriteObject(value, text);
+                WriteObject(value, text, withWrittenText);
                 break;
         }
     }
 
-    private static void WriteObject(object value, StringBuilder text)
+    private static void WriteObject(object value, StringBuilder text, bool withWrittenText)
     {
         var type = value.GetType();
 
@@ -60,6 +72,7 @@ internal static class ModelText
 
         var properties = type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
             .Where(x => x.GetIndexParameters().Length == 0 && !SaysWhere(x))
+            .Where(x => withWrittenText || !IsWrittenText(x))
             .OrderBy(x => x.Name, System.StringComparer.Ordinal);
 
         foreach (var property in properties)
@@ -73,7 +86,7 @@ internal static class ModelText
             }
 
             text.Append(property.Name).Append('=');
-            Write(held, text);
+            Write(held, text, withWrittenText);
             text.Append(';');
         }
 
@@ -83,4 +96,7 @@ internal static class ModelText
     private static bool SaysWhere(PropertyInfo property) =>
         property.Name.Contains("Location", System.StringComparison.Ordinal)
         || property.PropertyType.Name is "LocationInfo" or "Diagnostics";
+
+    private static bool IsWrittenText(PropertyInfo property) =>
+        property.Name is "ViewText" or "ConditionText" or "OnText";
 }

@@ -32,9 +32,12 @@ internal static class DeclarationWords
         new("session") { NeedsName = true },
         new(Query) { IsOfUnits = true },
         new(Mutation) { IsOfUnits = true },
-        new("command") { IsOfUnits = true, IsFormer = true },
+        new("command") { IsOfUnits = true, IsForRecovery = true },
         new("group") { IsOfUnits = true },
     }.ToDictionary(x => x.Text, System.StringComparer.Ordinal);
+
+    /// <summary>Whether <paramref name="text"/> is a word of the table.</summary>
+    public static bool Has(string text) => Words.ContainsKey(text);
 
     /// <summary>The word that <paramref name="token"/> is, or <see langword="null"/>.</summary>
     public static DeclarationWord? Of(Token token) =>
@@ -56,7 +59,7 @@ internal static class DeclarationWords
         }
 
         return StartsExtension(tokens, index)
-            || (second.Kind == TokenKind.Identifier && Of(first) is { IsFormer: false })
+            || (second.Kind == TokenKind.Identifier && Of(first) is { IsForRecovery: false })
             || StartsStream(first, second);
     }
 

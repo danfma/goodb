@@ -349,9 +349,13 @@ internal sealed partial class UnitParser
                 RefuseAnnotations(annotations);
                 ParseGroup(queries, commands);
             }
-            else if (DeclarationWords.Of(Current) is { HasMembers: true })
+            else if (
+                DeclarationWords.Of(Current) is { HasMembers: true }
+                || RecordWord.Is(Current.Text)
+            )
             {
-                // Schema declarations share the unified .goql file; they are owned by the SchemaParser.
+                // Schema declarations share the unified .goql file; they are owned by the SchemaParser. A word of a record
+                // is passed over in quotes too.
                 RecoverToUnitEnd();
             }
             else if (IsKeyword("scalar"))
@@ -441,8 +445,11 @@ internal sealed partial class UnitParser
         }
     }
 
+    private bool IsBraceOnTheSameLine() =>
+        Current.Kind == TokenKind.RightBrace && !ItemEnd.IsNewLine(_tokens[_pos - 1], Current);
+
     // Ends a 'module' declaration (090): accepts ';', a new line, or end of file; reports ORM655 between two items on
-    // one line.
+    // one line. Nothing is open here for a '}' to close, and so it does not end the line.
     private void EndModuleDeclaration()
     {
         switch (ItemEnd.After(_tokens, _pos, refusesComma: false))
@@ -451,7 +458,8 @@ internal sealed partial class UnitParser
                 _pos++;
 
                 return;
-            case AfterItem.Ended or AfterItem.Cursor:
+            case AfterItem.Ended when !IsBraceOnTheSameLine():
+            case AfterItem.Cursor:
                 return;
         }
 
