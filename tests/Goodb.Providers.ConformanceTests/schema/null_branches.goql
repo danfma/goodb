@@ -1,0 +1,199 @@
+# Feature 113: 'null' as a branch of '? :' wherever a value is computed.
+module null_branches
+
+scalar Code extending String @max_length(10)
+
+function while_open(state: String, deadline: DateTime) { state == "Open" ? deadline : null }
+function of_both(first: Bool, second: Bool, value: Decimal): Decimal? { first ? (second ? value : null) : null }
+function with_let(first: Bool, value: Int) {
+  let kept = first ? value : null
+  kept + 1
+}
+function given(first: Bool, value: String?) { first ? value : null }
+
+entity Ticket {
+  id: Int @primary
+  state: String
+  deadline: DateTime
+  note: String?
+  weight: Int
+  large: Long
+  price: Decimal
+  is_urgent: Bool
+}
+
+entity Sample {
+  id: Int @primary
+  text: String
+  code: Code
+  letter: Char
+  tiny: Byte
+  small: Short
+  whole: Int
+  large: Long
+  single: Float
+  real: Double
+  price: Decimal
+  flag: Bool
+  token: Uuid
+  instant: DateTime
+  wall: LocalDateTime
+  day: Date
+  hour: Time
+  document: Json
+  exact: JsonText
+}
+
+view OpenTicket {
+  from t in Ticket
+  select { t.id; due = t.state == "Open" ? t.deadline : null; price = t.is_urgent ? null : t.price }
+}
+
+mutation add_ticket(id: Int, state: String, deadline: DateTime, note: String?, weight: Int, large: Long, price: Decimal, is_urgent: Bool) {
+  insert Ticket t {
+    t.id = id; t.state = state; t.deadline = deadline; t.note = note
+    t.weight = weight; t.large = large; t.price = price; t.is_urgent = is_urgent
+  }
+}
+
+mutation add_sample(
+  id: Int, text: String, code: Code, letter: Char, tiny: Byte, small: Short, whole: Int, large: Long, single: Float,
+  real: Double, price: Decimal, flag: Bool, token: Uuid, instant: DateTime, wall: LocalDateTime, day: Date, hour: Time,
+  document: Json, exact: JsonText
+) {
+  insert Sample s {
+    s.id = id; s.text = text; s.code = code; s.letter = letter; s.tiny = tiny; s.small = small; s.whole = whole
+    s.large = large; s.single = single; s.real = real; s.price = price; s.flag = flag; s.token = token
+    s.instant = instant; s.wall = wall; s.day = day; s.hour = hour; s.document = document; s.exact = exact
+  }
+}
+
+query chosen_members(keep: Bool) {
+  from s in Sample
+  select {
+    text = keep ? s.text : null; code = keep ? s.code : null; letter = keep ? s.letter : null; tiny = keep ? s.tiny : null
+    small = keep ? s.small : null; whole = keep ? s.whole : null; large = keep ? s.large : null
+    single = keep ? s.single : null; real = keep ? s.real : null; price = keep ? s.price : null
+    flag = keep ? s.flag : null; token = keep ? s.token : null; instant = keep ? s.instant : null
+    wall = keep ? s.wall : null; day = keep ? s.day : null; hour = keep ? s.hour : null
+    document = keep ? s.document : null; exact = keep ? s.exact : null
+  }
+}
+
+# The other branch is a parameter alone, which nothing else gives a type.
+query chosen_parameters(
+  keep: Bool, also: Bool, text: String, code: Code, letter: Char, tiny: Byte, small: Short, whole: Int, large: Long,
+  single: Float, real: Double, price: Decimal, flag: Bool, token: Uuid, instant: DateTime, wall: LocalDateTime, day: Date,
+  hour: Time, document: Json, exact: JsonText
+) {
+  select {
+    text = keep ? (also ? text : null) : null; code = keep ? (also ? code : null) : null
+    letter = keep ? (also ? letter : null) : null; tiny = keep ? (also ? tiny : null) : null
+    small = keep ? (also ? small : null) : null; whole = keep ? (also ? whole : null) : null
+    large = keep ? (also ? large : null) : null; single = keep ? (also ? single : null) : null
+    real = keep ? (also ? real : null) : null; price = keep ? (also ? price : null) : null
+    flag = keep ? (also ? flag : null) : null; token = keep ? (also ? token : null) : null
+    instant = keep ? (also ? instant : null) : null; wall = keep ? (also ? wall : null) : null
+    day = keep ? (also ? day : null) : null; hour = keep ? (also ? hour : null) : null
+    document = keep ? (also ? document : null) : null; exact = keep ? (also ? exact : null) : null
+  }
+}
+
+query chosen_literals(keep: Bool) {
+  select { word = keep ? "x" : null; whole = keep ? 5 : null; price = keep ? null : 1.5; chained = keep ? null : keep ? null : 7 }
+}
+
+query of_functions(keep: Bool, note: String?) {
+  from t in Ticket
+  order by t.id
+  select {
+    t.id
+    due = while_open(t.state, t.deadline)
+    price = of_both(keep, t.is_urgent, t.price)
+    next = with_let(t.is_urgent, t.weight)
+    given = given(keep, note)
+    ends = while_open(t.state, t.deadline) ?? t.deadline
+  }
+}
+
+query computed_over() {
+  from t in Ticket
+  let weight = t.is_urgent ? t.weight : null
+  let large = t.is_urgent ? t.large : t.state == "Open" ? t.weight : null
+  order by t.id
+  select {
+    t.id; weight; large; more = weight + 1; or_zero = weight ?? 0
+    is_five = weight == 5; text = "note: " + (t.is_urgent ? t.note : null)
+    size = length(t.is_urgent ? t.state : null)
+  }
+}
+
+query by_weight(keep: Bool, wanted: Int) {
+  from t in Ticket where t.weight == (keep ? wanted : null) order by t.id select { t.id }
+}
+
+query by_state(keep: Bool) {
+  from t in Ticket where t.state != (keep ? "Open" : null) order by t.id select { t.id }
+}
+
+query by_condition() {
+  from t in Ticket where t.state == "Open" ? t.is_urgent : null order by t.id select { t.id }
+}
+
+query by_no_condition() {
+  from t in Ticket where !(t.state == "Open" ? t.is_urgent : null) order by t.id select { t.id }
+}
+
+query by_due() {
+  from t in Ticket order by t.state == "Open" ? t.deadline : null, t.id select { t.id }
+}
+
+query by_due_descending(size: Int) {
+  from t in Ticket order by while_open(t.state, t.deadline) descending, t.id take size select { t.id }
+}
+
+query grouped(keep: Bool) {
+  from t in Ticket
+  group { due = t.is_urgent ? t.weight : null } by state = (keep ? t.state : null) into g
+  order by g.state
+  select { g.state; total = sum(from x in g select x.due); tickets = count(g) }
+}
+
+query distinct_states() {
+  from t in Ticket select distinct { state = t.is_urgent ? t.state : null }
+}
+
+query first_of_each() {
+  from t in Ticket order by t.id pick 1 per (t.is_urgent ? t.state : null) select { t.id }
+}
+
+query combined(keep: Bool, other: Decimal) {
+  from e in (from t in Ticket select { t.id; price = t.is_urgent ? t.price : null })
+    also (from t in Ticket select { id = t.id + 10; price = keep ? other : null })
+  order by e.id
+  select e
+}
+
+query sums(keep: Bool) {
+  select {
+    urgent = sum(from t in Ticket select t.is_urgent ? t.weight : null)
+    kept = max(from t in Ticket select keep ? t.price : null)
+    any_kept = any(from t in Ticket where t.id == (keep ? 1 : null))
+  }
+}
+
+query open_tickets() { from o in OpenTicket order by o.id select o }
+
+mutation note_or(id: Int, keep: Bool, text: String) {
+  update Ticket t where t.id == id
+  set { t.note = (keep ? text : null) ?? "none" }
+}
+
+mutation fill_note(id: Int, keep: Bool, text: String) {
+  update Ticket t where t.id == id
+  set { t.note ??= keep ? text : null }
+}
+
+mutation drop_weight(keep: Bool, wanted: Int) { delete Ticket t where t.weight == (keep ? wanted : null) }
+
+query notes() { from t in Ticket order by t.id select { t.note } }

@@ -3151,3 +3151,31 @@ create view AccountTotal {
   from a in Account
   select { a.id; a.owner; a.balance }
 }
+
+create module null_branches
+create entity Ticket { id: Int @primary; state: String; deadline: DateTime; note: String?; weight: Int; large: Long; price: Decimal; is_urgent: Bool }
+create entity Sample {
+  id: Int @primary
+  text: String
+  code: String @max_length(10)
+  letter: Char
+  tiny: Byte
+  small: Short
+  whole: Int
+  large: Long
+  single: Float
+  real: Double
+  price: Decimal
+  flag: Bool
+  token: Uuid
+  instant: DateTime
+  wall: LocalDateTime
+  day: Date
+  hour: Time
+  document: Json
+  exact: JsonText
+}
+create view OpenTicket {
+  from t in Ticket
+  select { t.id; due = t.state == "Open" ? t.deadline : null; price = t.is_urgent ? null : t.price }
+}

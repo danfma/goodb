@@ -25,8 +25,12 @@ public sealed class NullBranchTests
     [Arguments("from a in Author where a.name == (keep ? \"x\" : null) select a")]
     [Arguments("from a in Author where keep ? null : a.id == key select a")]
     [Arguments("from a in Author order by keep ? a.name : null descending, a.id select a")]
-    [Arguments("from a in Article where a.created > (keep ? \"2026-01-02T00:00:00Z\" : null) select a")]
-    [Arguments("from a in Article group a by kind = (keep ? a.title : null) into g select { g.kind }")]
+    [Arguments(
+        "from a in Article where a.created > (keep ? \"2026-01-02T00:00:00Z\" : null) select a"
+    )]
+    [Arguments(
+        "from a in Article group a by kind = (keep ? a.title : null) into g select { g.kind }"
+    )]
     public async Task A_branch_of_any_value_may_be_null(string query)
     {
         var unit = Unit(query);
@@ -117,9 +121,7 @@ public sealed class NullBranchTests
     [Test]
     public async Task A_required_member_refuses_what_is_computed_from_it()
     {
-        var diagnostics = UnitRun.Diagnostics(
-            Mutation("a.name = (keep ? a.name : null) + \"x\"")
-        );
+        var diagnostics = UnitRun.Diagnostics(Mutation("a.name = (keep ? a.name : null) + \"x\""));
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM065");
         await Assert.That(diagnostics[0]).Contains("'name' is required");
