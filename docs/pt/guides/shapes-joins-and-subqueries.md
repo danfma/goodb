@@ -205,7 +205,7 @@ Uma query de um grupo aceita `into` como qualquer outra. `returning` não aceita
 
 `into` vem depois de um shape ou de uma composição. Depois de um `select` de uma entidade, de membros (`{ a.id; a.title }`) ou de um valor, é
 `ORM059`; depois de um único membro de uma coleção (`tags: label into T`), cujos elementos são valores, `ORM400`; e em uma query entre
-parênteses cujas linhas não são membro do resultado, como a fonte de um `Count`, `ORM401`.
+parênteses cujas linhas não são membro do resultado, como a fonte de um `count`, `ORM401`.
 
 Um membro chamado `into` que vem depois de um shape aninhado na mesma linha precisa de `;`: `writer: { name }; into`.
 

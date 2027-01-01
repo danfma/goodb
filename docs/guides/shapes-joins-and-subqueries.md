@@ -205,7 +205,7 @@ A query of a group takes `into` as any other. `returning` takes no shape and no 
 
 `into` follows a shape or a composition. After a `select` of an entity, of members (`{ a.id; a.title }`) or of a value it is
 `ORM059`; after one member of a collection (`tags: label into T`), whose elements are values, `ORM400`; and in a query in
-parentheses whose rows are no member of the result, such as the source of a `Count`, `ORM401`.
+parentheses whose rows are no member of the result, such as the source of a `count`, `ORM401`.
 
 A member called `into` that follows a nested shape on the same line needs `;`: `writer: { name }; into`.
 

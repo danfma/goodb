@@ -160,7 +160,7 @@ Um `check` também calcula: `+ - * / %` e `& | ~` sobre números inteiros, e `+ 
 entre a comparação e `+ -`, como os dois bancos os leem, então `n & 1 == 0` é `(n & 1) == 0`. O que os dois bancos
 calculariam de forma diferente é recusado (`ORM132`): aritmética sobre um `Decimal` ou um `Float` (o SQLite calcula os
 dois de outro jeito), `%` de um número com fração, `+` de dois textos, uma expressão que não é uma condição, e chamadas,
-`like` e `? :`. Um `check` também não lê as partes de uma data ou de um instante (`at.year`), nem `Length`, nem o
+`like` e `? :`. Um `check` também não lê as partes de uma data ou de um instante (`at.year`), nem o
 interior de um `Json`: escreva isso em [SQL](#checks-escritos-em-sql). Um texto que não passa no parse é um erro de
 sintaxe (`ORM001`, `ORM020`). Um [schema que roda só no
 PostgreSQL](custom-types-and-database-features.md#um-schema-que-roda-só-no-postgresql) calcula mais.
@@ -723,7 +723,7 @@ entity Attachment {
 - Não há literal, portanto não há `@default`: passe um parâmetro. Para uma coluna `Bytes` obrigatória, o
   `migration create` escreve três passos: a coluna como opcional, um `todo` a ser substituído pelo SQL que a preenche, e
   a coluna como obrigatória.
-- Nada o ordena (`order by`, `<`, `Min`, `Max`), e ele não é `@primary` nem `@concurrency`, nem a `key:` de uma coleção,
+- Nada o ordena (`order by`, `<`, `min`, `max`), e ele não é `@primary` nem `@concurrency`, nem a `key:` de uma coleção,
   nem elemento de uma [coleção de valores](references-and-collections.md#coleções-de-valores). O C# compara um `byte[]`
   por referência, então uma busca por ele em memória falharia. `@unique` funciona.
 - **Os records gerados comparam referências.** Dois resultados com os mesmos bytes não são `Equals`; compare-os com

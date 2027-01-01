@@ -155,7 +155,7 @@ A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * 
 comparison and `+ -`, as both databases read them, so `n & 1 == 0` is `(n & 1) == 0`. What the two databases would compute
 differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLite computes both in another way), `%` of a
 number with a fraction, `+` of two texts, a condition that is not one, and calls, `like` and `? :`. Nor does a `check` read the parts of a date or
-of a moment (`at.year`), `Length`, or inside a `Json`: write those in [SQL](#checks-written-in-sql). A text that does
+of a moment (`at.year`), or inside a `Json`: write those in [SQL](#checks-written-in-sql). A text that does
 not parse is a syntax error (`ORM001`, `ORM020`). A
 [schema that runs on PostgreSQL alone](custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone) computes more.
 
@@ -679,7 +679,7 @@ entity Attachment {
 - An empty value is not a missing one.
 - There is no literal, so no `@default`: pass a parameter. For a required `Bytes` column, `migration create` writes three
   steps: the column as optional, a `todo` to replace by the SQL that fills it, and the column as required.
-- Nothing orders it (`order by`, `<`, `Min`, `Max`), and it is no `@primary` or `@concurrency`, no `key:` of a collection and
+- Nothing orders it (`order by`, `<`, `min`, `max`), and it is no `@primary` or `@concurrency`, no `key:` of a collection and
   no element of a [collection of values](references-and-collections.md#collections-of-values). C# compares a `byte[]` by reference, so a lookup by it in
   memory would miss. `@unique` works.
 - **The generated records compare references.** Two results with the same bytes are not `Equals`; compare them with

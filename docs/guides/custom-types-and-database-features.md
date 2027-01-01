@@ -85,7 +85,7 @@ public sealed class EmailConverter : IDatabaseConverter<Domain.Email, string>
 ### Where The Type Is Used
 
 Members of the scalar have your type in entities, keys and foreign keys, the key type of a composite key, results, shapes,
-`into` records, `returning`, `with` bindings, `let`, and the value of `Min` and `Max`. An optional one is `Email?`, for a
+`into` records, `returning`, `with` bindings, `let`, and the value of `min` and `max`. An optional one is `Email?`, for a
 class and for a struct, and null never reaches the converter. What a `with` binding holds is optional only where the member
 that it returns is.
 
@@ -101,7 +101,7 @@ entity, such as `Set<String>(from: Contact, value: email)`, holds values of the 
 the type of the column.
 
 In the database everything is that of the base: comparisons, ordering, checks, defaults, and the literals of a unit
-(`where t.state == "open"`). What is computed, such as arithmetic, a text function, `Sum`, `Average` or a function of the
+(`where t.state == "open"`). What is computed, such as arithmetic, a text function, `sum`, `average` or a function of the
 database, has the type of the base. `??` and a conditional keep your type when each value is of that type or a literal, and
 the result is still of the base. With a literal beyond it, as in `u.level ?? 3000000000` where `Level` is over `Int`, the
 result is a `long`, not a `Level`.
@@ -346,7 +346,7 @@ alone, and the casts are written as usual. You answer for what the database then
 
 A column of a reference takes the type of the key that it points to, part by part when the key is composite.
 
-**What the database then does.** A comparison, an order, `Min`, `Max` and a `unique` are those of the column: `citext`
+**What the database then does.** A comparison, an order, `min`, `max` and a `unique` are those of the column: `citext`
 ignores case, `inet` orders by address, and an `enum` orders by the order of its values. A parameter is cast to the type of
 the column (`$1::varchar(36)`), so that the index is used; the column is never cast to compare. A `String` parameter is
 cast without the length (`$1::varchar`, `$1::bpchar`), because an explicit cast to `varchar(n)` would cut a longer value

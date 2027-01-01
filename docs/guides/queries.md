@@ -179,7 +179,7 @@ query user_contacts(since: DateTime) {
 
 ## Predicates
 
-From the tightest to the loosest: `.member`, `.Method()` and `in zone`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and
+From the tightest to the loosest: `.member` and `in zone`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and
 `like`, which do not chain); `&&`; `||`; `??`; `c ? a : b`. Parentheses group.
 
 How far an expression goes is limited, so that the compiler and both databases can run it, in `where`, `select`, assignments,

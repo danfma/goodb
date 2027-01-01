@@ -179,7 +179,7 @@ query user_contacts(since: DateTime) {
 
 ## Predicados
 
-Da ligação mais forte para a mais fraca: `.member`, `.Method()` e `in zone`; `!` e `-` unário; `*` `/` `%`; `+` `-`; comparação (com `in`, `is` e
+Da ligação mais forte para a mais fraca: `.member` e `in zone`; `!` e `-` unário; `*` `/` `%`; `+` `-`; comparação (com `in`, `is` e
 `like`, que não se encadeiam); `&&`; `||`; `??`; `c ? a : b`. Parênteses agrupam.
 
 O tamanho de uma expressão é limitado, para que o compilador e os dois bancos consigam executá-la, igualmente em `where`, `select`, atribuições,

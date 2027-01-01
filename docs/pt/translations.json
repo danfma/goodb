@@ -8,7 +8,7 @@
     "code": "8712fe641c8ed4fee98727021ef25fd0c5f1ee184ccdd8b8383347790f5306a8"
   },
   "guides/custom-types-and-database-features.md": {
-    "source": "1004ccddd40de07135876c4a151986f54581c63e9e3012dfcc7198f3c97c1242",
+    "source": "15eb1702b5ce185bffe28215f445ecc29126032afe4404df219f4d3a7a7548b7",
     "code": "d5eae65f42736a4ca4123374666d8a191b4c50b86f1cd62485fb542888bed9b1"
   },
   "guides/existing-databases.md": {
@@ -44,7 +44,7 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "b494d8679bd424afaf0d58f30e7f90517c800348961363fb446c6be9482b5a96",
+    "source": "16da529f1afd1ed5bcd9cfb3b4a84481de6d9a58ba07aa2e1e1b7bf88ae5c2b4",
     "code": "6090f84150c89dcff6ae1b3d141d983391e222512509745b900f0f4353ed7670"
   },
   "guides/references-and-collections.md": {
@@ -60,7 +60,7 @@
     "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
   },
   "guides/shapes-joins-and-subqueries.md": {
-    "source": "d4378d9aebd4452146a097ad1cc06c6af03f0abc696961115ab154d0ea314034",
+    "source": "9ff7324a61d343c8a33826e8db1756e286147189edfee91baaff078972bcd55d",
     "code": "e014dab9737bf10c299d335b556338ef259ef82b5328c5b1415ae4d9d13e5e30"
   },
   "guides/testing.md": {
@@ -68,7 +68,7 @@
     "code": "59ea5b6645f4f187b1a55a9511d80db7ed664fbf9621cb846516c5cdd4d58807"
   },
   "guides/types-and-constraints.md": {
-    "source": "4cae6cd07a7a32006e70977cde99bd5f6ab6fb3e17646d4c8ca986a74dc9f532",
+    "source": "b19a2423ab25621b4852668904315d4a123b5368abdcc2bf46479672f6cff778",
     "code": "59236db5e222452abad27ed0364a659ec05f3a2bde999fd3147579397ad74663"
   },
   "index.md": {

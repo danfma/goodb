@@ -75,7 +75,7 @@ public sealed class EmailConverter : IDatabaseConverter<Domain.Email, string>
 
 ### Onde o tipo é usado
 
-Membros do scalar têm o seu tipo em entidades, chaves e chaves estrangeiras, no tipo de chave de uma chave composta, em resultados, shapes, records de `into`, `returning`, bindings `with`, `let` e no valor de `Min` e `Max`. Um opcional é `Email?`, para uma classe e para uma struct, e null nunca chega ao converter. O que um binding `with` guarda só é opcional onde o membro que ele retorna é.
+Membros do scalar têm o seu tipo em entidades, chaves e chaves estrangeiras, no tipo de chave de uma chave composta, em resultados, shapes, records de `into`, `returning`, bindings `with`, `let` e no valor de `min` e `max`. Um opcional é `Email?`, para uma classe e para uma struct, e null nunca chega ao converter. O que um binding `with` guarda só é opcional onde o membro que ele retorna é.
 
 Uma unit de qualquer arquivo do módulo declara um parâmetro com o nome do scalar (ou um alias dele), e ele tem então o seu tipo: `email: Email`, `email: Email? = null`, `ids: List<Email>`. Uma lista não contém null: um é recusado quando a instrução é vinculada. Um parâmetro declarado com a base, como `email: String`, continua sendo um `string` e é vinculado como está.
 
@@ -83,7 +83,7 @@ Um valor de sessão declarado com o scalar (`session tenant: TenantId`) tem o se
 
 `@csharp` e `@postgres::column_type` vão em um mesmo scalar: o converter dá o valor da base, e o SQL faz o cast dele para o tipo da coluna.
 
-No banco, tudo é o da base: comparações, ordenação, checks, defaults e os literais de uma unit (`where t.state == "open"`). O que é calculado, como aritmética, uma função de texto, `Sum`, `Average` ou uma função do banco, tem o tipo da base. `??` e um condicional mantêm o seu tipo quando cada valor é desse tipo ou um literal, e o resultado continua sendo da base. Com um literal além dela, como em `u.level ?? 3000000000`, em que `Level` é sobre `Int`, o resultado é um `long`, e não um `Level`.
+No banco, tudo é o da base: comparações, ordenação, checks, defaults e os literais de uma unit (`where t.state == "open"`). O que é calculado, como aritmética, uma função de texto, `sum`, `average` ou uma função do banco, tem o tipo da base. `??` e um condicional mantêm o seu tipo quando cada valor é desse tipo ou um literal, e o resultado continua sendo da base. Com um literal além dela, como em `u.level ?? 3000000000`, em que `Level` é sobre `Int`, o resultado é um `long`, e não um `Level`.
 
 ### O que o seu tipo precisa fazer
 
@@ -283,7 +283,7 @@ Os outros nomes que o PostgreSQL tem para esses (`int2`, `int4`, `int8`, `int`, 
 
 Uma coluna de uma referência recebe o tipo da chave para a qual aponta, parte por parte quando a chave é composta.
 
-**O que o banco faz então.** Uma comparação, uma ordem, `Min`, `Max` e um `unique` são os da coluna: `citext` ignora maiúsculas e minúsculas, `inet` ordena por endereço, e um `enum` ordena pela ordem dos seus valores. Um parâmetro sofre cast para o tipo da coluna (`$1::varchar(36)`), para que o índice seja usado; a coluna nunca sofre cast para comparar. Um parâmetro `String` sofre cast sem o comprimento (`$1::varchar`, `$1::bpchar`), porque um cast explícito para `varchar(n)` cortaria um valor mais longo sem erro. Um valor lido sofre cast de volta para o tipo do membro, e uma função de texto (`contains`, `upper`, `length`, `+`) lê a coluna como `text`. Como texto, um `inet` tem a netmask (`10.0.0.1/32`), e um `char(n)` perde os espaços no final.
+**O que o banco faz então.** Uma comparação, uma ordem, `min`, `max` e um `unique` são os da coluna: `citext` ignora maiúsculas e minúsculas, `inet` ordena por endereço, e um `enum` ordena pela ordem dos seus valores. Um parâmetro sofre cast para o tipo da coluna (`$1::varchar(36)`), para que o índice seja usado; a coluna nunca sofre cast para comparar. Um parâmetro `String` sofre cast sem o comprimento (`$1::varchar`, `$1::bpchar`), porque um cast explícito para `varchar(n)` cortaria um valor mais longo sem erro. Um valor lido sofre cast de volta para o tipo do membro, e uma função de texto (`contains`, `upper`, `length`, `+`) lê a coluna como `text`. Como texto, um `inet` tem a netmask (`10.0.0.1/32`), e um `char(n)` perde os espaços no final.
 
 **Um `Uuid` em uma coluna de texto** é gravado em minúsculas. Um que outro programa tenha gravado em maiúsculas não é encontrado.
 
