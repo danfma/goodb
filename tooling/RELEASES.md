@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Migrations — what leaves while an external key becomes wider keeps the type of its column (#389)
+
+- `create` could record a kept reference as a `bigint` whose column is still an `integer`, and said nothing. A later `restore` did not
+  change the column on PostgreSQL, and from `Int` to `Decimal` it was refused on SQLite. It was so in two cases, where something else
+  refers to what leaves until later in the migration: an external entity that is **adopted** with a wider key, and a reference to an
+  entity of the project **whose own key holds a reference** to the external one.
+- It writes two migrations now, as for the other new keys of an external entity (#287): first what leaves, and then the key. Where the
+  key cannot wait it refuses, and says to take what leaves out of the schema first.
+- It no longer refuses a reference to an external entity whose key holds one of the project that becomes wider: that column is altered.
+- A file that is there already stays as it is. If it kept such a reference, compare the type of the column with that of the key before you
+  restore it.
+
 ### Fixed — the editors read each end of an item that the build takes (090, #114)
 
 - The Tree-sitter grammars showed an error on three texts that build: a `;` after a clause of a query, as in `from i in Item; where …`;

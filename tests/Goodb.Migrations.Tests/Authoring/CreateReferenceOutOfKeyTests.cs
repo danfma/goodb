@@ -24,6 +24,15 @@ public class CreateReferenceOutOfKeyTests
 
     private const string Visit = "entity Visit { id: Int @primary; room: Room } ";
 
+    private const string Seats = "entity Seat { room: Room; n: Int; rules { primary(room, n) } } ";
+
+    private const string Desks = "entity Desk { seat: Seat; d: Int; rules { primary(seat, d) } } ";
+
+    private const string Mid = "entity Mid { id: Int @primary } ";
+
+    private const string RoomOfMid =
+        "external entity Room { mid: Mid; b: Int; rules { primary(mid, b) } } ";
+
     private const string LastVisited =
         "external entity Room { id: Int @primary; b: Int; last: Slot? } ";
 
@@ -470,6 +479,127 @@ public class CreateReferenceOutOfKeyTests
         await Assert.That(Schemas.Created([first, leaving, Completed(second)], schema)).IsEmpty();
     }
 
+    // #389: nothing alters the columns that hold the key of an external entity, be it adopted in this migration, or held
+    // by the key of what the reference goes to.
+    [Test]
+    [Arguments("external " + OneKey, "", "Room", "entity Room { id: Long @primary; b: Int } ", "")]
+    [Arguments("external " + OneKey, Seats, "Seat", Widening, Seats)]
+    [Arguments("external " + OneKey, "", "Room", Widening, "")]
+    [Arguments(
+        "external entity Room { id: String(8) @primary } ",
+        "",
+        "Room",
+        "external entity Room { id: String(16) @primary } ",
+        ""
+    )]
+    [Arguments(
+        "external entity Room { id: Decimal(8, 2) @primary } ",
+        "",
+        "Room",
+        "entity Room { id: Decimal(10, 2) @primary } ",
+        ""
+    )]
+    [Arguments(
+        "external " + OneKey,
+        Seats,
+        "Seat",
+        "entity Room { id: Long @primary; b: Int } ",
+        Seats
+    )]
+    [Arguments("external " + OneKey, Seats + Desks, "Desk", Widening, Seats + Desks)]
+    [Arguments(
+        "external " + OneKey,
+        Seats,
+        "Seat",
+        Widening,
+        "entity Seat { room: Room; n: Long; rules { primary(room, n) } } "
+    )]
+    public async Task A_wider_external_key_waits_for_what_leaves_with_columns_that_nothing_widens(
+        string room,
+        string others,
+        string target,
+        string wider,
+        string later
+    )
+    {
+        var first = Schemas.Created([], Module(room + others + Billed("Stay") + Stay(target)));
+        var schema = Module(wider + later + Billed("Hotel"));
+
+        var second = Schemas.Created([first], schema);
+        var third = Schemas.Created([first, Completed(second)], schema);
+
+        await Assert
+            .That(second)
+            .Contains("The key of `Room` waits for `Stay`")
+            .And.Contains("keep entity Stay")
+            .And.DoesNotContain("entity Room");
+
+        await Assert.That(third).Contains("entity Room").And.DoesNotContain("waits for");
+
+        await Assert
+            .That(Schemas.Created([first, Completed(second), Completed(third)], schema))
+            .IsEmpty();
+    }
+
+    // #389: 'alter' takes the columns that refer to a key of the project along, also through the key of an external entity.
+    [Test]
+    [Arguments(
+        "external " + OneKey + Seats,
+        "Seat",
+        "external " + OneKey + "entity Seat { room: Room; n: Long; rules { primary(room, n) } } "
+    )]
+    [Arguments(Mid + RoomOfMid, "Room", "entity Mid { id: Long @primary } " + RoomOfMid)]
+    [Arguments(
+        Mid + RoomOfMid + Seats,
+        "Seat",
+        "entity Mid { id: Long @primary } " + RoomOfMid + Seats
+    )]
+    public async Task A_key_of_the_project_that_becomes_wider_waits_for_nothing(
+        string before,
+        string target,
+        string after
+    )
+    {
+        var first = Schemas.Created([], Module(before + Billed("Stay") + Stay(target)));
+        var schema = Module(after + Billed("Hotel"));
+
+        var second = Schemas.Created([first], schema);
+
+        await Assert
+            .That(second)
+            .Contains(": Long")
+            .And.Contains("keep entity Stay")
+            .And.DoesNotContain("waits for");
+
+        await Assert.That(Schemas.Created([first, Completed(second)], schema)).IsEmpty();
+    }
+
+    // #389: the new entity cannot wait, as a reference that stays goes to it now.
+    [Test]
+    [Arguments("", "Room", "entity Room { id: Long @primary; b: Int } ")]
+    [Arguments(Seats, "Seat", Widening + Seats)]
+    public async Task What_would_be_kept_with_a_wider_type_is_refused(
+        string others,
+        string target,
+        string after
+    )
+    {
+        var first = Schemas.Created(
+            [],
+            Module("external " + OneKey + others + Billed("Stay") + Stay(target))
+        );
+
+        var schema = Module(after + Visit + Billed("Visit"));
+
+        var refused = Assert.Throws<InvalidOperationException>(() =>
+            Schemas.Created([first], schema)
+        );
+
+        await Assert
+            .That(refused.Message)
+            .Contains($"'Stay.to' leaves while the key of '{target}' changes");
+    }
+
     // #345: what leaves reads the keys of both, and what is new that of one.
     [Test]
     public async Task Two_external_keys_wait_together()
@@ -562,6 +692,13 @@ public class CreateReferenceOutOfKeyTests
             .That(refused.Message)
             .Contains("Slot.room is part of the primary key and cannot be kept");
     }
+
+    // What refers to 'Stay' until a 'declare' gives it another target, so that 'Stay' cannot leave before that.
+    private static string Billed(string target) =>
+        "entity Hotel { id: Int @primary } entity Bill { id: Int @primary; of: " + target + " } ";
+
+    private static string Stay(string target) =>
+        "entity Stay { id: Int @primary; to: " + target + " } ";
 
     private static string Module(string entities) => "module m; " + entities;
 

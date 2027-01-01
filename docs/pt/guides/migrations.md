@@ -241,6 +241,9 @@ external entity platform.Operator {
   são necessárias duas migrations. Ele escreve o que sai, e um `todo` no lugar da chave nova: tire o `todo`, e rode o
   `create` de novo para a chave. As referências a essa entidade que são novas, ou que ficam, vêm com a chave dela. Onde nem
   isso é possível, o `create` recusa: primeiro tire do schema o que sai, rode o `create`, e depois mude a chave.
+- **Nem `external` nem `adopt` mudam uma coluna**, e uma chave que só fica mais larga, como de `Int` para `Long`, também é uma chave
+  nova aqui. Por isso vale o mesmo para uma entidade que é adotada com uma chave mais larga, e para uma referência a uma entidade do
+  projeto cuja própria chave tem uma referência à externa.
 - Uma entidade **mantida** que volta **sem uma referência** cujo alvo, a essa altura, tem outras colunas de chave não pode
   ser restaurada sobre elas. O `create` diz isso em um `todo`: escreva `alter entity X { drop reference }`, que apaga a
   coluna mantida, ou traga a entidade de volta com a referência. Uma que está na chave primária da entidade sai em um

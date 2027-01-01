@@ -45,6 +45,9 @@ For who changes a `.goml` file, `migration create` or how a migration runs. What
   and without what is new and refers to them. It is given only where it replays and the next plan has the key. Else the
   first one is, whose replay says what is in the way, or which is refused (`ORM236`) where it replays but would record
   columns that the table does not have.
+- `KeptReferences` takes a type that only became wider for that of the table, as `alter` gives it to what refers to the key too. An entity
+  that is declared whole (`external`, `adopt`) gives it in the replay alone. So it reads which columns change their type at such a
+  statement (`TablesAroundStep`), and not which entities are external: a key may have parts of both kinds, also through others (#389).
 - A reference in the primary key of its own entity goes with that key (`RemovalPlace.WithOwnKey`), after all that refers to the
   entity and before the key of its target.
 - Two indexes, or two `unique`, that have the same columns are not the same declaration: a statement on a member acts on

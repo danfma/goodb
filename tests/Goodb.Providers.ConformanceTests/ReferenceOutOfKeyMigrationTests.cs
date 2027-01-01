@@ -28,11 +28,28 @@ public sealed class ReferenceOutOfKeyMigrationTests
     private const string OutOfKey =
         "entity Slot { id: Int; day: Int; rules { primary(id, day) } } ";
 
+    private const string Seats = "entity Seat { room: Room; n: Int; rules { primary(room, n) } } ";
+
     private const string RoomOfAnother =
         "CREATE SCHEMA m; CREATE TABLE m.room (id int PRIMARY KEY, b int NOT NULL, UNIQUE (b, id)); INSERT INTO m.room VALUES (1, 7);";
 
     private const string SqliteRoomOfAnother =
         "CREATE TABLE \"m.room\" (id INTEGER PRIMARY KEY NOT NULL, b INTEGER NOT NULL, UNIQUE (b, id)); INSERT INTO \"m.room\" VALUES (1, 7);";
+
+    // 'Bill' goes from a stay to the hotel 9.
+    private const string BilledToHotel = """
+          postgres::sql {
+            ALTER TABLE m.bill DROP CONSTRAINT bill_of_id_fkey;
+            UPDATE m.bill SET of_id = 9;
+            ALTER TABLE m.bill ADD CONSTRAINT bill_of_id_fkey FOREIGN KEY (of_id) REFERENCES m.hotel (id);
+          }
+          sqlite::sql {
+            CREATE TABLE "m.new" ("id" INTEGER NOT NULL, "of_id" INTEGER NOT NULL, CONSTRAINT "bill_pkey" PRIMARY KEY ("id"), CONSTRAINT "bill_of_id_fkey" FOREIGN KEY ("of_id") REFERENCES "m.hotel" ("id"));
+            INSERT INTO "m.new" SELECT id, 9 FROM "m.bill";
+            DROP TABLE "m.bill";
+            ALTER TABLE "m.new" RENAME TO "m.bill";
+          }
+        """;
 
     private const string Slots = "(room_id, id, day) VALUES (1, 5, 3), (1, 6, 4)";
 
@@ -341,21 +358,9 @@ public sealed class ReferenceOutOfKeyMigrationTests
         await story.ExecuteAsync("INSERT INTO {m.bill} (id, of_id) VALUES (3, 5)");
         var project = "external " + room + other + "entity Bill { id: Int @primary; of: Hotel }";
 
-        const string run = """
-              postgres::sql {
-                ALTER TABLE m.bill DROP CONSTRAINT bill_of_id_fkey;
-                UPDATE m.bill SET of_id = 9;
-                ALTER TABLE m.bill ADD CONSTRAINT bill_of_id_fkey FOREIGN KEY (of_id) REFERENCES m.hotel (id);
-              }
-              sqlite::sql {
-                CREATE TABLE "m.new" ("id" INTEGER NOT NULL, "of_id" INTEGER NOT NULL, CONSTRAINT "bill_pkey" PRIMARY KEY ("id"), CONSTRAINT "bill_of_id_fkey" FOREIGN KEY ("of_id") REFERENCES "m.hotel" ("id"));
-                INSERT INTO "m.new" SELECT id, 9 FROM "m.bill";
-                DROP TABLE "m.bill";
-                ALTER TABLE "m.new" RENAME TO "m.bill";
-              }
-            """;
-
-        await story.AppliesAsync(WithoutTheWait(story.Written(project)).Replace("  todo", run));
+        await story.AppliesAsync(
+            WithoutTheWait(story.Written(project)).Replace("  todo", BilledToHotel)
+        );
 
         if (room == TwoKeys)
         {
@@ -366,6 +371,92 @@ public sealed class ReferenceOutOfKeyMigrationTests
         await story.HasAsync("SELECT id, of_id FROM {m.bill}", "3|9");
         await story.AppliesAsync("module m; alter entity Stay { drop room }");
         await story.HasAsync("SELECT id FROM {m.stay}", "5");
+    }
+
+    // #389: nothing widens the columns that hold the key of the external entity, which the project adopts, or which is in the
+    // key of what the reference goes to. So what is kept is recorded with the types of its table, and comes back by them.
+    [Test]
+    [Arguments("", "room: Room", "Long", "room_id", false)]
+    [Arguments("", "room: Room", "Long", "room_id", true)]
+    [Arguments("", "room: Room", "Decimal", "room_id", false)]
+    [Arguments(Seats, "seat: Seat", "Long", "seat_room_id", false)]
+    [Arguments(Seats, "seat: Seat", "Long", "seat_room_id", true)]
+    public async Task An_entity_leaves_before_a_wider_key_that_its_columns_do_not_follow(
+        string seats,
+        string reference,
+        string wider,
+        string column,
+        bool isPastTheKey
+    )
+    {
+        await using var story = await Story.BeginAsync(RoomOfAnother, SqliteRoomOfAnother);
+        const string hotel = "entity Hotel { id: Int @primary } ";
+        var stay = $"entity Stay {{ id: Int @primary; {reference} }} ";
+
+        await story.CreateAsync(
+            "external "
+                + OneKey
+                + hotel
+                + seats
+                + stay
+                + "entity Bill { id: Int @primary; of: Stay }"
+        );
+
+        await story.ExecuteAsync("INSERT INTO {m.hotel} (id) VALUES (9)");
+
+        if (seats.Length > 0)
+        {
+            await story.ExecuteAsync("INSERT INTO {m.seat} (room_id, n) VALUES (1, 4)");
+            await story.ExecuteAsync(
+                "INSERT INTO {m.stay} (id, seat_room_id, seat_n) VALUES (5, 1, 4)"
+            );
+        }
+        else
+        {
+            await story.ExecuteAsync("INSERT INTO {m.stay} (id, room_id) VALUES (5, 1)");
+        }
+
+        await story.ExecuteAsync("INSERT INTO {m.bill} (id, of_id) VALUES (3, 5)");
+
+        // An adopted one, or one that stays external under the key of another.
+        var project =
+            (seats.Length > 0 ? "external " : "")
+            + OneKey.Replace("id: Int", $"id: {wider}")
+            + hotel
+            + seats
+            + "entity Bill { id: Int @primary; of: Hotel } ";
+
+        var leaving = WithoutTheWait(story.Written(project)).Replace("  todo", BilledToHotel);
+
+        await Assert.That(leaving).Contains("The key of `Room` waits for `Stay`");
+
+        // The owner of the table may have widened it before or after the first of the two migrations.
+        if (isPastTheKey)
+        {
+            await story.WidenRoomAsync(wider);
+            await story.AppliesAsync(leaving, story.Written(project, leaving));
+        }
+        else
+        {
+            await story.AppliesAsync(leaving);
+            await story.WidenRoomAsync(wider);
+            await story.CreateAsync(project);
+        }
+
+        await story.IsDoneAsync(project);
+        await story.HasColumnAsync("stay", column, "integer", "INTEGER");
+
+        await story.CreateAsync(project + stay);
+        await story.IsDoneAsync(project + stay);
+
+        await story.HasColumnAsync(
+            "stay",
+            column,
+            wider == "Long" ? "bigint" : "numeric",
+            wider == "Long" ? "INTEGER" : "TEXT"
+        );
+
+        await story.HasAsync($"SELECT id, {column} FROM {{m.stay}}", "5|1");
     }
 
     // As the file says: the 'todo' of the key that waits is taken away.
@@ -437,21 +528,21 @@ public sealed class ReferenceOutOfKeyMigrationTests
             await _sqlite.DisposeAsync();
         }
 
-        /// <summary>What <c>create</c> writes for the schema, over what was applied.</summary>
-        public string Written(string schema)
+        /// <summary>What <c>create</c> writes for the schema, over what was applied and what waits to be.</summary>
+        public string Written(string schema, params string[] pending)
         {
+            string[] texts = [.. _texts, .. pending];
+
             var declared = DeclaredSchema.Read(
                 [new SchemaSource("schema/m.goql", "module m; " + schema, "snake_case")],
                 NamingConvention.SnakeCase
             );
 
             var plan = ClosedPlan.Of(
-                _texts.Count == 0
-                    ? []
-                    : [.. Directory([.. _texts]).Directory.Files.Select(x => x.File)],
-                _texts.Count == 0
+                texts.Length == 0 ? [] : [.. Directory(texts).Directory.Files.Select(x => x.File)],
+                texts.Length == 0
                     ? SourceGeneration.Replay.SchemaState.Empty
-                    : Directory([.. _texts]).Directory.Replayed.Final,
+                    : Directory(texts).Directory.Replayed.Final,
                 SchemaShape.Of(declared.Modules, NamingConvention.SnakeCase),
                 NamingConvention.SnakeCase,
                 declared.Extensions
@@ -467,9 +558,9 @@ public sealed class ReferenceOutOfKeyMigrationTests
         /// <summary>Applies what <c>create</c> writes, as it is.</summary>
         public Task CreateAsync(string schema) => AppliesAsync(Written(schema));
 
-        public async Task AppliesAsync(string text)
+        public async Task AppliesAsync(params string[] texts)
         {
-            _texts.Add(text);
+            _texts.AddRange(texts);
 
             var report = await new MigrationApplier(
                 _postgres.DataSource,
@@ -504,6 +595,53 @@ public sealed class ReferenceOutOfKeyMigrationTests
 
         /// <summary>What another owner does to a table of PostgreSQL; SQLite has one type of integer.</summary>
         public Task OnPostgreSqlAsync(string sql) => _postgres.ExecuteAsync(sql);
+
+        /// <summary>What the owner of <c>m.room</c> does to its key. SQLite has one type of integer.</summary>
+        public async Task WidenRoomAsync(string type)
+        {
+            await OnPostgreSqlAsync(
+                $"ALTER TABLE m.room ALTER COLUMN id TYPE {(type == "Long" ? "bigint" : "numeric")}"
+            );
+
+            if (type != "Long")
+            {
+                await _sqlite.ExecuteAsync(
+                    """
+                    PRAGMA foreign_keys = OFF;
+                    CREATE TABLE "m.wide" (id TEXT PRIMARY KEY NOT NULL, b INTEGER NOT NULL, UNIQUE (b, id));
+                    INSERT INTO "m.wide" SELECT id, b FROM "m.room";
+                    DROP TABLE "m.room";
+                    ALTER TABLE "m.wide" RENAME TO "m.room";
+                    PRAGMA foreign_keys = ON;
+                    """
+                );
+            }
+        }
+
+        /// <summary>The type that the table of each database has for a column.</summary>
+        public async Task HasColumnAsync(
+            string table,
+            string column,
+            string postgres,
+            string sqlite
+        )
+        {
+            await Assert
+                .That(
+                    await _postgres.RowsAsync(
+                        $"SELECT data_type FROM information_schema.columns WHERE table_schema = 'm' AND table_name = '{table}' AND column_name = '{column}'"
+                    )
+                )
+                .IsEquivalentTo([postgres]);
+
+            await Assert
+                .That(
+                    await _sqlite.RowsAsync(
+                        $"SELECT type FROM pragma_table_info('m.{table}') WHERE name = '{column}'"
+                    )
+                )
+                .IsEquivalentTo([sqlite]);
+        }
 
         /// <summary>Runs a statement in which a table is <c>{schema.table}</c>.</summary>
         public async Task ExecuteAsync(string sql)

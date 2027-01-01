@@ -174,9 +174,11 @@ internal sealed class ClosedPlan
     }
 
     private IReadOnlyList<KeptColumn> LostIn(ReplayResult replay, SchemaState before) =>
-        new KeptReferences(new ReplayedSchema(before, _convention, _target), _convention).LostIn(
-            replay.Final
-        );
+        new KeptReferences(
+            new ReplayedSchema(before, _convention, _target),
+            [.. replay.Steps.Where(x => x.File.Path == Planned)],
+            _convention
+        ).LostIn(replay.Final);
 
     private MigrationPlan Ordered(WrittenStatements opening, SchemaState state)
     {
