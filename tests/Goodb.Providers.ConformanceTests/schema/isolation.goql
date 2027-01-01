@@ -980,3 +980,15 @@ mutation reach_computed_change(least: Int) {
   where c.worth >= least
   set { c.stock = c.worth + 1 }
 }
+
+# What 'returning' gives of a reference whose key has the tenant of the policy in it (#418).
+mutation reach_note_parcels(note: String) {
+  update Parcel p
+  where p.id > 0
+  set { p.note = note }
+  returning { p.id; p.crate }
+}
+
+mutation reach_drop_parcels() {
+  delete Parcel p where p.id > 0 returning p.crate.tenant_id
+}

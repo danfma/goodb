@@ -46,7 +46,16 @@ internal sealed class WithBindingValidator(
                 continue;
             }
 
-            if (BoundValue.Of(preceding.Command, boundRoot) is { } value)
+            if (
+                BoundValue.Of(
+                    preceding.Command,
+                    boundRoot,
+                    moduleName,
+                    entities,
+                    entities.Naming
+                ) is
+                { } value
+            )
             {
                 _values[name] = value with { Alias = preceding.Command.Alias };
             }
@@ -57,7 +66,7 @@ internal sealed class WithBindingValidator(
                     preceding.NameLocation!,
                     name,
                     Returned(preceding.Command),
-                    Advised(preceding.Command)
+                    Advised(preceding.Command, boundRoot)
                 );
             }
         }
@@ -404,17 +413,35 @@ internal sealed class WithBindingValidator(
             {
                 ReturningKind.Entity => "a whole entity",
                 ReturningKind.Projection => "a projection",
+                ReturningKind.Scalar => "a key that is not the primary one",
                 _ => "a new row without a primary key",
             };
 
-    private static string Advised(CommandModel command)
+    private string Advised(CommandModel command, CatalogEntity root)
     {
         var word = command.Kind == CommandKind.Insert ? "returning" : "returning one";
 
-        var member = command.Returning is { Kind: ReturningKind.Scalar } returning
-            ? returning.Members[0].Name
-            : "<member>";
+        return command.Returning is { Kind: ReturningKind.Scalar } returning
+            ? $"{word} {AdvisedValue(command, returning.Members[0], root)}"
+            : $"{word} {command.Alias}.<member>";
+    }
 
-        return $"{word} {command.Alias}.{member}";
+    // One row of a key that no binding takes has to give a part of it.
+    private string AdvisedValue(CommandModel command, SelectedMember member, CatalogEntity root)
+    {
+        var written = member.WrittenOf(command.Alias);
+
+        if (command.ReturnsRowList)
+        {
+            return written;
+        }
+
+        var reference = root.Model.References.FirstOrDefault(x =>
+            member.Path is null && x.Name == member.Name
+        );
+
+        return reference is null
+            ? $"{written}.<member>"
+            : $"{written}.{ReferenceAssignmentShape.FirstOwnPartHint(root, reference, entities)}";
     }
 }

@@ -3388,3 +3388,11 @@ create entity Item {
     index(shop, published_at desc, id desc)
   }
 }
+
+create module deliveries
+create entity Depot { id: Int @primary; name: String; code: String @unique }
+create entity Bay { tenant_id: Int; row: Int; seat: Int; label: String; rules { primary(tenant_id, row, seat) } }
+create entity Delivery {
+  id: Int @primary; tenant_id: Int; depot: Depot; fallback: Depot?; named: Depot by (code)
+  bay: Bay by (tenant_id shared, row, seat); spare: Bay? by (tenant_id shared, row, seat); weight: Int
+}

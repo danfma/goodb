@@ -467,7 +467,9 @@ internal sealed class AssignmentTranslator(
                     columns,
                     input,
                     copied: null,
-                    mayBeMissing: input is ParameterInput { MayBeMissing: true }
+                    mayBeMissing: input
+                        is ParameterInput { MayBeMissing: true }
+                            or BindingInput { MayBeMissing: true }
                 );
             }
         }

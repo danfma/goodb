@@ -221,12 +221,12 @@ internal sealed class ConflictClauseValidator(
     // Without the row there is nothing to tell an optional member that is missing from a row that existed.
     private IEnumerable<DiagnosticInfo> Ignored()
     {
-        if (command.Returning?.LoneOptionalMember(_entity) is { } member)
+        if (ReturnedMembers.LoneOptional(command, root, module, entities, convention) is { } member)
         {
             var clause = conflict.IsUpdate ? "'else update … if …'" : "'else discard'";
 
             yield return Unsupported(
-                $"'returning' of the optional member '{member.Name}' after {clause} could not tell a missing value from a row that existed; return the row or a projection"
+                $"'returning' of the optional member '{member.Path?.Path ?? member.Name}' after {clause} could not tell a missing value from a row that existed; return the row or a projection"
             );
         }
     }

@@ -376,7 +376,17 @@ internal sealed record CompositionMember(string Name, Expression Value, Location
 /// <summary>A member of the entity that a projection or a <c>returning</c> lists.</summary>
 /// <param name="Name">The member name.</param>
 /// <param name="Location">Where the list names it.</param>
-internal sealed record SelectedMember(string Name, LocationInfo? Location);
+internal sealed record SelectedMember(string Name, LocationInfo? Location)
+{
+    /// <summary>
+    /// The path of one that a <c>returning</c> lists under a reference, as <c>o.shop.id</c>, which has the name of its last
+    /// part; null for a member of the row itself.
+    /// </summary>
+    public NameExpression? Path { get; init; }
+
+    /// <summary>It as it is written of the row with the alias.</summary>
+    public string WrittenOf(string alias) => Path?.Path ?? $"{alias}.{Name}";
+}
 
 /// <summary>
 /// A root-object select shape: <c>select alias { node, ref: { … } }</c> (009 US1). The result type is a

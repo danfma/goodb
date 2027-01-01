@@ -1,4 +1,5 @@
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -34,13 +35,20 @@ internal sealed record BoundValue(
     /// The value of a binding that runs <paramref name="command"/> on <paramref name="root"/>, or null when it
     /// returns a list, a whole entity or a projection, which is not a value.
     /// </summary>
-    public static BoundValue? Of(CommandModel command, CatalogEntity root)
+    public static BoundValue? Of(
+        CommandModel command,
+        CatalogEntity root,
+        string module,
+        EntityCatalog entities,
+        NamingConvention convention
+    )
     {
         if (command.Returning is { } returning)
         {
-            return !command.ReturnsRowList && returning.Kind == ReturningKind.Scalar
-                ? OfMember(root, returning.Members[0].Name)
-                : null;
+            return command.ReturnsRowList || returning.Kind != ReturningKind.Scalar ? null
+                : ReturnedMembers.Of(command, root, module, entities, convention) is { } members
+                    ? OfReference(members)
+                : OfMember(root, returning.Members[0].Name);
         }
 
         if (command.Kind != CommandKind.Insert || command.Conflict is { IsFromUpdate: true })
@@ -84,8 +92,39 @@ internal sealed record BoundValue(
 
         return IsRowCount ? $"an affected-row count ({type})"
             : KeyOf is not null
-                ? $"the primary key of '{KeyOf.Model.Name}' ('{EntityKeyProperties.TypeName(KeyOf.Model.Name)}')"
+                ? $"the primary key of '{KeyOf.Model.Name}' ('{EntityKeyProperties.TypeName(KeyOf.Model.Name)}{(IsNullable ? "?" : string.Empty)}')"
             : type;
+    }
+
+    // The key of a reference is taken as that of a new row is, which is the primary key. One that the row refers by instead
+    // has no member to go to but a reference by the same members, and is none here; each of its parts is a value.
+    private static BoundValue? OfReference(ReturnedMembers members)
+    {
+        if (members.Alone() is not { } value)
+        {
+            return null;
+        }
+
+        if (value.Key is { } key)
+        {
+            var name = key.Entity.Model.Name;
+
+            return key.KeyType.IsPrimary
+                ? new BoundValue(name, name, value.CanBeNull, KeyOf: key.Entity, IsRowCount: false)
+                : null;
+        }
+
+        return new BoundValue(
+            value.Type.Name,
+            value.TypeName,
+            value.CanBeNull,
+            KeyOf: null,
+            IsRowCount: false
+        )
+        {
+            CSharp = value.CSharp,
+            Scalar = value.ScalarName,
+        };
     }
 
     private static BoundValue OfMember(CatalogEntity root, string name)

@@ -143,7 +143,7 @@ internal static class BoundExpression
             ParameterInput x => Parameter(x),
             SessionInput x => SessionRequirements.ValuesLocal(x.RecordType) + "." + x.Property,
             // A 'with' binding is a local of the method with exactly that name.
-            BindingInput x => Of(MethodScope.Identifier(x.Name), x.Part, mayBeMissing: false),
+            BindingInput x => Of(MethodScope.Identifier(x.Name), x.Part, x.MayBeMissing),
             ConstantInput x => LiteralValue.Of(x, type),
             _ => throw new NotSupportedException($"Unknown value: {input}"),
         };

@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -30,10 +31,14 @@ internal static class SelectedMembers
         };
 
     /// <summary>A member that a mutation returns, which takes no other name.</summary>
-    public static DeclaredMember Returned(SelectedMember member) =>
+    /// <param name="member">The member.</param>
+    /// <param name="inReference">One that the mutation returns of a reference, if any, which has the name of its last part.</param>
+    public static DeclaredMember Returned(SelectedMember member, NameExpression? inReference) =>
         new(member.Name, Naming.ToPascalCase(member.Name), member.Location, "rename the mutation")
         {
             IsOfAnEntity = true,
-            AdviceWhenRepeated = "list it once",
+            AdviceWhenRepeated = inReference is null
+                ? "list it once"
+                : $"return the reference, as '{inReference.UpTo(2).Path}', whose key has the part",
         };
 }

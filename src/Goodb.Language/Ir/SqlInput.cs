@@ -126,7 +126,11 @@ internal sealed record DecimalHeld(int Places, string Size);
 /// <param name="Converted">What the value, or the part of it that is bound, is in C# where the user gives it a type.</param>
 /// <param name="Part">The property of the composite key it holds that is bound; null for a binding of one value.</param>
 internal sealed record BindingInput(string Name, ConvertedValue? Converted, ReferenceKeyPart? Part)
-    : LimitableInput(Converted);
+    : LimitableInput(Converted)
+{
+    /// <summary>Whether there may be no key to read the part of, as that of an optional reference.</summary>
+    public bool MayBeMissing { get; init; }
+}
 
 /// <summary>The values of one member over the items of a list that an insert writes rows from (055).</summary>
 /// <param name="Parameter">The parameter that holds the list.</param>

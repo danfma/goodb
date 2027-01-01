@@ -127,6 +127,7 @@ internal static class CommandEmitter
         var command = step.Command;
         var (clr, materializer, record) = StepResults.OfShape(
             shape,
+            step.Returned,
             step.Root,
             command.ResultTypeName
         );

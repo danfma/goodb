@@ -85,6 +85,22 @@ public sealed class NameIndexTests
     }
 
     [Test]
+    public async Task The_names_of_a_reference_that_is_returned_are_resolved()
+    {
+        var names = Index(
+            """
+            mutation drop(key: Uuid) {
+              delete Book b where b.id == key returning one { b.owner.id; b.owner }
+            }
+            """
+        );
+
+        await Assert
+            .That(names)
+            .EndsWith("b:RowAlias owner:Member id:Member b:RowAlias owner:Member");
+    }
+
+    [Test]
     public async Task The_names_of_a_query_without_from_are_resolved()
     {
         var names = Index(

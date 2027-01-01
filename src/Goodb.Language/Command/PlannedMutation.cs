@@ -25,6 +25,9 @@ internal sealed record PlannedCommand(
     InsertOmissions Omitted
 )
 {
+    /// <summary>What a row of its result becomes, where it has a part of a reference; null for one read by its members.</summary>
+    public ReturnedRow? Returned { get; init; }
+
     /// <summary>The properties of the composite key, where the command returns it (040).</summary>
     public IReadOnlyList<KeyProperty>? Key { get; init; }
 

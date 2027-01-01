@@ -306,11 +306,7 @@ internal static class MutationJudge
 
         if (
             mainOk
-            && new ReturningValidator(
-                command,
-                root,
-                entities.Functions.Written.RowMembers
-            ).Untellable()
+            && new ReturningValidator(command, root, module, entities, convention).Untellable()
                 is { } untellable
         )
         {
@@ -499,7 +495,9 @@ internal static class MutationJudge
         var unreturnable = new ReturningValidator(
             command,
             root,
-            entities.Functions.Written.RowMembers
+            module,
+            entities,
+            convention
         ).Problems();
 
         diagnostics.AddRange(unreturnable);

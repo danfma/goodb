@@ -1,0 +1,171 @@
+# What 'returning' gives of a reference (#418): what the row holds of it, as a 'select' without a join does.
+module deliveries
+
+entity Depot {
+  id: Int @primary
+  name: String
+  code: String @unique
+}
+
+entity Bay {
+  tenant_id: Int
+  row: Int
+  seat: Int
+  label: String
+
+  rules {
+    primary(tenant_id, row, seat)
+  }
+}
+
+entity Delivery {
+  id: Int @primary
+  tenant_id: Int
+  depot: Depot
+  fallback: Depot?
+  named: Depot by (code)
+  bay: Bay by (tenant_id shared, row, seat)
+  spare: Bay? by (tenant_id shared, row, seat)
+  weight: Int
+}
+
+mutation add_depot(id: Int, name: String, code: String) {
+  insert Depot d { d.id = id; d.name = name; d.code = code }
+}
+
+mutation add_bay(tenant_id: Int, row: Int, seat: Int) {
+  insert Bay b { b.tenant_id = tenant_id; b.row = row; b.seat = seat; b.label = "bay" }
+}
+
+mutation add_delivery(id: Int, tenant_id: Int, depot: Depot, fallback: Depot?, code: String, row: Int, seat: Int, spare_row: Int?, spare_seat: Int?) {
+  insert Delivery d {
+    d.id = id
+    d.tenant_id = tenant_id
+    d.depot = depot
+    d.fallback = fallback
+    d.named.code = code
+    d.bay.row = row
+    d.bay.seat = seat
+    d.spare.row = spare_row
+    d.spare.seat = spare_seat
+    d.weight = 1
+  }
+  returning { d.id; d.depot; d.fallback; d.named; d.bay; d.spare }
+}
+
+query delivery_keys() {
+  from d in Delivery
+  order by d.id
+  select { d.id; d.depot; d.fallback; d.named; d.bay; d.spare }
+}
+
+query delivery_parts() {
+  from d in Delivery
+  order by d.id
+  select { d.fallback.id; d.named.code; d.spare.tenant_id; d.spare.row; d.bay.seat }
+}
+
+record NewDelivery { id: Int; tenant_id: Int; depot: Depot; fallback: Depot?; code: String; row: Int; seat: Int }
+
+mutation add_deliveries(items: List<NewDelivery>) {
+  insert Delivery d from i in items {
+    d.id = i.id
+    d.tenant_id = i.tenant_id
+    d.depot = i.depot
+    d.fallback = i.fallback
+    d.named.code = i.code
+    d.bay.row = i.row
+    d.bay.seat = i.seat
+    d.weight = 1
+  }
+  returning { d.fallback; d.id; d.bay }
+  order by i
+}
+
+mutation weigh_all(weight: Int) {
+  update Delivery d where d.weight < weight set { d.weight = weight }
+  returning { d.fallback.id; d.named.code; d.spare.tenant_id; d.spare.row; d.bay.seat }
+}
+
+mutation weigh_one(id: Int, weight: Int) {
+  update Delivery d where d.id == id set { d.weight = weight } returning one d.depot.id
+}
+
+mutation spare_of_one(id: Int, weight: Int) {
+  update Delivery d where d.id == id set { d.weight = weight } returning one { d.spare.tenant_id }
+}
+
+mutation send_back(id: Int) {
+  update Delivery d where d.id == id set { d.depot = d.depot; d.fallback = null } returning one { d.fallback; d.depot }
+}
+
+mutation drop_deliveries(weight: Int) {
+  delete Delivery d where d.weight == weight returning d.spare
+}
+
+mutation drop_spare_tenants(weight: Int) {
+  delete Delivery d where d.weight == weight returning d.spare.tenant_id
+}
+
+mutation drop_one(id: Int) {
+  delete Delivery d where d.id == id returning one d.bay
+}
+
+mutation save_delivery(id: Int, tenant_id: Int, depot: Depot, code: String, row: Int, seat: Int) {
+  insert Delivery d matched by d.id {
+    d.id = id
+    d.tenant_id = tenant_id
+    d.depot = depot
+    d.named.code = code
+    d.bay.row = row
+    d.bay.seat = seat
+    d.weight = 1
+  }
+  else update { d.depot = depot }
+  returning { d.depot; d.bay; d.spare; d.fallback }
+}
+
+mutation keep_delivery(id: Int, tenant_id: Int, depot: Depot, code: String, row: Int, seat: Int) {
+  insert Delivery d matched by d.id {
+    d.id = id
+    d.tenant_id = tenant_id
+    d.depot = depot
+    d.named.code = code
+    d.bay.row = row
+    d.bay.seat = seat
+    d.weight = 1
+  }
+  else keep
+  returning { d.depot; d.spare; d.named.code }
+}
+
+mutation take_free_deliveries(count: Int) {
+  update Delivery d
+  where d.weight == 1
+  order by d.id
+  take count
+  skip locked
+  set { d.weight = 2 }
+  returning { d.bay; d.spare; d.depot }
+}
+
+mutation take_deliveries(count: Int) {
+  update Delivery d
+  where d.weight == 1
+  order by d.id
+  take count
+  set { d.weight = 2 }
+  returning { d.bay; d.spare; d.depot }
+}
+
+mutation copy_references(source: Int, target: Int) {
+  atomic {
+    with held = (update Delivery d where d.id == source set { d.weight = 7 } returning one d.fallback)
+    with depot = (update Delivery d where d.id == source set { d.weight = 8 } returning one d.depot.id)
+    with spare = (update Delivery d where d.id == source set { d.weight = 9 } returning one d.spare)
+    update Delivery d
+    where d.id == target
+    set { d.fallback = held; d.depot.id = depot; d.spare = spare }
+    returning one { d.fallback; d.depot; d.spare }
+  }
+}

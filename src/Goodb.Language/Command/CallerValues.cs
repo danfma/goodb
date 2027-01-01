@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
@@ -19,6 +20,12 @@ internal sealed class CallerValues
     /// <param name="step">Its statement, with the values it binds already replaced.</param>
     public void Learn(string binding, PlannedCommand step)
     {
+        // A key, or a part that is there only with its reference, is made of several columns, and is no one value of the caller.
+        if (step.Returned is { Plan.Result: not RowRead })
+        {
+            return;
+        }
+
         // After those of the result comes the key of the owner of the collections it writes (048), which no binding holds.
         var returned = ReturnedBy(step.Statement).Take(step.ResultColumns).ToList();
 

@@ -43,7 +43,7 @@ internal static class UnitSignature
         var command = step.Command;
 
         var clr = step.Result is { } shape
-            ? ResultType(shape, step.Root, command.ResultTypeName)
+            ? ResultType(shape, step.Returned, step.Root, command.ResultTypeName)
             : "int";
 
         var optional = step.MayReturnNoRow ? "?" : string.Empty;
@@ -93,8 +93,18 @@ internal static class UnitSignature
     }
 
     /// <summary>What a statement that returns rows gives for one.</summary>
-    public static string ResultType(ReturningShape shape, CatalogEntity root, string projectionName)
+    public static string ResultType(
+        ReturningShape shape,
+        ReturnedRow? returned,
+        CatalogEntity root,
+        string projectionName
+    )
     {
+        if (returned?.Plan.ValueType is { } value)
+        {
+            return value.ClrName;
+        }
+
         if (shape.Kind == ReturningKind.Scalar)
         {
             var property = root.Model.Properties.First(x => x.Name == shape.Members[0].Name);

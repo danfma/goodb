@@ -111,7 +111,10 @@ internal static class MutationPlanner
                 OwnerKey = ownerKey,
                 ResultColumns = result is null
                     ? 0
-                    : CommandStatements.ReturningColumns(result, root, entities, convention).Count,
+                    : CommandStatements
+                        .ReturningColumns(result, translated.Returned, root, entities, convention)
+                        .Count,
+                Returned = translated.Returned,
                 Key =
                     result?.Kind == ReturningKind.Key
                         ? EntityKeyProperties.Of(root.Model, entities.KeyOf(root, convention))
@@ -210,7 +213,7 @@ internal static class MutationPlanner
             if (command.Kind == CommandKind.Refresh)
             {
                 statements.Add(command, TranslatedCommand.OfNoValues);
-                EndBlock(bindings, steps, i, module, entities);
+                EndBlock(bindings, steps, i, module, entities, convention);
 
                 continue;
             }
@@ -251,7 +254,7 @@ internal static class MutationPlanner
                     }
                 );
 
-                EndBlock(bindings, steps, i, module, entities);
+                EndBlock(bindings, steps, i, module, entities, convention);
 
                 continue;
             }
@@ -368,6 +371,7 @@ internal static class MutationPlanner
                     : null,
                 ConflictCondition = conflict.Condition,
                 Selection = selection,
+                Returned = Returned(command, root, module, entities, convention, names),
             };
 
             ReportUnwritableList(command, translated, diagnostics);
@@ -395,19 +399,45 @@ internal static class MutationPlanner
             {
                 if (!steps[i].NamesItsBlock)
                 {
-                    bindings[name] = BindingType(command, root);
+                    bindings[name] = BindingType(command, root, module, entities, convention);
                 }
 
                 if (bindingLocations is not null)
                 {
-                    names?.Describe(bindingLocations[name], TypeOfResult(command, root));
+                    names?.Describe(
+                        bindingLocations[name],
+                        TypeOfResult(command, root, module, entities, convention)
+                    );
                 }
             }
 
-            EndBlock(bindings, steps, i, module, entities);
+            EndBlock(bindings, steps, i, module, entities, convention);
         }
 
         return isWhole && ErrorCount(diagnostics) == errorsBefore ? statements : null;
+    }
+
+    // The judge found them in the row; here the names in them are told.
+    private static ReturnedRow? Returned(
+        CommandModel command,
+        CatalogEntity root,
+        string module,
+        EntityCatalog entities,
+        NamingConvention convention,
+        NameIndex? names
+    )
+    {
+        if (ReturnedMembers.Of(command, root, module, entities, convention) is not { } members)
+        {
+            return null;
+        }
+
+        if (names is not null)
+        {
+            members.Problems(names);
+        }
+
+        return members.Plan();
     }
 
     // What only the values that were read tell of an insert from a list.
@@ -631,7 +661,8 @@ internal static class MutationPlanner
         List<PrecedingCommand> steps,
         int last,
         string module,
-        EntityCatalog entities
+        EntityCatalog entities,
+        NamingConvention convention
     )
     {
         var block = steps[last].Command.Block;
@@ -652,7 +683,10 @@ internal static class MutationPlanner
             {
                 bindings[name] = BindingType(
                     step.Command,
-                    CommandRoots.Of(step.Command, module, entities)!
+                    CommandRoots.Of(step.Command, module, entities)!,
+                    module,
+                    entities,
+                    convention
                 );
             }
             else
@@ -663,9 +697,15 @@ internal static class MutationPlanner
     }
 
     // What a binding holds, as GoodbQL names it.
-    private static string TypeOfResult(CommandModel command, CatalogEntity root)
+    private static string TypeOfResult(
+        CommandModel command,
+        CatalogEntity root,
+        string module,
+        EntityCatalog entities,
+        NamingConvention convention
+    )
     {
-        if (BoundValue.Of(command, root) is { } value)
+        if (BoundValue.Of(command, root, module, entities, convention) is { } value)
         {
             return Optional(value.TypeName, value.IsNullable);
         }
@@ -880,8 +920,14 @@ internal static class MutationPlanner
             .Concat(terminal.Following);
 
     // The type of the value a 'with' binding holds, or null when it holds a row or a projection.
-    private static BindingValue? BindingType(CommandModel command, CatalogEntity root) =>
-        BoundValue.Of(command, root) is { } value
+    private static BindingValue? BindingType(
+        CommandModel command,
+        CatalogEntity root,
+        string module,
+        EntityCatalog entities,
+        NamingConvention convention
+    ) =>
+        BoundValue.Of(command, root, module, entities, convention) is { } value
             ? new BindingValue(GoodbType.From(value.DslType), value.IsNullable)
             {
                 CSharp = value.CSharp,

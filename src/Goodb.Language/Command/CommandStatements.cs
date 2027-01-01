@@ -53,6 +53,9 @@ internal sealed record TranslatedCommand(
     /// <summary>The <c>if</c> condition of <c>else update</c> (083 FR-010..FR-012), or null.</summary>
     public SqlExpr? ConflictCondition { get; init; }
 
+    /// <summary>What it gives back of a reference of the row, or null where it gives none.</summary>
+    public ReturnedRow? Returned { get; init; }
+
     /// <summary>The call, where the command is one (110), or null.</summary>
     public DatabaseCallExpr? Call { get; init; }
 
@@ -95,7 +98,8 @@ internal static class CommandStatements
             // With 'else keep' over a list (080), statement 1 inserts with DO NOTHING and statement 2 selects the rows.
             var returned =
                 cmd.Rows is not null && cmd.Conflict is { KeepsRefusedRow: true } ? []
-                : shape is not null ? ReturningColumns(shape, root, entities, convention)
+                : shape is not null
+                    ? ReturningColumns(shape, translated.Returned, root, entities, convention)
                 : [];
 
             List<ColumnExpr> handedBack =
@@ -141,7 +145,9 @@ internal static class CommandStatements
                 ? cmd.Alias
                 : null;
 
-        var returning = shape is null ? null : ReturningColumns(shape, root, entities, convention);
+        var returning = shape is null
+            ? null
+            : ReturningColumns(shape, translated.Returned, root, entities, convention);
 
         if (cmd.Kind != CommandKind.Update)
         {
@@ -310,12 +316,14 @@ internal static class CommandStatements
     // projected members; Scalar → the single member; Key → the columns of the key.
     public static List<ColumnExpr> ReturningColumns(
         ReturningShape shape,
+        ReturnedRow? returned,
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention
     ) =>
         shape.Kind switch
         {
+            _ when returned is not null => [.. returned.Columns],
             ReturningKind.Entity => ColumnsOfTheTable(root, entities, convention),
             ReturningKind.Key =>
             [
@@ -372,7 +380,7 @@ internal static class CommandStatements
             .ToDictionary(x => x.Column, StringComparer.Ordinal);
 
         var conflictCols = translated.ConflictKey.Select(x => tableColumns[x]).ToList();
-        var returned = ReturningColumns(shape, root, entities, convention);
+        var returned = ReturningColumns(shape, translated.Returned, root, entities, convention);
 
         // Only 'else discard' goes without 'matched by'.
         var target = translated.Target!;

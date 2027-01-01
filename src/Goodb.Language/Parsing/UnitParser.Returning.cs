@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -8,6 +9,40 @@ internal sealed partial class UnitParser
     // 'name = value' is of a 'select': the row has no such member to read through its alias (#370).
     private string? RefusedValueHere() =>
         IsAtNamedValue() ? $"{Current.Text} = …" : ComputedValueHere();
+
+    // A member of the row, or what the row holds of one that it refers to, as 'o.shop.id'.
+    private SelectedMember? ParseReturnedMember(string alias)
+    {
+        var goesOn =
+            Current.Kind == TokenKind.Identifier
+            && EndOfPath(_pos) is var end
+            && (end > _pos + 3 || (end == _pos + 3 && _tokens[end].Kind == TokenKind.Dot));
+
+        if (!goesOn)
+        {
+            return ParseSelectedMember(alias);
+        }
+
+        var row = Current;
+
+        if (ParseExpression() is not NameExpression path)
+        {
+            return null;
+        }
+
+        if (row.Text != alias)
+        {
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.UndeclaredAlias, row, row.Text, string.Empty)
+            );
+
+            return null;
+        }
+
+        var last = path.Segments[path.Segments.Count - 1];
+
+        return new SelectedMember(last.Text, last.Location) { Path = path.NamedByItself() };
+    }
 
     private bool IsAtNamedValue() =>
         Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Equals;

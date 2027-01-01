@@ -28,7 +28,9 @@ internal static class RowMemberItems
 
         var members = expected.Use switch
         {
-            RowMemberUse.Selection => MemberItems.Properties(entity, subject),
+            RowMemberUse.Selection => MemberItems
+                .Properties(entity, subject)
+                .Concat(MemberItems.ToOneReferences(entity, subject)),
             RowMemberUse.Projection => MemberItems
                 .Properties(entity, subject)
                 .Concat(MemberItems.SelectedReferences(entity, subject))
@@ -49,7 +51,14 @@ internal static class RowMemberItems
                 .Concat(computed),
             RowMemberUse.LoneSelection => MemberItems
                 .Properties(entity, subject)
-                .Where(x => !entity.Model.Properties.First(p => p.Name == x.Label).IsNullable),
+                .Where(x => !entity.Model.Properties.First(p => p.Name == x.Label).IsNullable)
+                .Concat(
+                    MemberItems
+                        .ToOneReferences(entity, subject)
+                        .Where(x =>
+                            entity.Model.References.First(r => r.Name == x.Label).IsRequired
+                        )
+                ),
             RowMemberUse.ConflictKey => MemberItems
                 .Properties(entity, subject)
                 .Concat(MemberItems.References(entity, subject))

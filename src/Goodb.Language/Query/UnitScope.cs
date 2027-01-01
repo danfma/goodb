@@ -2844,6 +2844,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                     ? parts with
                     {
                         Input = segment.Text,
+                        Absence = Absence.If(binding.IsNullable),
                     }
                     : null;
             }
@@ -3271,7 +3272,17 @@ internal sealed record UnitContext(
     /// <param name="name">The binding.</param>
     /// <param name="part">The part of the key; null for a value.</param>
     public BindingInput InputOfBinding(string name, ReferenceKeyPart? part = null) =>
-        new(name, part is null ? ConvertedBinding(name) : part.Converted, part);
+        new(
+            name,
+            part is null ? ConvertedBinding(name) : part.ConvertedWhere(IsOptionalBinding(name)),
+            part
+        )
+        {
+            MayBeMissing = part is not null && IsOptionalBinding(name),
+        };
+
+    private bool IsOptionalBinding(string name) =>
+        Bindings.TryGetValue(name, out var binding) && binding is { IsNullable: true };
 
     // One of a type that there is not, which has its own error, is not among the parameters.
     private ConvertedValue? ConvertedParameter(string name) =>

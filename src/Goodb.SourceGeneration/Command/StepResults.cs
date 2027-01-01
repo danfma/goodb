@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
 using Goodb.SourceGeneration.Units;
 
@@ -16,7 +17,7 @@ internal static class StepResults
         step.Result is { } shape
             ? shape.Kind == ReturningKind.Key
                 ? KeyResult(step)
-                : OfShape(shape, step.Root, projectionName)
+                : OfShape(shape, step.Returned, step.Root, projectionName)
             : new("int", null, null);
 
     // The primary key (`<Entity>Key`) of the new row, from its columns in the order of the key (086).
@@ -35,12 +36,22 @@ internal static class StepResults
     // with-block emitter and by EmitShapedMethod.
     internal static StepResult OfShape(
         ReturningShape shape,
+        ReturnedRow? returned,
         CatalogEntity root,
         string projectionName
     )
     {
         var entity = root.Model;
-        var clr = UnitSignature.ResultType(shape, root, projectionName);
+        var clr = UnitSignature.ResultType(shape, returned, root, projectionName);
+
+        if (returned is not null)
+        {
+            return new(
+                clr,
+                ShapeWriter.Materializer(returned.Plan),
+                ShapeWriter.Records(returned.Plan).Cast<RecordDeclaration?>().SingleOrDefault()
+            );
+        }
 
         if (shape.Kind == ReturningKind.Scalar)
         {

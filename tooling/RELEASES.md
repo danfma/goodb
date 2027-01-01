@@ -117,6 +117,15 @@
   cannot be: where it goes in an `order by`, and the one that a `count` of distinct values counts. The rows are the same.
 - The message of `ORM065` shows both forms, and no longer advises `when` in a mutation, which has none.
 
+### Language — `returning` takes of a reference what the row holds (#418)
+
+- `returning o.shop` gives the key of the reference, as `ShopKey`, and `returning o.shop.id` one member of it, alone, in `{ … }`, after `one`
+  and in a `with`. The names and types are those of a `select` of the same: `ShopKey?` of an optional one, the type of its key for a reference
+  `by` another one, and each part of a key of several, also one that is `shared`. Only `returning o` gave them before.
+- What needs the other row, as `o.shop.name`, is `ORM065`, which says that a query reads it. `o.shop.id` was `ORM020` of a "leading-dot
+  member", which it is not, and `o.shop` an unknown member. That message is of a dot with nothing before it alone now, in a query too.
+- `{ o.shop.id; o.id }` has two members `Id` in C# and is `ORM028`, as in a `select`. Return `o.shop`.
+
 ### Language — one row at most, by `select one` and `returning one` (114, #403)
 
 - **Breaking**: `returning` of an `update … where` and of a `delete` gives every row that changed, as `IReadOnlyList<T>`. It gave the first

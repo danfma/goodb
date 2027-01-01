@@ -192,8 +192,20 @@ public sealed class CompletionPlaceTests
         yield return (
             "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning one { o.id; o.~ } }",
             "note",
-            "note",
-            "id"
+            "note,buyer",
+            "id,lines"
+        );
+        yield return (
+            "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning one { o.id; o.buyer.~ } }",
+            "name",
+            "id",
+            "total"
+        );
+        yield return (
+            "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning one o.~ }",
+            "buyer",
+            "buyer,total",
+            "note,lines"
         );
         yield return (
             "mutation m() { insert Order o { o.total = 1; o.~ } }",

@@ -330,6 +330,32 @@ mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
 - `returning u.id` retorna um escalar.
 - `returning { u.id; u.email }` retorna uma projeção (pelo menos um membro; um `returning { }` vazio é `ORM001`).
 - Ele aceita os membros da linha como são. Um valor calculado ou renomeado, como `returning u.visits + 1`, `returning lower(u.email)` ou `returning { u.id; n = u.visits - 1 }`, é `ORM001`: calcule-o em C#, ou em uma query que lê a linha.
+- De uma referência, ele aceita o que a linha guarda, como um `select` faz sem join:
+  - **`p.author`** é a chave da referência, como `UserKey`, ou `UserKey?` de uma opcional. Uma referência `by (code)` dá o tipo dessa chave.
+  - **`p.author.id`** é um membro da chave, também um entre vários ou um que é `shared`. De uma referência opcional, ele é nullable.
+  - **`p.author.email`** não está na linha: é `ORM065`. Leia-o em uma query.
+  - Uma parte tem o nome que tem na outra entidade, então `{ p.id; p.author.id }` tem dois com o nome `Id` em C# e é `ORM028`, como em um `select`. `returning` não dá outro nome: retorne a referência, `{ p.id; p.author }`, e leia `Author.Id`.
+
+<!-- example:uses user, post -->
+```goql
+mutation publish_post(id: Uuid) {
+  update Post p
+  where p.id == id
+  set { p.status = "published" }
+  returning one { p.title; p.author }
+}
+
+mutation drop_drafts() {
+  delete Post p
+  where p.status == "draft"
+  returning p.author.id
+}
+```
+
+```csharp
+PublishPostResult? post = await session.PublishPost(id);   // post.Author is a UserKey
+IReadOnlyList<Guid> authors = await session.DropDrafts();
+```
 
 Em um binding `with`, um `insert` sem `returning` ainda vincula a chave primária da linha gravada (`p.author = u`).
 
@@ -724,7 +750,8 @@ Um binding guarda **um valor**, e o build verifica se o valor serve em cada memb
 | O comando do binding | O valor |
 | --- | --- |
 | `insert` sem `returning` | A chave primária da linha nova |
-| `returning x.member` de um `insert`, `returning one x.member` de um `update` ou de um `delete` | Esse membro |
+| `returning x.member` de um `insert`, `returning one x.member` de um `update` ou de um `delete` | Esse membro, ou essa parte de uma referência (`x.author.id`) |
+| O mesmo com uma referência, como `returning one x.author` | A chave dela, como um `insert` da outra entidade a dá. De uma referência `by` outra chave, é `ORM045`: ligue uma parte |
 | `update` ou `delete` sem `returning` | O número de linhas afetadas (`Int`) |
 | `returning x`, `returning { ... }` ou a lista de um `update` ou de um `delete` sem `one` | Nenhum: erro de build `ORM045` |
 

@@ -12,10 +12,20 @@ namespace Goodb.SourceGeneration.Command;
 internal sealed class ReturningValidator(
     CommandModel command,
     CatalogEntity root,
-    RowMembers computed
+    string module,
+    EntityCatalog entities,
+    NamingConvention convention
 )
 {
     private readonly EntityModel _entity = root.Model;
+
+    private readonly ReturnedMembers? _ofReferences = ReturnedMembers.Of(
+        command,
+        root,
+        module,
+        entities,
+        convention
+    );
 
     /// <summary>The members that it names, and the names of the record a projection declares.</summary>
     public IReadOnlyList<DiagnosticInfo> Problems()
@@ -35,7 +45,17 @@ internal sealed class ReturningValidator(
             System.StringComparer.Ordinal
         );
 
-        var unknown = returning.Members.Where(x => !columns.Contains(x.Name)).Select(NoMember);
+        var unknown = returning
+            .Members.Where(x =>
+                x.Path is null
+                && !columns.Contains(x.Name)
+                && !ReturnedMembers.IsReference(_entity, x.Name)
+            )
+            .Select(NoMember)
+            .ToList();
+
+        // A name that is none is told once, and not again by what reads the members as values.
+        var unread = unknown.Count == 0 ? _ofReferences?.Problems() ?? [] : [];
 
         var missingKey =
             command.OrderByItem is { } orderBy && root.Key is null && !root.HasCompositeKey
@@ -49,7 +69,7 @@ internal sealed class ReturningValidator(
                 }
                 : [];
 
-        return [.. unknown, .. missingKey, .. ClashesOfTheRecord(returning)];
+        return [.. unknown, .. unread, .. missingKey, .. ClashesOfTheRecord(returning)];
     }
 
     /// <summary>
@@ -58,18 +78,18 @@ internal sealed class ReturningValidator(
     /// </summary>
     public DiagnosticInfo? Untellable() =>
         command.Kind != CommandKind.Insert
-        && command is { One: not null, Returning: { } returning }
-        && returning.LoneOptionalMember(_entity) is { } member
+        && command.One is not null
+        && ReturnedMembers.LoneOptional(command, root, module, entities, convention) is { } member
             ? LoneOptionalMember.At(
                 member.Location,
                 $"Mutation '{command.Name}'",
                 "returning one",
-                $"{command.Alias}.{member.Name}"
+                member.WrittenOf(command.Alias)
             )
             : null;
 
     private DiagnosticInfo NoMember(SelectedMember member) =>
-        computed.Find(root, member.Name) is { } found
+        entities.Functions.Written.RowMembers.Find(root, member.Name) is { } found
             ? new DiagnosticInfo(
                 DiagnosticDescriptors.FunctionNotCalledHere,
                 member.Location!,
@@ -109,6 +129,15 @@ internal sealed class ReturningValidator(
             $"a result member of mutation '{command.Name}'"
         );
 
-        return GeneratedName.Check(type, returning.Members.Select(SelectedMembers.Returned));
+        var inReference = returning
+            .Members.FirstOrDefault(x =>
+                x.Path is { } path && ReturnedMembers.IsReference(_entity, path.Segments[1].Text)
+            )
+            ?.Path;
+
+        return GeneratedName.Check(
+            type,
+            returning.Members.Select(x => SelectedMembers.Returned(x, inReference))
+        );
     }
 }

@@ -4544,72 +4544,6 @@ internal sealed partial class UnitParser
         return value ?? raw;
     }
 
-    // member-path := alias '.' IDENT ('.' IDENT)* — returns the segments after the alias (the last is the
-    // terminal column; any preceding segments are to-one references to navigate). 009 P-B.
-    private List<string>? ParseMemberPath(string subjectAlias)
-    {
-        if (Current.Kind == TokenKind.Dot)
-        {
-            Removed(
-                "leading-dot members ('.field') were removed; use alias-qualified members like 'u.field'"
-            );
-            return null;
-        }
-
-        if (Current.Kind != TokenKind.Identifier)
-        {
-            Error($"expected an alias-qualified member but found '{Describe(Current)}'");
-            return null;
-        }
-
-        var first = Current.Text;
-
-        if (Peek().Kind != TokenKind.Dot)
-        {
-            _diagnostics.Add(
-                Located(DiagnosticDescriptors.UnqualifiedMember, Current, first, subjectAlias)
-            );
-            _pos++;
-            return null;
-        }
-
-        var aliasToken = Current;
-        _pos++; // alias
-
-        var segments = new List<string>();
-        while (Current.Kind == TokenKind.Dot)
-        {
-            _pos++; // '.'
-            if (Current.Kind != TokenKind.Identifier)
-            {
-                Error("expected a member name after '.'");
-                return null;
-            }
-
-            segments.Add(Current.Text);
-            _pos++;
-        }
-
-        if (first != subjectAlias)
-        {
-            _diagnostics.Add(
-                Located(DiagnosticDescriptors.UndeclaredAlias, aliasToken, first, string.Empty)
-            );
-            return null;
-        }
-
-        if (segments.Count > ExpressionParser.MaxPathMembers)
-        {
-            Error(
-                $"a member path has at most {ExpressionParser.MaxPathMembers} members after the alias"
-            );
-
-            return null;
-        }
-
-        return segments;
-    }
-
     // member := alias '.' IDENT. Validates the alias matches the subject's declared alias.
     private string? ParseMemberRef(string subjectAlias)
     {
@@ -5545,13 +5479,17 @@ internal sealed partial class UnitParser
                     continue;
                 }
 
-                var member = ParseSelectedMember(alias);
+                var member = ParseReturnedMember(alias);
                 if (member is null)
                 {
                     return null;
                 }
 
-                written?.Add(member.Name);
+                if (member.Path is null)
+                {
+                    written?.Add(member.Name);
+                }
+
                 members.Add(member);
                 EndUnitBlockItem();
             }
@@ -5600,7 +5538,7 @@ internal sealed partial class UnitParser
                 ExpectRequiredMember(alias);
             }
 
-            var member = ParseSelectedMember(alias);
+            var member = ParseReturnedMember(alias);
             return member is null
                 ? null
                 : new ReturningShape(
@@ -6143,7 +6081,8 @@ internal sealed partial class UnitParser
             return true;
         }
 
-        if (Current.Kind == TokenKind.Dot)
+        // After something on the same line it goes on with that, and is no member without its alias.
+        if (Current.Kind == TokenKind.Dot && StartsAnItem())
         {
             Removed(
                 "leading-dot members ('.field') were removed; use alias-qualified members like 'u.field'"
@@ -6153,6 +6092,10 @@ internal sealed partial class UnitParser
 
         return false;
     }
+
+    private bool StartsAnItem() =>
+        _tokens[_pos - 1].Kind is TokenKind.LeftBrace or TokenKind.Semicolon
+        || ItemEnd.IsNewLine(_tokens[_pos - 1], Current);
 
     private string? FormerClauseReplacement() =>
         Current.Text switch

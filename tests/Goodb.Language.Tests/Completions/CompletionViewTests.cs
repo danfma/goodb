@@ -90,7 +90,7 @@ public sealed class CompletionViewTests
     }
 
     [Test]
-    public async Task A_reference_is_not_offered_as_what_is_returned()
+    public async Task A_reference_is_offered_as_what_is_returned()
     {
         const string Lines = "entity Line { id: Int @primary; sale: Sale; note: String }\n";
 
@@ -103,7 +103,7 @@ public sealed class CompletionViewTests
                 )
             )
             .Contains("note")
-            .And.DoesNotContain("sale");
+            .And.Contains("sale");
     }
 
     private const string Baskets = """

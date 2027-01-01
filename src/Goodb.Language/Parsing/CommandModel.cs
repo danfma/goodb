@@ -271,16 +271,6 @@ internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<Selecte
     /// say nothing where there is one.
     /// </summary>
     public RefusedValue? RefusedValue { get; init; }
-
-    /// <summary>
-    /// The optional member that is all this returns, or null. Where there may be no row, a null of it would not say
-    /// whether there was one.
-    /// </summary>
-    public SelectedMember? LoneOptionalMember(EntityModel entity) =>
-        Kind == ReturningKind.Scalar
-        && entity.Properties.Any(x => x.Name == Members[0].Name && x.IsNullable)
-            ? Members[0]
-            : null;
 }
 
 /// <summary>How an assignment changes its member.</summary>
