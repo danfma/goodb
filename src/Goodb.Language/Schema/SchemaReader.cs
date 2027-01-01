@@ -119,6 +119,14 @@ internal static class SchemaReader
                         convention
                     )
                 )
+                .Concat(
+                    RepeatedUniqueWarnings.Problems(
+                        schema.Entities,
+                        ReferenceTargets.Of(schema.Reachable),
+                        convention,
+                        database
+                    )
+                )
             : schema.Diagnostics;
 
     /// <summary>

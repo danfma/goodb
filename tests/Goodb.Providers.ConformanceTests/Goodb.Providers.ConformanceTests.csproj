@@ -10,6 +10,8 @@
     <NoWarn>$(NoWarn);ORM066</NoWarn>
     <!-- Keys over a whole reference that shares parts (040) are what several schemas here are about. -->
     <NoWarn>$(NoWarn);ORM345</NoWarn>
+    <!-- The entity whose two keys over the same members show what each database does with a missing value (#373). -->
+    <NoWarn>$(NoWarn);ORM705</NoWarn>
     <!-- Several mutations here test the behaviour outside of one 'atomic' block (070). -->
     <NoWarn>$(NoWarn);ORM585</NoWarn>
     <GoodbDatabases>PostgreSql;Sqlite</GoodbDatabases>

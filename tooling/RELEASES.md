@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Language — a `unique` with and one without `distinct_nulls: false` over the same members is a warning (#373)
+
+- `unique(hall, code)` beside `unique(hall, code, distinct_nulls: false)` is `ORM705`, at the second of them: with a missing value an
+  `insert … matched by` updated the row on PostgreSQL and was refused on SQLite, and nothing said so. Leave out the one without the
+  argument, as the other holds what it does. The order of the members changes nothing, one of the two may come from a `trait` or an
+  `abstract entity`, and the one that is left out may have a `where:`, which then leaves the `matched by … where …` too. Where the one
+  without the argument is inherited, the argument is written there instead, as others may inherit it.
+- A project for PostgreSQL alone is not told. Migrations are not judged by it: a history with both is replayed, and `create` removes the
+  one that leaves the schema.
+- A project that takes warnings as errors stops at it, or keeps it a warning with `<WarningsNotAsErrors>ORM705</WarningsNotAsErrors>`.
+  The SQL is the same.
+
 ### Language — an index over a member that an extension computes of a row (106, #304)
 
 - `index(net)`, `postgres::index(net)` and `unique(net)` take a computed member of the entity, alone or beside others, with the options

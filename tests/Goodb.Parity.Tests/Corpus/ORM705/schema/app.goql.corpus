@@ -1,0 +1,12 @@
+module app
+
+entity Locker {
+  id: Int @primary
+  hall: Int
+  code: String?
+
+  rules {
+    unique(hall, code)
+    unique(hall, code, distinct_nulls: false, name: "locker_one_without_code")
+  }
+}

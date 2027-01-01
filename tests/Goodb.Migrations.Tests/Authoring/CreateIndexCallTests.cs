@@ -125,6 +125,24 @@ public sealed class CreateIndexCallTests
             .Contains("add unique(name, nick, distinct_nulls: false)");
     }
 
+    // The pair is a warning of the build (ORM705), which keeps no history with both from being replayed.
+    [Test]
+    public async Task A_history_with_both_is_taken_and_one_of_them_removed()
+    {
+        const string same = "unique(name, nick, distinct_nulls: false, name: \"one\");";
+        var first = Created([], Schema("unique(name, nick); " + same));
+        var second = Created([first], Schema(same));
+
+        await Assert
+            .That(first)
+            .Contains("unique(name, nick)")
+            .And.Contains("distinct_nulls: false");
+
+        await Assert.That(second).Contains("remove unique(name, nick)");
+        await Assert.That(second).DoesNotContain("distinct_nulls");
+        await Assert.That(Created([first, second], Schema(same))).IsEqualTo(string.Empty);
+    }
+
     [Test]
     public async Task Distinct_nulls_are_no_change_and_are_not_written()
     {

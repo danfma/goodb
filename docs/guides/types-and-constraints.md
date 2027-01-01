@@ -431,6 +431,8 @@ included.
   relies on it.
 - An [upsert](mutations.md#upsert-matched-by--else) names one without the call of a function: `matched by p.shop, p.code` meets the row without a code when
   the code is missing. `==` in a `where` still finds no row with a missing value.
+- It holds all that a `unique` without the argument holds over the same members, so one of the two is enough: both are a warning
+  (`ORM705`). Where SQLite has to search by the members, add an `index(…)`.
 
 ### What Only PostgreSQL Has
 

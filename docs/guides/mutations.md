@@ -518,7 +518,8 @@ mutation save_menu(id: Uuid, room_id: Uuid?, week: Date, meals: String) {
   without `distinct_nulls: false` a missing value meets none.
 - Declare no other key over the same members. `matched by` names that one, the constraint or the partial index without
   `distinct_nulls: false`, and a missing value then depends on the database: an `insert` meets the row without one on PostgreSQL,
-  and is refused by the index with `distinct_nulls: false` on SQLite. `where` picks between partial ones.
+  and is refused by the index with `distinct_nulls: false` on SQLite. `where` picks between partial ones. The build warns of a
+  key that the one with `distinct_nulls: false` makes needless (`ORM705`), except in a project for PostgreSQL alone.
 
 ### What may meet none (`update … matched by … else insert`)
 

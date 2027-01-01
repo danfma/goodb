@@ -83,4 +83,18 @@ internal static partial class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>
+    /// ORM705 — a <c>unique</c> with and one without <c>distinct_nulls: false</c> over the same members (#373). A warning:
+    /// nothing in GoodbQL needs both, and a foreign key that is written in SQL may need the constraint.
+    /// </summary>
+    public static readonly DiagnosticDescriptor UniqueWithAndWithoutSameNulls = new(
+        id: "ORM705",
+        title: "'unique' with and without 'distinct_nulls: false' over the same members",
+        messageFormat: "{0} of '{1}' over {2} is declared with and without 'distinct_nulls: false', so a missing value in "
+            + "'matched by' updates the row on PostgreSQL and is refused on SQLite; one of the two is enough: {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
 }

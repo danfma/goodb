@@ -447,7 +447,7 @@ mutation save_menu(id: Uuid, room_id: Uuid?, week: Date, meals: String) {
 - **Um `null` passado por engano altera a linha que não tem valor.** Nada o impede: o `unique` diz que a linha é essa.
 - Todas as formas acima o aceitam, também sobre uma lista, onde dois itens sem o membro são [uma chave repetida](#uma-chave-repetida-em-uma-lista). Uma lista com `else update` ou `else keep` precisa atribuir cada membro da chave: escreva `m.room_id = null` para nenhum (`ORM582`).
 - Só o `matched by` faz isso. Em um `where`, `m.room_id == room_id` com um valor ausente não encontra linha alguma, e sobre um `unique` sem `distinct_nulls: false` um valor ausente não encontra nenhuma.
-- Não declare outra chave sobre os mesmos membros. O `matched by` cita essa outra, a constraint ou o índice parcial sem `distinct_nulls: false`, e um valor ausente passa a depender do banco: um `insert` encontra a linha sem valor no PostgreSQL, e é recusado pelo índice com `distinct_nulls: false` no SQLite. O `where` escolhe entre os parciais.
+- Não declare outra chave sobre os mesmos membros. O `matched by` cita essa outra, a constraint ou o índice parcial sem `distinct_nulls: false`, e um valor ausente passa a depender do banco: um `insert` encontra a linha sem valor no PostgreSQL, e é recusado pelo índice com `distinct_nulls: false` no SQLite. O `where` escolhe entre os parciais. O build avisa de uma chave que aquela com `distinct_nulls: false` torna desnecessária (`ORM705`), exceto em um projeto somente para PostgreSQL.
 
 ### O que pode não encontrar nenhuma (`update … matched by … else insert`)
 
