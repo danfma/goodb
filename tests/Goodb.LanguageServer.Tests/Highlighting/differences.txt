@@ -98,6 +98,8 @@ tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | row
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | sum_of | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | tags | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | total | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/pure_functions.goql | five | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/pure_functions.goql | wide | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql | large | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql | weight | variable.special | property
 
@@ -113,4 +115,3 @@ tests/Goodb.Providers.ConformanceTests/schema/store.goql | priced | variable.spe
 tests/Goodb.Providers.ConformanceTests/schema/index_calls.goql | lower | function | function.builtin
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | lower | function | function.builtin
 tests/Goodb.Providers.ConformanceTests/schema/written_functions.goql | lower | function | function.builtin
-tests/Goodb.Providers.ConformanceTests/schema/pure_functions.goql | five | variable.special | property

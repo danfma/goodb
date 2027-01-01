@@ -38,6 +38,7 @@ public sealed class PureFunctionConformanceTests
                 ])
             )
             .IsTrue();
+        await Assert.That(anew.SequenceEqual(pure)).IsTrue();
     }
 
     [Test]

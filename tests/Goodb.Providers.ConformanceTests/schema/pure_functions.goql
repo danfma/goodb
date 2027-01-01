@@ -123,3 +123,47 @@ query purely_in_parentheses_on_a_side() {
   order by o.id
   select { o.id; n = o.id > 1 ? count(let most = doubled(o.id) from i in Item where i.id < most) : 0 }
 }
+
+# 'pg_column_size' is STABLE in PostgreSQL itself, so a view may call it before a test makes a function.
+@pure function width(value: Int): Int = postgres::"pg_catalog.pg_column_size", sqlite::"abs"
+function width_anew(value: Int): Int = postgres::"pg_catalog.pg_column_size", sqlite::"abs"
+
+query purely_rows_joined() {
+  let rows = (from i in Item select { i.id; wide = width(i.id) })
+  from o in Owner
+  order by o.id
+  select { o.id; wide = (from r in rows where r.id == o.id select r.wide); n = count(from r in rows where r.id == o.id) }
+}
+
+query anew_rows_joined() {
+  let rows = (from i in Item select { i.id; wide = width_anew(i.id) })
+  from o in Owner
+  order by o.id
+  select { o.id; wide = (from r in rows where r.id == o.id select r.wide); n = count(from r in rows where r.id == o.id) }
+}
+
+view PurelyWide {
+  let wide = width(4)
+  from i in Item
+  select { i.id; wide; rest = wide - i.id }
+}
+
+view AnewWide {
+  let wide = width_anew(4)
+  from i in Item
+  select { i.id; wide; rest = wide - i.id }
+}
+
+query purely_view_joined() {
+  from o in Owner
+  join v in PurelyWide on v.id == o.id
+  order by o.id
+  select { o.id; v.wide; v.rest }
+}
+
+query anew_view_joined() {
+  from o in Owner
+  join v in AnewWide on v.id == o.id
+  order by o.id
+  select { o.id; v.wide; v.rest }
+}

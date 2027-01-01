@@ -3112,6 +3112,21 @@ create view AnewFive {
   select { i.id; five; rest = five - i.id }
 }
 
+create @pure function width(value: Int): Int = postgres::"pg_catalog.pg_column_size", sqlite::"abs"
+create function width_anew(value: Int): Int = postgres::"pg_catalog.pg_column_size", sqlite::"abs"
+
+create view PurelyWide {
+  let wide = width(4)
+  from i in Item
+  select { i.id; wide; rest = wide - i.id }
+}
+
+create view AnewWide {
+  let wide = width_anew(4)
+  from i in Item
+  select { i.id; wide; rest = wide - i.id }
+}
+
 create view MarkedTwice {
   let rows = (from i in Item select { i.id; mark = chance() })
   from e in rows also rows

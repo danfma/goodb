@@ -13,6 +13,8 @@
 - **Migrations**: `create @pure function …` and `alter @pure function …`. `status`, with the project and a connection, and `apply --project` warn
   of a `@pure` function that PostgreSQL has as `VOLATILE`, with the `ALTER FUNCTION … STABLE` that ends it.
 - Completion offers it, hover shows it, and the Tree-sitter grammars read it before `function`.
+- The editor no longer offers an index, nor its `include:`, a member whose column it has already by a reference that shares it, which was
+  `ORM508` or `ORM510`.
 
 ### Language — `null` as a branch of `? :` wherever a value is computed (113, #371)
 
