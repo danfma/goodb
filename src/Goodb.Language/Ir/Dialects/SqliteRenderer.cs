@@ -1132,6 +1132,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         };
     }
 
+    // A function of the provider makes the average of a Decimal, and reads the value once.
+    protected override bool WritesAveragedValueTwice(AggregateExpr average) =>
+        average.ValueType != GoodbType.Decimal;
+
     private string DistinctCount(
         AggregateExpr aggregate,
         string value,

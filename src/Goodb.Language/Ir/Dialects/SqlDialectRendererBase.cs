@@ -757,9 +757,18 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// </summary>
     protected virtual bool WrapsAggregateInSubquery(SqlExpr node) => false;
 
+    /// <summary>
+    /// Whether this dialect writes the value of <paramref name="average"/> in a sum and in a count, so that what runs a
+    /// query or calls a function there is named before it is read (#384).
+    /// </summary>
+    protected abstract bool WritesAveragedValueTwice(AggregateExpr average);
+
     /// <summary>Puts a block in the form the dialect writes it in.</summary>
     protected virtual SelectBlock Lower(SelectBlock block) =>
-        GroupedBlockSealer.SealForDialect(block, WrapsAggregateInSubquery);
+        AveragedValue.SelectFirst(
+            GroupedBlockSealer.SealForDialect(block, WrapsAggregateInSubquery),
+            WritesAveragedValueTwice
+        );
 
     /// <summary>
     /// What reads the value of <paramref name="expression"/>, already written, where it leaves the statement; null
@@ -1073,7 +1082,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected virtual string RenderRowLock(SqlRowLock rowLock) =>
         throw new System.NotSupportedException($"{Database.Value} renders no row lock.");
 
-    // A name of its own for each step of one chain.
+    // A name of its own for each step of one chain. A step that is made inside one as that is written (#384) may have
+    // the same: it stands in the step that reads it, where the name means the inner one.
     private static string StepName(SelectBlock block)
     {
         var depth = 0;

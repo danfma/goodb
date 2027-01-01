@@ -5440,6 +5440,7 @@ internal sealed partial class UnitParser
             _pos++; // '{'
             var members = new List<SelectedMember>();
             var written = WrittenSoFar();
+            NamedValue? named = null;
 
             while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
             {
@@ -5448,9 +5449,17 @@ internal sealed partial class UnitParser
                     continue;
                 }
 
-                if (RefusesNamedValue(alias))
+                if (IsAtNamedValue())
                 {
-                    return null;
+                    if (ParseNamedValue() is not { } value)
+                    {
+                        return null;
+                    }
+
+                    named ??= value;
+                    EndUnitBlockItem();
+
+                    continue;
                 }
 
                 var member = ParseSelectedMember(alias);
@@ -5465,7 +5474,7 @@ internal sealed partial class UnitParser
             }
 
             // An empty projection has no members; refuse it as select { } is refused.
-            if (members.Count == 0 && Current.Kind == TokenKind.RightBrace)
+            if (members.Count == 0 && named is null && Current.Kind == TokenKind.RightBrace)
             {
                 Error(
                     $"a returning projection needs at least one member between '{{' and '}}'; name the members or write 'returning {alias}'"
@@ -5479,6 +5488,9 @@ internal sealed partial class UnitParser
                     ReturningKind.Projection,
                     new EquatableArray<SelectedMember>([.. members])
                 )
+                {
+                    RefusedValue = named,
+                }
                 : null;
         }
 
@@ -5490,9 +5502,11 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        if (RefusesNamedValue(alias))
+        if (IsAtNamedValue())
         {
-            return null;
+            return ParseNamedValue() is { } named
+                ? new ReturningShape(ReturningKind.Projection, []) { RefusedValue = named }
+                : null;
         }
 
         // `returning alias.member` → scalar; `returning alias` → full entity.
@@ -5525,18 +5539,26 @@ internal sealed partial class UnitParser
     }
 
     // 'name = value' is of a 'select': the row has no such member to read through its alias (#370).
-    private bool RefusesNamedValue(string alias)
+    private bool IsAtNamedValue() =>
+        Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Equals;
+
+    // It is refused where the entity is known, since what is said of it names the key (#384). Where the value cannot be read
+    // either, it is refused here and alone: it has no place, whatever it is. A completion offers nothing in it.
+    private NamedValue? ParseNamedValue()
     {
-        if (Current.Kind != TokenKind.Identifier || Peek().Kind != TokenKind.Equals)
+        var named = new NamedValue(Current.Text, LocationOf(Current));
+        var said = _diagnostics.Count;
+        _pos += 2;
+
+        if (_cursor is null && ParseExpression() is not null && _diagnostics.Count == said)
         {
-            return false;
+            return named;
         }
 
-        Error(
-            $"'returning' takes members of the row as they are, as '{{ {alias}.id }}', and no '{Current.Text} = …'; compute the value in C#, or in a query that reads the row"
-        );
+        _diagnostics.RemoveRange(said, _diagnostics.Count - said);
+        _diagnostics.Add(named.Refusal());
 
-        return true;
+        return null;
     }
 
     // Whether `alias.` is written and the cursor stands where its member goes.

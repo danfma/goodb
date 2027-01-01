@@ -592,7 +592,11 @@ internal sealed record SingleRowSource() : RowSource(AliasName)
 /// <param name="Name">The name they have.</param>
 /// <param name="IsMaterialized">Whether the database has to compute them once, before the block reads them.</param>
 internal sealed record BlockSource(SelectBlock Block, string Name, bool IsMaterialized = false)
-    : RowSource(Name);
+    : RowSource(Name)
+{
+    /// <summary>Whether the one aggregate that the block around selects is all that reads the rows.</summary>
+    public bool IsReadByAggregateAlone { get; init; }
+}
 
 /// <summary>The rows of several blocks, one after another and equal ones included (098): <c>UNION ALL</c>.</summary>
 /// <param name="Blocks">

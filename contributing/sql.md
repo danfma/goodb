@@ -34,9 +34,16 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   `ComposeAnyOf` writes its parentheses and its ` OR ` as pieces of their own, which `SqlFragment.Among` asks for by how many
   clauses are on. There is one text for each clause, not one for each combination.
 - PostgreSQL pulls up a subquery that only names a value (`(SELECT … AS "v")`), and copies the value to each place that reads the
-  name. A query in the value then runs for each. Name a value that is read more than once with `Named` of `PostgreSqlRenderer`, which
-  ends the subquery with `OFFSET 0` where a query stands in it, and one that is written more than once with `ReadOnce` (#369). Neither
-  sees a query behind a column: of a view, or of a query in `from`. SQLite keeps a subquery that has no `FROM`.
+  name. A query in the value then runs for each, and so does a call of a function of the database that is not `VOLATILE`. Name a value
+  that is read more than once with `Named` of `PostgreSqlRenderer`, which ends the subquery with `OFFSET 0` where one of the two
+  stands in it, and one that is written more than once with `ReadOnce` (#369, #384). Neither sees a query behind a column: of a view, or
+  of a query in `from`. SQLite keeps a subquery that has no `FROM`.
+- An average is a sum over a count, so its value is in two aggregates, where no subquery around the value serves. `AveragedValue`
+  selects a value that runs a query or a call in materialized rows of their own when the block is lowered, where the dialect writes it
+  twice (`WritesAveragedValueTwice`). It is no `ComputeJoin`, which PostgreSQL may compute once for two rows that give it the same. It
+  sees a block that selects the average alone, as that of `average(from …)` over no group. In a group, which takes no query there, a call
+  is made twice for each row by an average, and on SQLite by a `count` of distinct values that may be null. A `let` does not help, as
+  one that is read once is written where it is read (#384).
 - What a piece binds asks for nothing that the piece does not: a value is numbered where its placeholder is appended, so a
   guard on the value alone would shift every number after it.
 - The tests of the generator assert the text of PostgreSQL. A change that was not meant to alter it has to leave it byte

@@ -27,6 +27,39 @@ public sealed class ReturningValueTests
     }
 
     [Test]
+    [Arguments("total: Int; number: Int @primary", "{ s.number }")]
+    [Arguments(
+        "total: Int; shop: Int; number: Int; rules { primary(shop, number) }",
+        "{ s.shop; s.number }"
+    )]
+    [Arguments(
+        "total: Int; shop: Author; number: Int; rules { primary(shop, number) }",
+        "{ s.number }"
+    )]
+    [Arguments("total: Int; rank: Int", "{ s.total }")]
+    public async Task The_example_is_the_key_of_the_entity(string members, string example)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            $"entity Sale {{ {members} }} mutation m() {{ update Sale s where s.total == 0 set {{ s.total = 1 }} returning {{ n = 1 }} }}"
+        );
+
+        await Assert.That(diagnostics.Single()).Contains($"as '{example}', and no 'n = …'");
+    }
+
+    // The value is not read, so the rest of the unit is not either, and no example is known.
+    [Test]
+    [Arguments("{ a.id; n = a. }")]
+    [Arguments("n = count(from b in Article)")]
+    public async Task A_value_that_cannot_be_read_is_told_the_same_alone(string returning)
+    {
+        var diagnostics = UnitRun.Diagnostics(Update + returning + " }");
+
+        await Assert
+            .That(diagnostics.Single())
+            .Contains("'returning' takes members of the row as they are, and no 'n = …'");
+    }
+
+    [Test]
     public async Task A_member_without_its_alias_is_still_told_to_have_it()
     {
         var diagnostics = UnitRun.Diagnostics(Update + "{ a.id; words } }");

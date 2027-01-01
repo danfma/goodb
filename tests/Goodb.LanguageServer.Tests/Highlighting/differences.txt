@@ -74,6 +74,7 @@ tests/Goodb.Providers.ConformanceTests/schema/picking.goql | g | variable | vari
 tests/Goodb.Providers.ConformanceTests/schema/precedence.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/revenue.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/store_filters.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/store_read_once.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/takings.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/table_pairs.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/value_casts.goql | g | variable | variable.special

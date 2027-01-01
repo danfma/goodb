@@ -862,13 +862,14 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             ? "round((" + left + " + " + ExactZero + ") / " + right + ", " + QuotientScale + ")"
             : base.RenderArithmetic(arithmetic, left, right);
 
-    // PostgreSQL wraps FitExpr, JsonValueExpr, Map count, DateTime array-text conversion and a zone that a query gives
-    // inside nested subqueries, so group aggregates inside them must be hoisted to the grouped block first (087).
+    // PostgreSQL wraps FitExpr, JsonValueExpr, Map count, DateTime array-text conversion and a zone that runs again inside
+    // nested subqueries, so group aggregates inside them must be hoisted to the grouped block first (087).
     protected override bool WrapsAggregateInSubquery(SqlExpr node) =>
         node switch
         {
             FitExpr or JsonValueExpr or TextCastExpr { ReadsText: true } => true,
-            InZoneExpr z => !z.IsZoneJudged && SqlInspect.ContainsSubquery(z.Zone),
+            InZoneExpr z => !z.IsZoneJudged && SqlInspect.RunsAgain(z.Zone),
+            InstantOfPlaceExpr i => !i.IsZoneJudged && SqlInspect.RunsAgain(i.Zone),
             CollectionQuestionExpr q => q.Question == CollectionQuestion.Count
                 && ValueCollectionType.Of(q.Type.Name)?.IsMap == true,
             CollectionTextExpr c => ValueCollectionType.Of(c.Type.Name)
@@ -886,18 +887,15 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + " AS \"__value\") AS \"__fit\")";
 
     // A value that is read more than once, under a name. PostgreSQL pulls such a subquery up and copies the value to each
-    // place that reads the name, so a query in it would run for each of them (#369). OFFSET 0 keeps the subquery as it is.
+    // place that reads the name, so a query or a call in it would run for each of them (#369, #384). OFFSET 0 keeps the
+    // subquery as it is.
     private static string Named(SqlExpr value, string sql, string name) =>
-        "(SELECT "
-        + sql
-        + " AS "
-        + name
-        + (SqlInspect.ContainsSubquery(value) ? " OFFSET 0)" : ")");
+        "(SELECT " + sql + " AS " + name + (SqlInspect.RunsAgain(value) ? " OFFSET 0)" : ")");
 
-    // What 'write' makes of a value that it writes more than once: of its name where a query stands in it, so that the query
-    // runs once (#369), and of the value itself elsewhere.
+    // What 'write' makes of a value that it writes more than once: of its name where the value runs again, so that it runs
+    // once (#369), and of the value itself elsewhere.
     private static string ReadOnce(SqlExpr value, string sql, System.Func<string, string> write) =>
-        SqlInspect.ContainsSubquery(value)
+        SqlInspect.RunsAgain(value)
             ? "(SELECT "
                 + write("\"__r\"")
                 + " FROM "
@@ -967,7 +965,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + " + "
         + OfKnownType(time, instant.Time, "time")
         + ") AT TIME ZONE "
-        + (instant.IsZoneJudged ? zone : NameOrRefused(zone))
+        + (instant.IsZoneJudged ? zone : ReadOnce(instant.Zone, zone, NameOrRefused))
         + ")";
 
     // PostgreSQL picks '+' by the types of its sides, and a parameter, or what is computed of some, may have none.
@@ -1229,6 +1227,8 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             + filters.OfNulls
             + " > 0 THEN 1 ELSE 0 END)";
     }
+
+    protected override bool WritesAveragedValueTwice(AggregateExpr average) => true;
 
     // The sum over the count, both NULL-skipping, which is NULL for no value: nothing is divided by zero.
     private static string Average(AggregateExpr aggregate, string value, string filter)

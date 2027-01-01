@@ -38,6 +38,13 @@ public sealed class QueryReadOnceConformanceTests
         ["instants"] = async x => await x.ShelvesWithChosenInstants(),
         ["map"] = async x => await x.ChosenTitleCounts(),
         ["document"] = async x => await x.ChosenDocument(),
+        ["average of sums"] = async x => await x.CustomersWithAverageOfSums(),
+        ["average of counts"] = async x => await x.CustomersWithAverageOfCounts(),
+        ["average of greatest"] = async x => await x.CustomersWithAverageOfGreatest(),
+        ["average of one count"] = async x => await x.CustomersWithAverageOfOneCount(),
+        ["average of a page"] = async x => await x.CustomersWithAverageOfAPage(),
+        ["average after a let"] = async x => await x.CustomersWithAverageAfterALet(),
+        ["told apart"] = async x => await x.GreatestToldApart(),
     };
 
     [Test]
@@ -55,6 +62,13 @@ public sealed class QueryReadOnceConformanceTests
     [Arguments("map")]
     [Arguments("suffix")]
     [Arguments("document")]
+    [Arguments("average of sums")]
+    [Arguments("average of counts")]
+    [Arguments("average of greatest")]
+    [Arguments("average of one count")]
+    [Arguments("average of a page")]
+    [Arguments("average after a let")]
+    [Arguments("told apart")]
     public async Task PostgreSql_plans_the_query_once(string value)
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres");
@@ -91,6 +105,13 @@ public sealed class QueryReadOnceConformanceTests
     [Arguments("instants")]
     [Arguments("map")]
     [Arguments("document")]
+    [Arguments("average of sums")]
+    [Arguments("average of counts")]
+    [Arguments("average of greatest")]
+    [Arguments("average of one count")]
+    [Arguments("average of a page")]
+    [Arguments("average after a let")]
+    [Arguments("told apart")]
     public async Task Sqlite_plans_the_query_once(string value)
     {
         await using var harness = await ProviderHarness.CreateAsync("sqlite");
@@ -199,6 +220,41 @@ public sealed class QueryReadOnceConformanceTests
         await Assert
             .That(suffixes.Select(x => x.Value).SequenceEqual([false, false, false, false]))
             .IsTrue();
+    }
+
+    // The greatest quantity of Ada is 5 and that of Bob is 4, and Cyd has no order until the last query.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task The_averages_are_those_of_the_queries(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var greatest = await session.CustomersWithAverageOfGreatest();
+        var counts = await session.CustomersWithAverageOfCounts();
+        var ones = await session.CustomersWithAverageOfOneCount();
+        var pages = await session.CustomersWithAverageOfAPage();
+        var afterLets = await session.CustomersWithAverageAfterALet();
+        var apart = await session.GreatestToldApart();
+        await session.AddOrder(6, 3, 4.3m, 1, new DateOnly(2026, 5, 1), "7");
+        var sums = await session.CustomersWithAverageOfSums();
+
+        await Assert.That(greatest.Select(x => x.Value).SequenceEqual([5d, 4.5d, 4.5d])).IsTrue();
+
+        await Assert.That(counts.Select(x => x.Value).SequenceEqual([4d, 2.5d, 5d / 3])).IsTrue();
+
+        await Assert.That(ones.Select(x => x.Value).SequenceEqual([4d, 1d, 0d])).IsTrue();
+        await Assert.That(pages.Select(x => x.Value).SequenceEqual([4d, 2.5d, 2.5d])).IsTrue();
+
+        await Assert.That(afterLets.Select(x => x.Value).SequenceEqual([8d, 4d, 2d])).IsTrue();
+
+        await Assert
+            .That(apart.Select(x => (x.Unranked, x.Value)).SequenceEqual([(false, 2), (true, 1)]))
+            .IsTrue();
+
+        await Assert.That(sums.Select(x => x.Value).SequenceEqual([30.7m, 65.35m, 45m])).IsTrue();
     }
 
     [Test]

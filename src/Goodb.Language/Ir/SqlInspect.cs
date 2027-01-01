@@ -26,6 +26,13 @@ internal static class SqlInspect
     /// <summary>Whether <paramref name="expr"/> contains a scalar or existence subquery.</summary>
     public static bool ContainsSubquery(SqlExpr expr) => Any(expr, IsSubqueryNode);
 
+    /// <summary>
+    /// Whether <paramref name="expr"/> costs again what it cost, each time that it is computed: it runs a query, or calls a
+    /// function of the database, which may read a table (#384).
+    /// </summary>
+    public static bool RunsAgain(SqlExpr expr) =>
+        Any(expr, static x => x is DatabaseCallExpr || IsSubqueryNode(x));
+
     /// <summary>Whether what is computed for <paramref name="value"/> contains such a subquery (112).</summary>
     public static bool ContainsSubquery(SqlValue value) =>
         value switch

@@ -229,11 +229,34 @@ internal enum ReturningKind
     Key,
 }
 
+/// <summary><c>name = value</c> in a <c>returning</c>, which takes members of the row as they are (#370).</summary>
+internal sealed record NamedValue(string Name, LocationInfo Location)
+{
+    /// <summary>What is told of it (<c>ORM001</c>).</summary>
+    /// <param name="example">What may be written, as <c>{ o.id }</c>, where it is known.</param>
+    public DiagnosticInfo Refusal(string? example = null) =>
+        new(
+            DiagnosticDescriptors.SyntaxError,
+            Location,
+            new EquatableArray<string>([
+                "'returning' takes members of the row as they are"
+                    + (example is null ? string.Empty : $", as '{example}'")
+                    + $", and no '{Name} = …'; compute the value in C#, or in a query that reads the row",
+            ])
+        );
+}
+
 /// <summary>An explicit mutation <c>returning</c> shape. <see cref="Members"/> is empty for
 /// <see cref="ReturningKind.Entity"/>, a single member for <see cref="ReturningKind.Scalar"/>, and the
 /// projected members for <see cref="ReturningKind.Projection"/> (FR-008/FR-017).</summary>
 internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<SelectedMember> Members)
 {
+    /// <summary>
+    /// The first value with a name that is written in it, which it does not take (#370), or null. The kind and the members
+    /// say nothing where there is one.
+    /// </summary>
+    public NamedValue? RefusedValue { get; init; }
+
     /// <summary>
     /// The optional member that is all this returns, or null. Where there may be no row, a null of it would not say
     /// whether there was one.

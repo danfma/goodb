@@ -25,6 +25,11 @@ internal sealed class ReturningValidator(
             return [];
         }
 
+        if (returning.RefusedValue is { } named)
+        {
+            return [named.Refusal(KeyAsWritten())];
+        }
+
         var columns = new HashSet<string>(
             _entity.Properties.Select(x => x.Name),
             System.StringComparer.Ordinal
@@ -78,6 +83,18 @@ internal sealed class ReturningValidator(
                 member.Location!,
                 new EquatableArray<string>([command.Name, member.Name, _entity.Name])
             );
+
+    // The members of the key that 'returning' takes, or the first member where it takes none of them.
+    private string? KeyAsWritten()
+    {
+        var names = _entity.Properties.Select(x => x.Name).ToList();
+        var key = EntityColumns.KeyNames(_entity).Where(names.Contains).ToList();
+        var shown = key.Count > 0 ? key : names.Take(1).ToList();
+
+        return shown.Count == 0
+            ? null
+            : "{ " + string.Join("; ", shown.Select(x => $"{command.Alias}.{x}")) + " }";
+    }
 
     private IEnumerable<DiagnosticInfo> ClashesOfTheRecord(ReturningShape returning)
     {

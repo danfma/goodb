@@ -778,7 +778,10 @@ internal sealed class AggregatePlanner(
 
         context.CheckDistinct(source);
 
-        return new SelectBlock(new BlockSource(source, RowsName), [new ExpressionItem(read)]);
+        return new SelectBlock(
+            new BlockSource(source, RowsName) { IsReadByAggregateAlone = true },
+            [new ExpressionItem(read)]
+        );
     }
 
     // What a distinct query selects, which is what is told apart.

@@ -61,3 +61,86 @@ query customers_with_sum_read_twice() {
   order by due, c.id
   select { c.id; value = due; rest = c.limit - due }
 }
+
+# An average is the sum of its value over the count of it, and its query runs once (#384).
+query customers_with_average_of_sums() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = average(from d in Customer where d.id <= c.id select sum(from o in Order where o.customer.id == d.id select o.total)) }
+}
+
+query customers_with_average_of_counts() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = average(from d in Customer where d.id <= c.id select count(from o in Order where o.customer.id == d.id)) }
+}
+
+query customers_with_average_of_greatest() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = average(from d in Customer where d.id <= c.id select max(from o in Order where o.customer.id == d.id select o.quantity)) }
+}
+
+# The value reads nothing of the rows that it is averaged over.
+query customers_with_average_of_one_count() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = average(from d in Customer select count(from o in Order where o.customer.id == c.id)) }
+}
+
+query customers_with_average_of_a_page() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = average(from d in Customer where d.id <= c.id order by d.id take 2 select count(from o in Order where o.customer.id == d.id)) }
+}
+
+query customers_with_average_after_a_let() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = average(from d in Customer let n = d.id + d.id where n > c.id && d.id <= c.id select count(from o in Order where o.customer.id == d.id) * n) }
+}
+
+query greatest_told_apart() {
+  from c in Customer
+  let greatest = max(from o in Order where o.customer.id == c.id select o.quantity)
+  group { best = greatest } by unranked = c.rank is null into g
+  order by g.unranked
+  select { g.unranked; value = count(from x in g select distinct x.best) }
+}
+
+# A function of the database that reads the orders, in what the SQL reads more than once (#384).
+function debt_of(customer: Int): Decimal = postgres::"public.goodb_debt_of", sqlite::"goodb_debt_of"
+function code_of(customer: Int): String? = postgres::"public.goodb_code_of", sqlite::"goodb_code_of"
+function zone_of(customer: Int): String = postgres::"public.goodb_zone_of", sqlite::"goodb_zone_of"
+
+query customers_with_rest_of_a_call() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = c.limit - debt_of(c.id) }
+}
+
+query customers_with_whole_of_a_call() {
+  from c in Customer
+  order by c.id
+  select { c.id; value = code_of(c.id) as Int }
+}
+
+# A zone is a name where it is written, and a call only where a function is given one.
+function local_time(moment: DateTime, tz: String) { moment in zone tz }
+function midnight(day: Date, tz: String) { datetime(day, "00:00", tz) }
+
+query customers_in_zone_of_a_call(moment: DateTime) {
+  from c in Customer
+  order by c.id
+  select { c.id; value = local_time(moment, zone_of(c.id)) }
+}
+
+query orders_at_zone_of_a_call() {
+  from o in Order
+  order by o.id
+  select { o.id; value = midnight(o.day, zone_of(o.customer.id)) }
+}
+
+query average_of_a_call() {
+  select { value = average(from d in Customer select code_of(d.id) as Int) }
+}

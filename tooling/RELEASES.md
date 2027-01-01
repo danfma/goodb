@@ -56,6 +56,22 @@
 - The editor offers a computed member after `each` and in `select distinct { … }`, and the collections and groups that an aggregate reads by
   `each`, as `sum(o.lines.each`. The hover of `each` shows what it is of. A name is offered on the line after a `null` branch.
 
+### Language — what the SQL reads more than once runs once: the query of an average, and a call of the database (#384)
+
+- `average(from o in Order … select <a value>)` wrote the value in its sum and in its count, so a query in it, or a call of a function of
+  the database, ran twice for each row. It runs once now, on both databases, with the same result. On SQLite the average of a
+  `Decimal` ran it once already, and its SQL is the same.
+- On PostgreSQL a function of the database that is not `VOLATILE` was called several times for each row where its result stands in a
+  computed `Decimal`, a text that is read as another type, the `Json` that a key is read from, the `Map` whose keys are counted or the zone
+  of `in zone` or of `datetime(day, time, zone)`. It is called once now, and so is a query in the zone of `datetime`. SQLite called it once
+  already.
+- As they were: a value that reads a member of a view, or of a query in `from`, which holds the query; and a call in an aggregate of a
+  group, which `average` makes twice for each row, and on SQLite a `count` of distinct values that may be null as well.
+- A view that holds such a value has another SQL now. One that an older version made stays in the database, with the right values and
+  the old cost: `migration create` writes nothing for it, and `apply` says nothing. `status` and `baseline` warn of another
+  query until the view is made again, as the warning says. `migration mark --converted` refuses (`ORM250`) a converted file that made it.
+- `ORM001` of a value with a name in `returning` shows the key of the entity as its example, `{ o.number }` and not always `{ o.id }`.
+
 ### Fixed — a long chain of operators in a value ended the compiler (#392)
 
 - A chain near the limit of 512 links in a value that a mutation assigns, a `let` or the argument of a function (`a + b + …`) could

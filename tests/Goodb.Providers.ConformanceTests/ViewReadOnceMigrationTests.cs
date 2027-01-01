@@ -13,8 +13,8 @@ using static Goodb.Providers.ConformanceTests.LanguageMigrations;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// A view that was made before a query in a fitted value was kept from being copied (#369): the database keeps the one
-/// that it has, and nothing stops for it.
+/// A view that was made before a query in a fitted value was kept from being copied (#369), or before the one of an average
+/// was written once (#384): the database keeps the one that it has, and nothing stops for it.
 /// </summary>
 public sealed class ViewReadOnceMigrationTests : IDisposable
 {
@@ -28,6 +28,19 @@ public sealed class ViewReadOnceMigrationTests : IDisposable
         view Due {
           from c in Customer
           select { c.id; total = sum(from s in Sale where s.customer == c.id select s.price) }
+        }
+        """;
+
+    private const string AverageSchema = """
+        module app
+
+        entity Customer { id: Int @primary }
+
+        entity Sale { id: Int @primary; customer: Int; price: Decimal }
+
+        view Crowd {
+          from c in Customer
+          select { c.id; mean = average(from s in Sale where s.customer == c.id select count(from t in Sale where t.price > s.price)) }
         }
         """;
 
@@ -84,6 +97,79 @@ public sealed class ViewReadOnceMigrationTests : IDisposable
         ).MarkConvertedAsync([]);
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+    }
+
+    // The history is lost, and the view is the one of an older version: it is recorded, and told.
+    [Test]
+    public async Task A_baseline_records_a_view_that_was_made_before_and_warns_of_it()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var made = Create(Schema)!;
+        await AppliesAsync(database, made);
+        await MakeAsBeforeAsync(database);
+
+        await BaselineWarnsAsync(database, made, "due");
+    }
+
+    [Test]
+    public async Task A_baseline_records_a_view_of_an_average_that_was_made_before_and_warns_of_it()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var made = Create(AverageSchema)!;
+        await AppliesAsync(database, made);
+
+        const string greater =
+            "(SELECT CAST(count(*) AS integer) FROM app.sale t WHERE t.price > s.price)";
+
+        await database.ExecuteAsync(
+            "CREATE OR REPLACE VIEW app.crowd WITH (security_invoker = true) AS SELECT c.id, "
+                + $"(SELECT CAST(sum({greater}) AS double precision) / count({greater}) FROM app.sale s WHERE s.customer = c.id) AS mean "
+                + "FROM app.customer c"
+        );
+
+        await BaselineWarnsAsync(database, made, "crowd");
+    }
+
+    [Test]
+    public async Task A_baseline_of_SQLite_records_a_view_of_an_average_that_was_made_before_and_warns_of_it()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        var directory = SqliteDirectory(Create(AverageSchema)!);
+        await Assert.That((await database.ApplyAsync(directory)).Refusal?.Message).IsNull();
+
+        const string greater = "(SELECT count(*) FROM \"app.sale\" t WHERE t.price > s.price)";
+
+        await database.ExecuteAsync(
+            "DROP TABLE goodb_migration_history; DROP VIEW \"app.crowd\"; CREATE VIEW \"app.crowd\" (id, mean) AS SELECT c.id, "
+                + $"(SELECT CAST(sum({greater}) AS REAL) / count({greater}) FROM \"app.sale\" s WHERE s.customer = c.id) "
+                + "FROM \"app.customer\" c"
+        );
+
+        var report = await new MigrationRecorder(
+            directory,
+            database.DataSource,
+            SqliteAppliedDatabase.ToolVersion
+        ).BaselineAsync();
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Notes.Single()).Contains("crowd");
+        await Assert.That(report.Notes.Single()).Contains("another query");
+    }
+
+    private static async Task BaselineWarnsAsync(AppliedDatabase database, string made, string view)
+    {
+        await database.ExecuteAsync("DROP TABLE goodb.migration_history");
+
+        var report = await new MigrationRecorder(
+            Directory(made),
+            database.DataSource,
+            AppliedDatabase.ToolVersion
+        ).BaselineAsync();
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Migrations.Count).IsEqualTo(1);
+        await Assert.That(report.Notes.Single()).Contains(view);
+        await Assert.That(report.Notes.Single()).Contains("another query");
     }
 
     private static async Task MakeAsBeforeAsync(AppliedDatabase database)
