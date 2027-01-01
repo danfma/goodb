@@ -518,3 +518,22 @@ mutation drop_book(id: Int) {
 #                                          ^ keyword
 #                                              ^ variable
 }
+
+query prices_after(since: DateTime?, last: Int?) {
+  from p in Price
+  order by p.since descending after since, p.id after last when since && last
+#                             ^ keyword
+#                                   ^ variable.special
+#                                               ^ keyword
+#                                                     ^ variable.special
+#                                                          ^ keyword
+  select p
+}
+
+query prices_after_one(after: Int) {
+  from p in Price
+  order by p.id after after
+#               ^ keyword
+#                     ^ variable.special
+  select p
+}

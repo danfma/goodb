@@ -65,6 +65,7 @@
   "by"
   "ascending"
   "descending"
+  "after"
   "skip"
   "take"
   "pick"

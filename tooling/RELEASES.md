@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Language — the page after a row, by `after` beside each key (122, #439)
+
+- `order by m.created_at descending after at, m.id descending after last when at && last take 20` gives the page that begins after a row. The
+  SQL is one comparison of both keys, `("created_at", "id") < ($1, $2)`, which an index over them serves, and with directions that differ
+  `"created_at" <= $1 AND ("created_at" < $1 OR "id" > $2)`. Before, it took text put together with `||`, or `skip`, which reads what it passes over.
+- The one `when` at the end leaves the whole position out, for the first page, and keeps the order.
+- `ORM712` says what a position lacks: a key without `after`, keys that do not tell two rows apart, a key or a `let` that may be missing, a value that
+  is no parameter and no `let` before the `from`, or a `skip`, a `group` or a `pick` that it does not stand with.
+- `after` is a word only there. Members, parameters and rows may have that name.
+- The grammars of Tree-sitter and of TextMate read it, and the plugin of Orca is 0.2.6.
+
 ### Provider of PostgreSQL — a session over your own connection makes no round trip of its own (067, #433)
 
 - `GoodbPostgres.CreateSession(connection, transaction, values)` asked the server whether your transaction has the values of the

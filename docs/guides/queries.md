@@ -1045,6 +1045,74 @@ query order_page(customer: Uuid, offset: Int, size: Int) {
 
 The method returns `ValueTask<OrderPageResult>` (see [Several Results Without `from`](shapes-joins-and-subqueries.md#several-results-without-from)).
 
+### The Page After A Row (`after`)
+
+`skip` reads the rows that it passes over, and a row that is added or deleted meanwhile moves the pages. Write `after` beside each key of
+the `order by` to begin after the last row of the page before, whose values the caller passes back:
+
+<!-- example:goql
+entity Member {
+  id: Uuid @primary
+  name: String
+  created_at: DateTime
+
+  rules { index(created_at desc, id desc) }
+}
+-->
+```goql
+query members_page(at: DateTime?, last: Uuid?) {
+  from m in Member
+  order by m.created_at descending after at,
+           m.id descending after last
+           when at && last
+  take 20
+  select m { id; name; created_at }
+}
+```
+
+`after` stands after the direction of its key and means later in this order, whichever the direction. The values are one position:
+
+```sql
+… WHERE ("created_at", "id") < ($1, $2) ORDER BY "created_at" DESC, "id" DESC LIMIT 20
+```
+
+Keys of different directions work too, as in `order by m.created_at descending after at, m.id after last`, which is
+`"created_at" <= $1 AND ("created_at" < $1 OR "id" > $2)`. An index that begins with the keys in these directions finds where the page
+begins, so a late page costs what the first one does. No row with that position has to be there still.
+
+- **The first page** has no position: the one `when` after the last key leaves all of it out, and keeps the order. A `Type?` parameter needs it.
+- **Every key has its `after`, or none has**, and the keys tell any two rows apart: end them with the primary key, or with a `unique`
+  whose members are there. A member that the `where` compares with one value counts too. Where a `join` repeats a row, the other row
+  needs its key as well.
+- **A key that may be missing** is refused, unless the `where` shows that it is there, as `where m.seen_at is not null` does.
+- **The value** is a parameter of the type of the key, or a `let` before the `from`. A reference is no key here: write its parts, as
+  `m.team.id after team`.
+- **Beside other clauses**: `skip` is refused, and so is a `group`. A `pick` goes before the `order by` with `after`. Row locks and
+  `select distinct` are taken. The rows of a query in parentheses can have a position of their own.
+
+What a position lacks is `ORM712`. `update` and `delete` have no pages (`ORM650`).
+
+A caller who keeps the key alone can have the query read the rest. The value of a `let` may not be missing, so `??` says where the
+page begins when there is no such row:
+
+<!-- example:goql
+entity Member {
+  id: Uuid @primary
+  name: String
+  created_at: DateTime
+}
+-->
+```goql
+query members_after(last: Uuid) {
+  let at = max(from m in Member where m.id == last select m.created_at) ?? now()
+
+  from m in Member
+  order by m.created_at descending after at, m.id descending after last
+  take 20
+  select m { id; name; created_at }
+}
+```
+
 ## The First Rows Of Each Key
 
 `take` cuts the result; `pick` chooses rows of each key. `pick n per key` keeps, of the rows of each key, the first `n` in the

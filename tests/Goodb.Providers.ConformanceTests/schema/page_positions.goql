@@ -1,0 +1,213 @@
+module page_positions
+
+# The page after a row, by 'after' beside each key of the order (122).
+scalar Label extending String(40)
+
+entity Post {
+  id: Int @primary
+  code: Uuid @unique
+  at: DateTime
+  day: Date
+  wall: LocalDateTime
+  size: Int
+  rate: Double
+  price: Decimal
+  name: String
+  label: Label
+  done: Bool
+  seen_at: DateTime?
+  author: Writer
+
+  rules {
+    index(at, id)
+    index(at desc, size)
+    index(price, id)
+    index(day, code)
+  }
+}
+
+entity Writer { id: Int @primary; name: String; posts: Bag<Post> }
+
+mutation add_writer(id: Int, name: String) { insert Writer w { w.id = id; w.name = name } }
+
+mutation add_post(
+  id: Int, code: Uuid, at: DateTime, day: Date, wall: LocalDateTime, size: Int, rate: Double, price: Decimal, name: String,
+  label: Label, done: Bool, seen_at: DateTime?, author: Int
+) {
+  insert Post p {
+    p.id = id
+    p.code = code
+    p.at = at
+    p.day = day
+    p.wall = wall
+    p.size = size
+    p.rate = rate
+    p.price = price
+    p.name = name
+    p.label = label
+    p.done = done
+    p.seen_at = seen_at
+    p.author.id = author
+  }
+}
+
+query newest(at: DateTime?, last: Int?, count: Int) {
+  from p in Post
+  order by p.at descending after at, p.id descending after last when at && last
+  take count
+  select p
+}
+
+query oldest(at: DateTime?, last: Int?, count: Int) {
+  from p in Post
+  order by p.at after at, p.id after last when at && last
+  take count
+  select p
+}
+
+query newest_first_added(at: DateTime?, last: Int?, count: Int) {
+  from p in Post
+  order by p.at descending after at, p.id after last when at && last
+  take count
+  select p
+}
+
+query oldest_last_added(at: DateTime?, last: Int?, count: Int) {
+  from p in Post
+  order by p.at after at, p.id descending after last when at && last
+  take count
+  select p
+}
+
+query by_three(at: DateTime?, size: Int?, last: Int?, count: Int) {
+  from p in Post
+  order by p.at descending after at, p.size after size, p.id descending after last when at && size && last
+  take count
+  select p
+}
+
+query by_code(last: Uuid?, count: Int) {
+  from p in Post order by p.code after last when last take count select p
+}
+
+query by_day(day: Date?, last: Uuid?, count: Int) {
+  from p in Post order by p.day descending after day, p.code after last when day && last take count select p
+}
+
+query by_wall(wall: LocalDateTime?, last: Int?, count: Int) {
+  from p in Post order by p.wall after wall, p.id after last when wall && last take count select p
+}
+
+query by_rate(rate: Double?, last: Int?, count: Int) {
+  from p in Post order by p.rate descending after rate, p.id descending after last when rate && last take count select p
+}
+
+query by_price(price: Decimal?, last: Int?, count: Int) {
+  from p in Post order by p.price after price, p.id after last when price && last take count select p
+}
+
+query by_price_mixed(price: Decimal?, last: Int?, count: Int) {
+  from p in Post order by p.price descending after price, p.id after last when price && last take count select p
+}
+
+query by_name(name: String?, last: Int?, count: Int) {
+  from p in Post order by p.name after name, p.id after last when name && last take count select p
+}
+
+query by_label(label: Label?, last: Int?, count: Int) {
+  from p in Post order by p.label descending after label, p.id after last when label && last take count select p
+}
+
+query by_done(done: Bool?, last: Int?, count: Int) {
+  from p in Post order by p.done after done, p.id after last when done && last take count select p
+}
+
+query by_writer(name: String?, last: Int?, count: Int) {
+  from p in Post
+  order by p.author.name after name, p.id descending after last when name && last
+  take count
+  select p
+}
+
+query seen(seen_at: DateTime?, last: Int?, count: Int) {
+  from p in Post
+  where p.seen_at is not null
+  order by p.seen_at descending after seen_at, p.id descending after last when seen_at && last
+  take count
+  select p
+}
+
+# The instant comes of the key, and the caller keeps the key alone.
+query after_key(last: Int, count: Int) {
+  let at = max(from b in Post where b.id == last select b.at) ?? now()
+  from p in Post
+  order by p.at descending after at, p.id descending after last
+  take count
+  select p
+}
+
+query sizes(size: Int?, last: Int?, count: Int) {
+  from p in Post
+  order by p.size after size, p.id after last when size && last
+  take count
+  select distinct { p.size; p.id }
+}
+
+# The first post of each writer, and the pages of those.
+query first_of_writers(at: DateTime?, last: Int?, count: Int) {
+  from p in Post
+  order by p.at, p.id
+  pick 2 per p.author
+  order by p.at descending after at, p.id descending after last when at && last
+  take count
+  select p
+}
+
+# The pages of the first thirty posts.
+query among_oldest(at: DateTime?, last: Int?, count: Int) {
+  from p in Post
+  order by p.at, p.id
+  take 30
+  order by p.at descending after at, p.id descending after last when at && last
+  take count
+  select p
+}
+
+query locked(at: DateTime?, last: Int?, count: Int) {
+  from p in Post
+  order by p.at after at, p.id after last when at && last
+  take count
+  for update
+  select p
+}
+
+# A page of each writer, after the same row.
+query posts_of_writers(at: DateTime, last: Int) {
+  from w in Writer
+  order by w.id
+  select { w.id; posts = (from p in w.posts order by p.at after at, p.id after last take 3 select { p.id }) }
+}
+
+stream query rest(at: DateTime, last: Int) {
+  from p in Post order by p.at descending after at, p.id after last select p
+}
+
+query page_by_time(at: DateTime, last: Int) {
+  from p in Post order by p.at after at, p.id after last take 20 select { p.id }
+}
+
+query page_back_in_time(at: DateTime, last: Int) {
+  from p in Post order by p.at descending after at, p.id descending after last take 20 select { p.id }
+}
+
+query page_mixed(at: DateTime, size: Int, last: Int) {
+  from p in Post order by p.at descending after at, p.size after size, p.id after last take 20 select { p.id }
+}
+
+query page_by_price(price: Decimal, last: Int) {
+  from p in Post order by p.price after price, p.id after last take 20 select { p.id }
+}
+
+query page_by_day(day: Date, last: Uuid) {
+  from p in Post order by p.day after day, p.code after last take 20 select { p.id }
+}

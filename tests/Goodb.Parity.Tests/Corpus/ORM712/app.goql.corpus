@@ -1,0 +1,14 @@
+module app
+
+entity Member {
+  id: Uuid @primary
+  name: String
+  created_at: DateTime
+}
+
+query members_page(at: DateTime?) {
+  from m in Member
+  order by m.created_at descending after at when at
+  take 20
+  select m
+}
