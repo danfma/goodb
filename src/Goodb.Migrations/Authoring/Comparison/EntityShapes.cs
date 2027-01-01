@@ -202,7 +202,7 @@ internal static class EntityShapes
                 HeldParts = HeldParts(
                     entity,
                     [
-                        .. index.Columns.Select(x => x.Column).OfType<string>(),
+                        .. index.Columns.SelectMany(x => x.ReadColumns),
                         .. ColumnsReadBy(index.Condition),
                     ],
                     targets,

@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 
@@ -122,18 +123,9 @@ internal static class IndexCallRules
             return "PostgreSQL cannot order or compare a JsonText";
         }
 
-        // A unit compares in a query of its own there, so that the collation of a Decimal reaches nothing else.
-        if (
-            IsOnSqlite(index, database)
-            && SqlInspect.Any(
-                expression.Sql,
-                x =>
-                    x is ComparisonExpr compared && compared.Type == GoodbType.Decimal
-                    || x is InExpr sought && sought.Type == GoodbType.Decimal
-            )
-        )
+        if (IsOnSqlite(index, database) && SqliteRenderer.Instance.HoldsQuery(expression.Sql))
         {
-            return "it compares a Decimal, which SQLite does in a query of its own that no index holds; "
+            return "SQLite computes a part of it in a query of its own, as the comparison of a Decimal or 'ends_with', and no index holds one; "
                 + (
                     index.IsUnique
                         ? "store what it computes in a member"

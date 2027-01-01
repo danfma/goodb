@@ -17,7 +17,7 @@ public sealed class IndexedExpressionReplayTests
     private const string Created = """
         create module app
         create function fold(value: String): String = "fold"
-        create entity Sale { id: Int @primary; total: Decimal; discount: Decimal?; day: Date; code: String }
+        create entity Sale { id: Int @primary; total: Decimal; discount: Decimal?; day: Date; at: DateTime; code: String }
         """;
 
     private const string Indexed =
@@ -103,7 +103,8 @@ public sealed class IndexedExpressionReplayTests
             "module app; alter entity Sale { add index((fold(code) + fold(day)), name: \"i\") }"
         );
 
-        await Assert.That(said).Contains("ORM");
+        await Assert.That(said).StartsWith("ORM236 ");
+        await Assert.That(said).Contains("a String is expected here, and this is a Date");
         await Assert.That(said.Split("cannot be in an index").Length).IsLessThanOrEqualTo(2);
         await Assert.That(said.Split('\n').Length).IsEqualTo(1).Because(said);
     }
@@ -137,19 +138,36 @@ public sealed class IndexedExpressionReplayTests
     }
 
     [Test]
-    [Arguments("add index((total - 1))", "takes a name")]
-    [Arguments("add index((missing - 1), name: \"i\")", "missing")]
-    [Arguments("add index((total < now()), name: \"i\")", "ORM")]
-    [Arguments("add index((1 + 1), name: \"i\")", "same value")]
-    [Arguments("add index((total - ), name: \"i\")", "expected")]
-    [Arguments("add index((total + code), name: \"i\")", "ORM")]
-    [Arguments("add index((nothing(code)), name: \"i\")", "nothing")]
-    [Arguments("add index((sum(total)), name: \"i\")", "ORM")]
-    public async Task What_no_index_is_over_a_migration_refuses(string change, string expected)
+    [Arguments("add index((total - 1))", "ORM510", "takes a name")]
+    [Arguments(
+        "add index((missing - 1), name: \"i\")",
+        "ORM508",
+        "member 'missing', which is not defined"
+    )]
+    [Arguments("add index((at < now()), name: \"i\")", "ORM508", "it reads 'now()'")]
+    [Arguments("add index((1 + 1), name: \"i\")", "ORM508", "same value")]
+    [Arguments("add index((total - ), name: \"i\")", "ORM230", "expected")]
+    [Arguments(
+        "add index((total + code), name: \"i\")",
+        "ORM508",
+        "'+' takes two numbers, not a Decimal and a String"
+    )]
+    [Arguments(
+        "add index((nothing(code)), name: \"i\")",
+        "ORM236",
+        "'nothing' is not declared as a function"
+    )]
+    [Arguments("add index((sum(total)), name: \"i\")", "ORM510", "without an aggregate")]
+    public async Task What_no_index_is_over_a_migration_refuses(
+        string change,
+        string code,
+        string expected
+    )
     {
-        await Assert
-            .That(Replayed.Said(Created, $"module app; alter entity Sale {{ {change} }}"))
-            .Contains(expected);
+        var said = Replayed.Said(Created, $"module app; alter entity Sale {{ {change} }}");
+
+        await Assert.That(said).StartsWith(code + " ");
+        await Assert.That(said).Contains(expected);
     }
 
     private static string Indexes(params string[] files) =>

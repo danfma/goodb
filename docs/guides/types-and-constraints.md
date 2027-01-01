@@ -389,7 +389,7 @@ with the literals of the body in it, so PostgreSQL searches the index under a ge
   that calls a function of the database is held to what [an index over a function](#an-index-over-a-function) is: PostgreSQL refuses
   a function that is not `IMMUTABLE`, and SQLite one that is not deterministic, when the index is made. `@pure` promises no index, and lets a body read the call twice.
 - A body that an index cannot hold is `ORM508`, which says what of it. On SQLite that is also a comparison of two `Decimal`, as
-  `this.net > 50`: write `postgres::index(…)` where PostgreSQL alone needs it, or store the value in a member.
+  `this.net > 50`, and `ends_with`, which SQLite computes in a query of its own: write `postgres::index(…)` where PostgreSQL alone needs it, or store the value in a member.
 - A `unique` over one is an index and **not a constraint**, as one over a call: no reference, `Map` key or `GetAsync` relies on it, and
   `matched by` does not name it. `else discard` without `matched by` meets it.
 - `primary`, `include:`, `where:` and the `rules` of a materialized view name stored members alone.

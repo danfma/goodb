@@ -657,8 +657,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>What is computed for a place of a key, with what a comparison of it says in a statement.</summary>
     protected virtual string CollatedKey(string sql, bool isDecimal) => sql;
 
-    // A call stands in the key by itself; the grammar takes anything else in parentheses alone.
-    private string KeyInStatement(IndexColumn key) =>
+    /// <summary>
+    /// The same where anything stands beside it. A column and a call do so by themselves; what else is computed has
+    /// parentheses, without which the last of its operators would take what follows, and which the grammar of a key asks for.
+    /// </summary>
+    public string KeyInStatement(IndexColumn key) =>
         key.Expression?.Sql is null or DatabaseCallExpr or TextFunctionExpr
             ? IndexKey(key)
             : "(" + IndexKey(key) + ")";

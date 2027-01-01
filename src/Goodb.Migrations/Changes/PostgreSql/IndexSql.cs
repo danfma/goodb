@@ -57,7 +57,7 @@ internal static class IndexSql
     private static RowsThatRefuse Repeated(CreateIndex change)
     {
         var table = Renderer.QualifyTable(change.Table);
-        var names = change.Index.Columns.Select(Renderer.IndexKey).ToList();
+        var names = change.Index.Columns.Select(Renderer.KeyInStatement).ToList();
         var listed = string.Join(", ", names);
 
         var present = PresentIn(change.Index, names);

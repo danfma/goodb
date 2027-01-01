@@ -15,6 +15,7 @@ public sealed class IndexedMemberTests
         @pure function plain(value: String): String = "plain"
         function server_only(value: String): String = postgres::"server_only"
         function stamp(): DateTime { now() }
+        function is_last(value: String): Bool { ends_with(value, "z") }
         function half(value: Int): Int { value / 2 }
 
         extension Date { quarter: Int { (this.month + 2) / 3 } }
@@ -36,6 +37,9 @@ public sealed class IndexedMemberTests
           local { (this.added in zone "America/Sao_Paulo").date }
           fixed { 42 }
           dear { this.total > 10 }
+          ends { ends_with(this.code, "x") }
+          ends_within { is_last(this.code) ? 1 : this.amount }
+          starts { starts_with(this.code, "select") }
           broken { this.nothing }
         }
 
@@ -45,6 +49,17 @@ public sealed class IndexedMemberTests
     private const string Members =
         "id: Int @primary; total: Decimal; discount: Decimal?; amount: Int; day: Date; note: String?; code: String; "
         + "added: DateTime; customer: Customer;";
+
+    private const string Keyed =
+        "module shop\n"
+        + "extension Sale { net { this.total - 1 } }\n"
+        + "entity Sale { id: Int @primary; total: Int; code: String; rules { unique(net); } }\n";
+
+    private const string Doubled =
+        "module shop\n"
+        + "extension Sale { doubled { this.total * 2 } again { this.code } noted { this.note } of_shop { this.shop.id } }\n"
+        + "entity Shop { id: Int @primary }\n"
+        + "entity Sale { id: Int @primary; total: Int; code: String; note: String?; shop: Shop; rules { RULES } }\n";
 
     [Test]
     [Arguments(
@@ -76,6 +91,9 @@ public sealed class IndexedMemberTests
         "index(size);",
         "(CASE WHEN (\"amount\" > 10) THEN 'big'::text ELSE 'small'::text END)"
     )]
+    [Arguments("index(starts);", "(starts_with(")]
+    [Arguments("postgres::index(ends);", "reverse(")]
+    [Arguments("postgres::index(ends_within);", "reverse(")]
     [Arguments("index(of_customer);", "(\"customer_id\" * 10)")]
     public async Task The_index_is_over_the_body(string rule, string expected)
     {
@@ -86,6 +104,8 @@ public sealed class IndexedMemberTests
     [Test]
     [Arguments("index(dear);", "ORM508", "SQLite")]
     [Arguments("unique(dear, id);", "ORM508", "SQLite")]
+    [Arguments("index(ends);", "ORM508", "SQLite")]
+    [Arguments("unique(ends_within, id);", "ORM508", "SQLite")]
     [Arguments("index(age);", "ORM508", "now()")]
     [Arguments("index(old);", "ORM508", "now()")]
     [Arguments("index(local);", "ORM508", "time zone")]
@@ -95,7 +115,7 @@ public sealed class IndexedMemberTests
     [Arguments("index(net, net);", "ORM508", "twice")]
     [Arguments("index(initial);", "ORM031", "initial")]
     [Arguments("postgres::index(id, code, include: (net));", "ORM508", "computed")]
-    [Arguments("index((total - 1));", "ORM", "")]
+    [Arguments("index((total - 1));", "ORM001", "expected an argument value")]
     public async Task What_no_index_may_be_over_is_refused(string rule, string code, string why)
     {
         var reported = Reported(rule);
@@ -104,11 +124,6 @@ public sealed class IndexedMemberTests
         await Assert.That(reported[0]).StartsWith(code);
         await Assert.That(reported[0]).Contains(why);
     }
-
-    private const string Keyed =
-        "module shop\n"
-        + "extension Sale { net { this.total - 1 } }\n"
-        + "entity Sale { id: Int @primary; total: Int; code: String; rules { unique(net); } }\n";
 
     // It is an index of an expression, and no key that the members name, as one over a call is (101).
     [Test]
@@ -180,12 +195,6 @@ public sealed class IndexedMemberTests
 
         await Assert.That(string.Join("\n", Filled.Diagnostics(schema))).Contains("'net'");
     }
-
-    private const string Doubled =
-        "module shop\n"
-        + "extension Sale { doubled { this.total * 2 } again { this.code } noted { this.note } of_shop { this.shop.id } }\n"
-        + "entity Shop { id: Int @primary }\n"
-        + "entity Sale { id: Int @primary; total: Int; code: String; note: String?; shop: Shop; rules { RULES } }\n";
 
     [Test]
     public async Task Two_that_say_the_same_are_one_index()

@@ -349,13 +349,42 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             return base.IndexKeyParts(key);
         }
 
-        var sql = IndexKey(key);
-
         return
         [
-            new IndexKeyPart(Filled(sql, key.IsDecimal), null, key.Descending),
-            new IndexKeyPart(sql + " IS NULL", null, Descending: false),
+            new IndexKeyPart(Filled(IndexKey(key), key.IsDecimal), null, key.Descending),
+            new IndexKeyPart(KeyInStatement(key) + " IS NULL", null, Descending: false),
         ];
+    }
+
+    /// <summary>
+    /// Whether it is written with a query of its own, which SQLite takes in a statement and not in an index. It is asked of
+    /// the text, so that no form that is written so is left out.
+    /// </summary>
+    public bool HoldsQuery(SqlExpr expression)
+    {
+        var sql = RenderExpr(expression, numbered: false);
+        var at = 0;
+
+        while (at < sql.Length)
+        {
+            var piece = SqlPieces.At(sql, at, DatabaseName.Sqlite);
+
+            if (
+                piece.Kind == SqlPieceKind.Word
+                && string.Equals(
+                    sql.Substring(at, piece.End - at),
+                    "SELECT",
+                    System.StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                return true;
+            }
+
+            at = piece.End;
+        }
+
+        return false;
     }
 
     protected override string CollatedKey(string sql, bool isDecimal) =>

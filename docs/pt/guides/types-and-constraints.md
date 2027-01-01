@@ -402,7 +402,7 @@ literais do corpo nele, então o PostgreSQL busca pelo índice também sob um pl
   chama uma função do banco segue o que vale para [um índice sobre uma função](#um-índice-sobre-uma-função): o PostgreSQL recusa uma
   função que não é `IMMUTABLE`, e o SQLite uma que não é determinística, quando o índice é criado. `@pure` não promete índice, e deixa um corpo ler a chamada duas vezes.
 - Um corpo que um índice não pode guardar é `ORM508`, que diz o quê dele. No SQLite isso inclui uma comparação de dois `Decimal`, como
-  `this.net > 50`: escreva `postgres::index(…)` onde só o PostgreSQL precisa dele, ou guarde o valor em um membro.
+  `this.net > 50`, e `ends_with`, que o SQLite calcula em uma consulta própria: escreva `postgres::index(…)` onde só o PostgreSQL precisa dele, ou guarde o valor em um membro.
 - Um `unique` sobre um deles é um índice e **não uma constraint**, como um sobre uma chamada: nenhuma referência, chave de `Map` ou
   `GetAsync` se apoia nele, e `matched by` não o cita. `else discard` sem `matched by` o encontra.
 - `primary`, `include:`, `where:` e as `rules` de uma view materializada citam só membros armazenados.

@@ -83,9 +83,14 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
             return "it makes a text of a value, or a value of a text, with 'as', which may depend on the settings of a connection; store it in a member";
         }
 
-        if (SqlInspect.Any(sql, x => !IsTaken(x)))
+        if (SqlInspect.Any(sql, ReadsWithin))
         {
             return "it reads inside a document or a collection, which no index is over; store the value in a member";
+        }
+
+        if (SqlInspect.Any(sql, x => !IsTaken(x)))
+        {
+            return "a part of what it computes is not taken in an index; store the value in a member";
         }
 
         return ColumnsOf(sql).Count > 0 ? null : ReadsNoMember;
@@ -99,6 +104,14 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
 
     private static SqlExpr Compared(SqlExpr sql) =>
         new SqlRewriter(x => x) { DropsGroups = true }.Rewrite(sql);
+
+    private static bool ReadsWithin(SqlExpr part) =>
+        part
+            is JsonValueExpr
+                or MapItemExpr
+                or CollectionQuestionExpr
+                or CollectionChangeExpr
+                or CollectionTextExpr;
 
     private static bool IsTaken(SqlExpr part) =>
         part

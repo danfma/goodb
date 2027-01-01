@@ -4,7 +4,7 @@
     "code": "0216dc83ec44c9fbac1ca9b16d37eccb615494d97d849a950fbebd9ea614ae07"
   },
   "guides/advanced-units.md": {
-    "source": "db1f088b704cb5c89cd67341218e8123ff7daf5ad3376a4412320a9575cac90f",
+    "source": "d33a403838a04633862d065058de01c5a704e0bb282fd68cee05edb93435ad5e",
     "code": "d7572b7e12aaf98d461ba4414974aaa67d415a4903ce9beac6a2829490528ec9"
   },
   "guides/custom-types-and-database-features.md": {
@@ -24,8 +24,8 @@
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
   "guides/migrations.md": {
-    "source": "80b248aadc2c95d3ce711a65ea6a5b10c5dc1a9c835272c5abc7ffbbd1fc4ecb",
-    "code": "3d42f97fa9b44e7197e1aaada1049a6f0445c66bf744520cd201dce55daa6151"
+    "source": "ec69353b5eba33e97559041f83ce7daa963692902d6ee196169ac3489be3873d",
+    "code": "32b765761e86513a93ea0062dc497639013817cbc8f86553d1a1600a15f55ca4"
   },
   "guides/multi-tenancy.md": {
     "source": "362675909ddeab03a955767bf39ddd72fd179e4d3d06f8f8b5d4379b3fa0c3eb",
@@ -68,7 +68,7 @@
     "code": "59ea5b6645f4f187b1a55a9511d80db7ed664fbf9621cb846516c5cdd4d58807"
   },
   "guides/types-and-constraints.md": {
-    "source": "0db400399bf662a86837ddb0312086c32a8cbe6a172155af8b4172266883b660",
+    "source": "30e8c6707b8389f7032997862f9d8b1e73ba975b5001fd5c6a4dcddc12a96aa4",
     "code": "696c2a367bdd4a8004216f51a710ba546f488039a42462153bb736ba4d03116f"
   },
   "index.md": {

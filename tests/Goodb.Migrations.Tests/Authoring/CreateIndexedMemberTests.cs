@@ -11,6 +11,14 @@ namespace Goodb.Migrations.Tests.Authoring;
 /// <summary>What <c>create</c> writes of an index over a computed member (106).</summary>
 public sealed class CreateIndexedMemberTests
 {
+    private static readonly string[] PartReferences =
+    [
+        "enrollment: Enrollment?;",
+        "enrollment: Enrollment? by (tenant shared, id);",
+        "enrollment: Enrollment? by (tenant, id shared);",
+        "enrollment: Enrollment? by (tenant shared, id shared);",
+    ];
+
     private const string Net = "net: Decimal { this.total - (this.discount ?? 0) }";
 
     private static readonly string[] Bodies =
@@ -199,6 +207,77 @@ public sealed class CreateIndexedMemberTests
             .That(Created([first, second], changed))
             .IsEqualTo(string.Empty)
             .Because(second);
+    }
+
+    // The reference has one column of its own before and after, which is another part of the key it refers to (096).
+    [Test]
+    [Arguments("index(tenth);", false)]
+    [Arguments("unique(tenth, seat);", true)]
+    public async Task A_reference_that_shares_another_part_makes_the_index_again(
+        string rule,
+        bool mayFail
+    )
+    {
+        string Sheet(string shared, string read) =>
+            "module app; entity Enrollment { tenant: Int; id: Int; rules { primary(tenant, id) } } "
+            + "entity Sheet { code: Int @primary; tenant: Int; id: Int; seat: Int; "
+            + $"enrollment: Enrollment? by ({shared}); rules {{ {rule} }} }} "
+            + $"extension Sheet {{ tenth {{ this.enrollment.{read} * 10 }} }}";
+
+        var schema = Sheet("tenant, id shared", "tenant");
+        var first = Created([], Sheet("tenant shared, id", "id"));
+
+        var second = Created([first], schema)
+            .Replace("todo", "sql { SELECT 1 }", StringComparison.Ordinal);
+
+        await Assert.That(second).Contains("(enrollment.tenant * 10)");
+
+        // It is over other values than the one that the rows satisfy.
+        await Assert.That(second.Contains("ORM244", StringComparison.Ordinal)).IsEqualTo(mayFail);
+        await Assert.That(Created([first, second], schema)).IsEqualTo(string.Empty).Because(second);
+    }
+
+    // Whichever part the body reads, and whichever column has it.
+    [Test]
+    public async Task Each_change_of_a_part_that_a_body_reads_leaves_nothing_for_a_second_create()
+    {
+        string[] parts = ["id", "tenant"];
+
+        string[] rules =
+        [
+            "index(tenth);",
+            "index(seat, tenth, name: \"i\");",
+            "unique(tenth, seat);",
+        ];
+
+        var schemas = PartReferences
+            .SelectMany(x => rules.SelectMany(y => parts.Select(z => Sheet(x, y, z))))
+            .ToList();
+
+        var problems = schemas
+            .SelectMany(before =>
+                schemas
+                    .Select(after => (after, Problem: Problem(before, after)))
+                    .Where(x => x.Problem is not null)
+                    .Select(x => $"{before}\n=> {x.after}\n{x.Problem}")
+            )
+            .ToList();
+
+        await Assert.That(string.Join("\n\n", problems.Take(4))).IsEqualTo(string.Empty);
+
+        static string Sheet(string reference, string rule, string read) =>
+            "module app; entity Enrollment { tenant: Int; id: Int; rules { primary(tenant, id) } } "
+            + $"entity Sheet {{ code: Int @primary; tenant: Int; id: Int; seat: Int; {reference} rules {{ {rule} }} }} "
+            + $"extension Sheet {{ tenth {{ this.enrollment.{read} * 10 }} }}";
+
+        static string? Problem(params string[] versions)
+        {
+            var rounds = new CreateRounds();
+
+            return versions
+                .Select(x => rounds.Create(Project(x)))
+                .FirstOrDefault(x => x is not null);
+        }
     }
 
     private static string Schema(string members, string rules) =>

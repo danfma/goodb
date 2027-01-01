@@ -7,8 +7,8 @@
 - `index(net)`, `postgres::index(net)` and `unique(net)` take a computed member of the entity, alone or beside others, with the options
   that they have. The index and every unit have the same text, literals included, so a unit that filters by the member searches the
   index, under a generic plan too.
-- A body that reads `now()`, or that the database cannot hold in an index, is `ORM508` at the member. On SQLite so is a comparison of two
-  `Decimal`. `matched by` does not name a `unique` over one, as it does not name one over a call.
+- A body that reads `now()`, or that the database cannot hold in an index, is `ORM508` at the member. On SQLite so are a comparison of two
+  `Decimal` and `ends_with`. `matched by` does not name a `unique` over one, as it does not name one over a call.
 - **Migrations**: a file has the expression, as `add index((total - (discount ?? 0)) desc, id, name: "sale_net_id_idx")`, and `create` makes
   the index again when the body changes, directly or through another member. `status`, `adopt` and `baseline` compare it.
 - An index whose key is no computed member has the SQL and the migrations that it had.
