@@ -474,6 +474,53 @@ public sealed class HoverTests
     }
 
     [Test]
+    [Arguments("c.orders.each.id", "Order", "c.orders.each")]
+    [Arguments("c.orders.each.size", "Order", "c.orders.each")]
+    [Arguments("(c.orders.each.size)", "Order", "c.orders.each")]
+    [Arguments("placed.each.size", "Order", "placed.each")]
+    public async Task The_word_each_shows_the_collection_and_the_entity_of_its_items(
+        string argument,
+        string type,
+        string declaration
+    )
+    {
+        var units = $$"""
+            module shop
+            extension Order { size { 1 } }
+            query q() {
+                from c in Customer
+                let placed = (from o in c.orders select o)
+                select { last = max({{argument}}) }
+            }
+            """;
+
+        var hover = HoverOn(units, "each.");
+
+        await Assert.That(hover.Kind).IsEqualTo(NameKind.RowAlias);
+        await Assert.That(hover.Type).IsEqualTo(type);
+        await Assert.That(hover.Declaration).IsEqualTo(declaration);
+    }
+
+    [Test]
+    public async Task The_word_each_of_a_group_shows_the_group_and_its_entity()
+    {
+        const string units = """
+            module shop
+            extension Order { size { 1 } }
+            query q() {
+                from o in Order
+                group o by o.buyer into g
+                select { g.buyer; all = sum(g.each.size) }
+            }
+            """;
+
+        var hover = HoverOn(units, "each.size");
+
+        await Assert.That(hover.Type).IsEqualTo("Order");
+        await Assert.That(hover.Declaration).IsEqualTo("g.each");
+    }
+
+    [Test]
     public async Task A_row_that_a_lock_names_shows_its_entity()
     {
         const string units = """

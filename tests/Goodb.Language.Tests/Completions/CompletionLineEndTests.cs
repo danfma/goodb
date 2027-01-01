@@ -215,4 +215,21 @@ public sealed class CompletionLineEndTests
 
     private static string Updating(string assignments) =>
         $"module shop\nmutation m(p: Int) {{\n  update Order o where o.id == p set {{\n    {assignments}\n  }}\n}}";
+
+    // Feature 113: a 'null' branch ends at its line, and what is asked about is of the next one.
+    [Test]
+    [Arguments("")]
+    [Arguments("ke")]
+    public async Task A_name_is_offered_on_the_line_after_a_null_branch(string written)
+    {
+        var text = $$"""
+            module shop
+            function f(first: Bool, value: Int) {
+              let kept = first ? value : null
+              {{written}}|
+            }
+            """;
+
+        await Assert.That(Asked.Labels(text)).Contains("kept").And.Contains("value");
+    }
 }

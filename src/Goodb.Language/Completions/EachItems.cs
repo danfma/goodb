@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Completions;
@@ -38,6 +39,55 @@ internal static class EachItems
             : items;
     }
 
+    /// <summary>
+    /// The groups, the collections of rows and the names of them in scope, each with the <c>each</c> that the function reads
+    /// it by.
+    /// </summary>
+    public static IEnumerable<Completion> Collections(
+        CursorScope scope,
+        AggregateKind kind,
+        ScopeTypes types,
+        CompletionSubject subject
+    ) =>
+        scope
+            .Names.SelectMany(x =>
+                x.Origin == NameOrigin.Row
+                    ? CollectionsOf(x, types, subject)
+                    : [(Path: x.Text, Type: types.OfName(x))]
+            )
+            .Where(x =>
+                x.Type is ReceiverType.OfRows or ReceiverType.OfGroup
+                && ScopeTypes.ElementOf(x.Type) is { } item
+                && MembersTaken(item, kind, subject).Any()
+            )
+            .Select(x => new Completion($"{x.Path}.{EachForm.Word}", CompletionKind.Keyword)
+            {
+                Rank = CompletionRank.Likely,
+            });
+
+    private static IEnumerable<(string Path, ReceiverType? Type)> CollectionsOf(
+        ScopedName row,
+        ScopeTypes types,
+        CompletionSubject subject
+    )
+    {
+        if (types.RowOf(row.Text) is not { } entity)
+        {
+            return [];
+        }
+
+        var access = row.MayHaveNoRow ? "?." : ".";
+
+        return MemberItems
+            .ReferencesToRows(entity, subject)
+            .Select(x =>
+                (
+                    row.Text + access + x.Label,
+                    types.MemberOf(new ReceiverType.OfRow(entity), x.Label)
+                )
+            );
+    }
+
     private static IEnumerable<Completion> EachOf(IEnumerable<Completion> members) =>
         members
             .Select(x => x with { Label = $"{EachForm.Word}.{x.Label}" })
@@ -59,7 +109,8 @@ internal static class EachItems
         {
             ReceiverType.OfRow row => row
                 .Entity.Model.Properties.Where(x => IsTaken(kind, x.DslType))
-                .Select(x => x.Name),
+                .Select(x => x.Name)
+                .Concat(ComputedTaken(row.Entity, kind, subject)),
             ReceiverType.OfGroupShape shape => shape
                 .Fields.Where(x =>
                     x.Type is ReceiverType.OfValue value && IsTaken(kind, value.Type)
@@ -71,6 +122,23 @@ internal static class EachItems
         var names = new HashSet<string>(taken, StringComparer.Ordinal);
 
         return MemberItems.Of(item, subject).Where(x => names.Contains(x.Label));
+    }
+
+    // The members that an extension computes of the item (106).
+    private static IEnumerable<string> ComputedTaken(
+        CatalogEntity entity,
+        AggregateKind kind,
+        CompletionSubject subject
+    )
+    {
+        var functions = subject.Entities.Functions.Written;
+
+        return functions
+            .RowMembers.Of(entity)
+            .Where(x =>
+                functions.Judged(x).ResultType is { } type && AggregateFunctions.Accepts(kind, type)
+            )
+            .Select(x => x.Function.MemberName);
     }
 
     private static bool IsTaken(AggregateKind kind, string type) =>

@@ -4706,6 +4706,7 @@ internal sealed partial class UnitParser
             {
                 Overwritten = overwritten,
                 Key = key ?? [],
+                IsOfView = _viewName is not null,
             }
         );
 

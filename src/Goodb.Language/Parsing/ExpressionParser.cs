@@ -1816,6 +1816,8 @@ internal sealed class ExpressionParser(
             && EachForm.QueryOf(path, names, parameterNames) is { } query
         )
         {
+            SayEach(query.Query);
+
             return ParsedEach(nameToken, new EachArgument(text, path), query, kind, location);
         }
 
@@ -1846,6 +1848,17 @@ internal sealed class ExpressionParser(
         said?.Use(root.Text, root.Location, names);
 
         return new AggregateCallExpression(kind, query, location) { Each = each };
+    }
+
+    // 'each' declares the row that it stands for, and what declares it begins with the collection.
+    private void SayEach(QueryBlockModel query)
+    {
+        var start = query.SourceSegments[0].Location.TextSpan.Start;
+
+        said?.Index.Covers(
+            query.Location,
+            new TextSpan(start, query.Location.TextSpan.End - start)
+        );
     }
 
     private string? TextWithEach(int start, int end)

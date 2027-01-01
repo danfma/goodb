@@ -12,6 +12,8 @@
 - **Migrations**: a file has the expression, as `add index((total - (discount ?? 0)) desc, id, name: "sale_net_id_idx")`, and `create` makes
   the index again when the body changes, directly or through another member. `status`, `adopt` and `baseline` compare it.
 - An index whose key is no computed member has the SQL and the migrations that it had.
+- The editor offers a computed member after `each` and in `select distinct { … }`, and the collections and groups that an aggregate reads by
+  `each`, as `sum(o.lines.each`. The hover of `each` shows what it is of. A name is offered on the line after a `null` branch.
 
 ### Fixed — a long chain of operators in a value ended the compiler (#392)
 

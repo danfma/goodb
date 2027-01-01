@@ -23,27 +23,30 @@ internal static class RowMemberItems
             return [];
         }
 
+        // The query of a view reads none (106).
+        var computed = expected.IsOfView ? [] : MemberItems.Computed(entity, subject);
+
         var members = expected.Use switch
         {
             RowMemberUse.Selection => MemberItems.Properties(entity, subject),
             RowMemberUse.Projection => MemberItems
                 .Properties(entity, subject)
                 .Concat(MemberItems.SelectedReferences(entity, subject))
-                .Concat(MemberItems.Computed(entity, subject)),
+                .Concat(computed),
             RowMemberUse.NestedProjection => MemberItems
                 .Properties(entity, subject)
                 .Concat(MemberItems.ToOneReferences(entity, subject))
-                .Concat(MemberItems.Computed(entity, subject)),
+                .Concat(computed),
             RowMemberUse.ColumnProjection => MemberItems
                 .SingleValueProperties(entity, subject)
-                .Concat(MemberItems.ToOneReferences(entity, subject)),
+                .Concat(MemberItems.ToOneReferences(entity, subject))
+                .Concat(computed),
             RowMemberUse.ValueProjection => MemberItems
                 .Properties(entity, subject)
-                .Concat(MemberItems.Computed(entity, subject)),
-            RowMemberUse.DistinctValueProjection => MemberItems.SingleValueProperties(
-                entity,
-                subject
-            ),
+                .Concat(computed),
+            RowMemberUse.DistinctValueProjection => MemberItems
+                .SingleValueProperties(entity, subject)
+                .Concat(computed),
             RowMemberUse.LoneSelection => MemberItems
                 .Properties(entity, subject)
                 .Where(x => !entity.Model.Properties.First(p => p.Name == x.Label).IsNullable),

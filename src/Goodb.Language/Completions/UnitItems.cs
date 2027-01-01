@@ -311,6 +311,13 @@ internal static class UnitItems
         {
             items.AddRange(ReadValueCollections(expected.Scope, types, subject, expected.Kind));
             items.AddRange(LetCollections(expected.Scope, types, expected.Kind));
+
+            if (shape.AcceptsEach)
+            {
+                items.AddRange(
+                    EachItems.Collections(expected.Scope, expected.Kind, types, subject)
+                );
+            }
         }
 
         return items;

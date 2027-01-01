@@ -61,6 +61,62 @@ public sealed class CompletionEachTests
         await Assert.That(Offered(body)).IsEqualTo("customer,each,each.id,each.total");
     }
 
+    // Feature 106: what an extension computes of the item is taken as what it declares is.
+    [Test]
+    [Arguments("from c in Customer select { v = sum(c.orders.each.|) }", "id,net,total")]
+    [Arguments("from c in Customer select { v = max(c.orders.each.|) }", "code,id,net,tag,total")]
+    [Arguments(
+        "from c in Customer select { v = sum(c.orders.|) }",
+        "each,each.id,each.net,each.total"
+    )]
+    [Arguments(
+        "from o in Order group o by o.customer into g select { v = sum(g.each.|) }",
+        "id,net,total"
+    )]
+    public async Task The_computed_members_that_the_function_takes_are_offered_after_each(
+        string body,
+        string expected
+    )
+    {
+        const string Computed = """
+            extension Order {
+                net { this.total * 2 }
+                tag { this.code + "!" }
+                is_open { !this.paid }
+            }
+
+            """;
+
+        var offered = Asked
+            .Labels(Schema + Computed + $"query q() {{ {body} }}")
+            .OrderBy(x => x, StringComparer.Ordinal);
+
+        await Assert.That(string.Join(",", offered)).IsEqualTo(expected);
+    }
+
+    // What an aggregate takes of a collection begins with the collection.
+    [Test]
+    [Arguments("from c in Customer select { v = sum(|) }", "c.orders.each")]
+    [Arguments("from o in Order group o by o.customer into g select { v = sum(|) }", "g.each")]
+    [Arguments(
+        "from c in Customer let paid = (from o in c.orders where o.paid select o) select { v = max(|) }",
+        "c.orders.each,paid.each"
+    )]
+    [Arguments("from o in Order select { v = sum(|) }", "")]
+    [Arguments("from c in Customer select { v = count(|) }", "")]
+    public async Task A_collection_is_offered_with_its_each_at_the_start(
+        string body,
+        string expected
+    )
+    {
+        var offered = Asked
+            .Labels(Schema + $"query q() {{ {body} }}")
+            .Where(x => x.EndsWith(".each", StringComparison.Ordinal))
+            .OrderBy(x => x, StringComparer.Ordinal);
+
+        await Assert.That(string.Join(",", offered)).IsEqualTo(expected);
+    }
+
     [Test]
     public async Task A_let_that_names_rows_offers_each()
     {

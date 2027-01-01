@@ -124,6 +124,7 @@ public sealed class CompletionViewTests
         entity Code { id: Int @primary; basket: Basket; text: String }
         entity Line { id: Int @primary; basket: Basket }
         entity Extra { id: Int @primary; basket: Basket }
+        extension Basket { doubled { this.id * 2 } }
 
         """;
 
@@ -185,7 +186,18 @@ public sealed class CompletionViewTests
     )]
     public async Task What_is_offered_in_a_select_is_what_it_accepts(string unit)
     {
-        string[] members = ["sale", "note", "labels", "tags", "codes", "stops", "lines", "extras"];
+        string[] members =
+        [
+            "sale",
+            "note",
+            "labels",
+            "tags",
+            "codes",
+            "stops",
+            "lines",
+            "extras",
+            "doubled",
+        ];
 
         var offered = Asked.Labels(Baskets + unit);
         var wrong = members

@@ -564,6 +564,9 @@ internal sealed record ExpectedRowMember(
 
     /// <summary>The members of <c>matched by</c>, for what is updated after it.</summary>
     public IReadOnlyList<string> Key { get; init; } = [];
+
+    /// <summary>Whether the list is of the query of a view, or of one inside it.</summary>
+    public bool IsOfView { get; init; }
 }
 
 /// <summary>The block of an <c>insert</c>, where its <c>{</c> is not written yet.</summary>
