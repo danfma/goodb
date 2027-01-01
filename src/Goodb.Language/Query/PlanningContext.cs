@@ -101,18 +101,29 @@ internal sealed class PlanningContext(
         entities.Functions.Written.ReadsOf(call, module);
 
     /// <summary>
-    /// A call in the expression that reaches a function of the database (107), itself or through a function that is written
-    /// in GoodbQL; null where there is none. What is read by the name of a <c>let</c> is not looked into.
+    /// A call in the expression that reaches a function of the database without <c>@pure</c> (107, 111), itself or through a
+    /// function that is written in GoodbQL; null where there is none. What is read by the name of a <c>let</c> is not looked
+    /// into.
     /// </summary>
-    public FunctionExpression? DatabaseCallIn(Expression expression) =>
+    public FunctionExpression? ImpureCallIn(Expression expression) =>
         expression
             .DescendantsAndSelf()
             .OfType<FunctionExpression>()
-            .FirstOrDefault(x => entities.Functions.ReachesDatabase(x, module));
+            .FirstOrDefault(x => entities.Functions.ImpureFunctionsOf(x, module).Any());
+
+    /// <summary>The functions whose <c>@pure</c> would let a query be written wherever it is read (111).</summary>
+    public IReadOnlyList<string> KeptByPure(Expression expression) =>
+        [
+            .. expression
+                .DescendantsAndSelf()
+                .OfType<FunctionExpression>()
+                .SelectMany(x => entities.Functions.ImpureFunctionsOf(x, module))
+                .Distinct(),
+        ];
 
     /// <summary>How the <c>let</c>s of a block are used.</summary>
     public IReadOnlyDictionary<LetClause, LetUse> UsesIn(QueryBlockModel block) =>
-        LetUses.Of(block, ReadsOf, x => DatabaseCallIn(x) is not null);
+        LetUses.Of(block, ReadsOf, x => ImpureCallIn(x) is not null);
 
     /// <summary>
     /// The alias of a value computed once, which is its own in the whole statement: a <c>let</c> of a collection is

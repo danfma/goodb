@@ -59,7 +59,7 @@ internal sealed class LetsBeforePlanner(
         if (
             use.Places < 2
             || let.Value.Unwrapped is not SubqueryExpression query
-            || context.DatabaseCallIn(query) is not { } call
+            || context.ImpureCallIn(query) is not { } call
         )
         {
             return named;

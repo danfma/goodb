@@ -1987,15 +1987,22 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
 
         var calls = SqlInspect.CallsDatabase(value.Sql);
+        var mayChange = SqlInspect.CallsImpure(value.Sql);
 
-        if (!IsInLoop && SqlInspect.MayChange(value.Sql) && (calls || !unit.IsOfAView))
+        // What is the same each time (111) is held so that it is computed once, which a view leaves to who reads it.
+        if (!IsInLoop && (mayChange || (!unit.IsOfAView && IsWorthHolding(value, calls))))
         {
             return Collections!.HoldValue(let.Name, value);
         }
 
-        if (calls)
+        if (IsInLoop && calls)
         {
-            return HeldInLoop(let, value, joins);
+            var held = HeldInLoop(let, value, joins);
+
+            if (held is not null || mayChange)
+            {
+                return held;
+            }
         }
 
         Joins.AddRange(
@@ -2012,6 +2019,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             };
     }
 
+    private static bool IsWorthHolding(Operand value, bool calls) =>
+        calls || SqlInspect.MayChange(value.Sql);
+
+    // Null where it has no place, which is an error for what may be another value each time.
     private Operand? HeldInLoop(LetClause let, Operand value, IReadOnlyList<SqlJoin> joins)
     {
         var values = ValuesOfTheLoop;
@@ -2020,12 +2031,13 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             ? values?.HoldApart(let.Name, value, joins)
             : values?.Hold(let.Name, value, joins);
 
-        if (held is null)
+        if (held is null && SqlInspect.CallsImpure(value.Sql))
         {
             Report(
                 DiagnosticDescriptors.ArgumentNotHeld,
                 let.Location,
                 $"'{let.Name}' calls a function of the database, and is one value for each row around its query; there is no place here to compute it once. Name it with a 'let' after the 'from' around, or pass it as a parameter"
+                    + PureAdvice.For(SqlInspect.KeptByPure(value.Sql))
             );
         }
 

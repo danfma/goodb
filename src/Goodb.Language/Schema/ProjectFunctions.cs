@@ -102,9 +102,10 @@ internal sealed class ProjectFunctions
     }
 
     /// <summary>
-    /// Whether a call in a module runs a function of the database: itself, or one that the body of what it calls does (107).
+    /// The functions of the database without <c>@pure</c> that a call in a module runs: itself, or those that the body of
+    /// what it calls does (107, 111).
     /// </summary>
-    public bool ReachesDatabase(FunctionExpression call, string module)
+    public IEnumerable<string> ImpureFunctionsOf(FunctionExpression call, string module)
     {
         var seen = new HashSet<(string, string)>();
         var left = new Stack<(FunctionExpression Call, string Module)>([(call, module)]);
@@ -124,13 +125,11 @@ internal sealed class ProjectFunctions
                     }
                 }
             }
-            else if (IsCall(next, where))
+            else if (IsCall(next, where) && Find(declaredIn, next.Name) is not { IsPure: true })
             {
-                return true;
+                yield return next.Name;
             }
         }
-
-        return false;
     }
 
     // A name of the language that the module declares too is its call, where it stands alone (105).

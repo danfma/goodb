@@ -310,11 +310,11 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
             return value;
         }
 
-        refuse(
-            IsSkippable
-                ? "in a part of an expression that is not always computed, as a side of '? :', '??', '&&' and '||'"
-                : "here"
-        );
+        var place = IsSkippable
+            ? "in a part of an expression that is not always computed, as a side of '? :', '??', '&&' and '||'"
+            : "here";
+
+        refuse(place + PureAdvice.For(SqlInspect.KeptByPure(value.Sql)));
 
         return null;
     }

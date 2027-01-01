@@ -1,0 +1,125 @@
+# Feature 111: '@pure', and the same functions without it: every pair of units gives the same rows.
+module nested_lets
+
+@pure
+function doubled(value: Int): Int = postgres::"nested_lets.doubled", sqlite::"calls_doubled"
+# A view is made with its table, before a test makes a function, so this one is of the database itself.
+@pure function magnitude(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
+function doubled_anew(value: Int): Int = postgres::"nested_lets.doubled", sqlite::"calls_doubled"
+function magnitude_anew(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
+function squared(a: Int) { a * a }
+
+query purely_rows_twice() {
+  let rows = (from i in Item select { i.id; twice = doubled(i.id) })
+  from e in rows also rows
+  order by e.id
+  select { e.id; e.twice; n = count(from r in rows where r.twice <= e.twice) }
+}
+
+query purely_rows_of_each_owner() {
+  from o in Owner
+  let rows = (from i in o.items select { i.id; twice = doubled(i.id) })
+  order by o.id
+  select { o.id; n = count(rows); most = max(from r in rows select r.twice); ids = (from r in rows order by r.id select r.twice) }
+}
+
+query purely_before_from() {
+  let five = magnitude(-5)
+  from i in Item
+  where i.id < five
+  order by i.id
+  select { i.id; five }
+}
+
+view PurelyFive {
+  let five = magnitude(-5)
+  from i in Item
+  select { i.id; five; rest = five - i.id }
+}
+
+query purely_view() { from p in PurelyFive order by p.id select p }
+
+query purely_in_parentheses() {
+  from o in Owner
+  order by o.id
+  select { o.id; n = count(let most = doubled(o.id) from i in Item where i.id < most && i.id + 1 < most + 1) }
+}
+
+query purely_after_from() {
+  from i in Item
+  let five = magnitude(-5)
+  where i.id < five || i.id == five
+  order by i.id
+  select { i.id; five }
+}
+
+query purely_argument() {
+  from i in Item
+  where squared(doubled(i.id)) > 4
+  order by i.id
+  select { i.id; square = squared(doubled(i.id)) }
+}
+
+query anew_rows_twice() {
+  let rows = (from i in Item select { i.id; twice = doubled_anew(i.id) })
+  from e in rows also rows
+  order by e.id
+  select { e.id; e.twice; n = count(from r in rows where r.twice <= e.twice) }
+}
+
+query anew_rows_of_each_owner() {
+  from o in Owner
+  let rows = (from i in o.items select { i.id; twice = doubled_anew(i.id) })
+  order by o.id
+  select { o.id; n = count(rows); most = max(from r in rows select r.twice); ids = (from r in rows order by r.id select r.twice) }
+}
+
+query anew_before_from() {
+  let five = magnitude_anew(-5)
+  from i in Item
+  where i.id < five
+  order by i.id
+  select { i.id; five }
+}
+
+view AnewFive {
+  let five = magnitude_anew(-5)
+  from i in Item
+  select { i.id; five; rest = five - i.id }
+}
+
+query anew_view() { from p in AnewFive order by p.id select p }
+
+query anew_in_parentheses() {
+  from o in Owner
+  order by o.id
+  select { o.id; n = count(let most = doubled_anew(o.id) from i in Item where i.id < most && i.id + 1 < most + 1) }
+}
+
+query anew_after_from() {
+  from i in Item
+  let five = magnitude_anew(-5)
+  where i.id < five || i.id == five
+  order by i.id
+  select { i.id; five }
+}
+
+query anew_argument() {
+  from i in Item
+  where squared(doubled_anew(i.id)) > 4
+  order by i.id
+  select { i.id; square = squared(doubled_anew(i.id)) }
+}
+
+# Only '@pure' has a place on a side that is not always computed.
+query purely_on_a_side() {
+  from i in Item
+  order by i.id
+  select { i.id; square = i.id > 2 ? squared(doubled(i.id)) : 0 }
+}
+
+query purely_in_parentheses_on_a_side() {
+  from o in Owner
+  order by o.id
+  select { o.id; n = o.id > 1 ? count(let most = doubled(o.id) from i in Item where i.id < most) : 0 }
+}

@@ -58,9 +58,9 @@ internal sealed class ComputedValues(
         var alias = context.ComputedAlias(name);
         scope.DeclareAlias(alias);
 
-        // What a function of the database gives may be another value each time, and a value that reads no row says nothing
-        // of the one it is for: it is tied to the rows of the query, and to those of the queries around.
-        var isOfNoRow = SqlInspect.CallsDatabase(value.Sql) && RowsReadBy(value).Count == 0;
+        // What a function of the database without '@pure' gives may be another value each time, and a value that reads no row
+        // says nothing of the one it is for: it is tied to the rows of the query, and to those of the queries around.
+        var isOfNoRow = SqlInspect.CallsImpure(value.Sql) && RowsReadBy(value).Count == 0;
 
         stages.Current.Steps.Add(
             new ComputeJoin(alias, name, PredicateTranslator.Output(value))

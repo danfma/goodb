@@ -12,6 +12,8 @@ internal sealed class NumberedDatabase(ProviderHarness harness, ISessionFactory?
         CREATE SEQUENCE nested_lets.numbers;
         CREATE FUNCTION nested_lets.next_number() RETURNS bigint LANGUAGE plpgsql VOLATILE COST 100000
           AS 'BEGIN RETURN nextval(''nested_lets.numbers''); END';
+        CREATE FUNCTION nested_lets.doubled(value integer) RETURNS integer LANGUAGE plpgsql STABLE
+          AS 'BEGIN RETURN value * 2; END';
         CREATE FUNCTION nested_lets.next_after(value integer) RETURNS bigint LANGUAGE plpgsql VOLATILE COST 100000
           AS 'BEGIN RETURN nextval(''nested_lets.numbers''); END';
         CREATE FUNCTION nested_lets.next_named(value text) RETURNS bigint LANGUAGE plpgsql VOLATILE COST 100000
@@ -34,6 +36,12 @@ internal sealed class NumberedDatabase(ProviderHarness harness, ISessionFactory?
                         ConfigureConnection = connection =>
                         {
                             connection.CreateFunction("calls_next_number", () => made!.Next());
+                            connection.CreateFunction(
+                                "calls_doubled",
+                                (long value) => value * 2,
+                                isDeterministic: true
+                            );
+
                             connection.CreateFunction("calls_next_after", (long _) => made!.Next());
 
                             connection.CreateFunction(

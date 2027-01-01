@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Goodb.SourceGeneration.Ir;
 
@@ -62,14 +64,48 @@ internal static class SqlInspect
 
     /// <summary>
     /// Whether <paramref name="expr"/> may be another value each time it is computed (103): what a function of the
-    /// database gives is known by the database alone, and so are the rows that a query reads first.
+    /// database gives is known by the database alone where it has no <c>@pure</c> (111), and so are the rows that a query
+    /// reads first.
     /// </summary>
     public static bool MayChange(SqlExpr expr) =>
-        Any(expr, static x => x is DatabaseCallExpr || IsSubqueryNode(x));
+        Any(expr, static x => IsImpure(x) || IsSubqueryNode(x));
 
     /// <summary>Whether <paramref name="expr"/> calls a function of the database, itself or in a query inside it.</summary>
     public static bool CallsDatabase(SqlExpr expr) =>
         Any(expr, static x => x is DatabaseCallExpr, skipsSubqueries: false);
+
+    /// <summary>
+    /// Whether <paramref name="expr"/> calls a function of the database that has no <c>@pure</c> (111), itself or in a query
+    /// inside it.
+    /// </summary>
+    public static bool CallsImpure(SqlExpr expr) => Any(expr, IsImpure, skipsSubqueries: false);
+
+    /// <summary>
+    /// The functions whose <c>@pure</c> would make <paramref name="expr"/> the same value each time (111); none where it also
+    /// reads rows.
+    /// </summary>
+    public static IReadOnlyList<string> KeptByPure(SqlExpr expr)
+    {
+        var names = new List<string>();
+
+        var readsRows = Any(
+            expr,
+            x =>
+            {
+                if (x is DatabaseCallExpr { Function: { IsPure: false } function })
+                {
+                    names.Add(function.Name);
+                }
+
+                return IsSubqueryNode(x);
+            }
+        );
+
+        return readsRows ? [] : [.. names.Distinct()];
+    }
+
+    private static bool IsImpure(SqlExpr expr) =>
+        expr is DatabaseCallExpr { Function.IsPure: false };
 
     /// <summary>
     /// Whether <paramref name="expr"/> is made of more than <paramref name="parts"/>, or has more than
