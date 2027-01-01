@@ -305,7 +305,7 @@ serves a `where` that calls it.
   Where it is written, the body has to be of that type (`ORM702`).
 - A parameter is a value type, with `?` where it takes null. Collections and `@postgres::column_type` are of functions of the
   database (`ORM370`). A `scalar` is of neither: write the type that it extends, `at: DateTime` for a `scalar Instant extending
-  DateTime`, which takes the values of the scalar as they are.
+  DateTime`, which takes the values of the scalar as they are. A result is then of that type, in C# too.
 - It is called where a function of the database is, in queries and mutations, as `module.name` from another module and from
   other bodies. The database keeps what is in a `check`, a `policy`, a `view`, an index or a `@default`, and none of them calls
   one (`ORM374`, `ORM508`, `ORM156`). Write the expression in the view, or call the function in the query that reads it.

@@ -232,10 +232,7 @@ internal sealed class FunctionBodyScope(
         GoodbType type,
         ComparisonOperator comparison,
         LocationInfo location
-    ) =>
-        Diagnostics.Add(
-            ValueComparison.Unsupported(Subject, location, member?.Name, type, comparison)
-        );
+    ) => Report(ValueComparison.Unsupported(Subject, location, member?.Name, type, comparison));
 }
 
 /// <summary>How often a name of a body is read to compute its result.</summary>

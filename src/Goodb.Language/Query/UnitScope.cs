@@ -2283,7 +2283,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         !IsGuarded(name) && unit.IsNullByDefault(name) && Clause?.Needs(name) == true;
 
     private void InvalidWithoutWhen(string name, LocationInfo location, string message) =>
-        Diagnostics.Add(
+        Report(
             new DiagnosticInfo(
                 DiagnosticDescriptors.InvalidOperand,
                 location,
@@ -2383,10 +2383,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         GoodbType type,
         ComparisonOperator comparison,
         LocationInfo location
-    ) =>
-        Diagnostics.Add(
-            ValueComparison.Unsupported(unit.Name, location, member?.Name, type, comparison)
-        );
+    ) => Report(ValueComparison.Unsupported(unit.Name, location, member?.Name, type, comparison));
 
     private Operand? Bare(NameSegment segment)
     {

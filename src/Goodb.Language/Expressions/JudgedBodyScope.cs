@@ -46,5 +46,5 @@ internal sealed class JudgedBodyScope(
         GoodbType type,
         ComparisonOperator comparison,
         LocationInfo location
-    ) => Diagnostics.Add(ValueComparison.Unsupported(Subject, location, null, type, comparison));
+    ) => Report(ValueComparison.Unsupported(Subject, location, null, type, comparison));
 }
