@@ -1,0 +1,3 @@
+module app
+entity User { id: Uuid @primary; email: String; name: String }
+mutation m(id: Uuid, email: String, name: String) { insert User u { u.id = id; u.email = email; u.name = name } returning one u }

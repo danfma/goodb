@@ -489,3 +489,24 @@ function net(total: Decimal, discount: Decimal?) {
 #         ^ entity.name.function
 #              ^ variable.parameter
 }
+
+query last_book(one: Int) {
+  from b in Book
+  order by b.id descending
+  take 1
+  select one { b.id }
+# ^ keyword.control
+#        ^ keyword.control
+}
+
+mutation retitle(id: Int) {
+  update Book one where one.id == id set { one.title = "a" } returning one.title
+#                                                                      ^ variable.other
+}
+
+mutation drop_book(id: Int) {
+  delete Book b where b.id == id returning one b
+#                                ^ keyword.control
+#                                          ^ keyword.control
+#                                              ^ variable.other
+}

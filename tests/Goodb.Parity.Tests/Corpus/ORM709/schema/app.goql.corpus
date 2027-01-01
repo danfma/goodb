@@ -1,0 +1,3 @@
+module app
+entity User { id: Uuid @primary; email: String; name: String }
+query q(id: Uuid) { from one in User where one.id == id select one { one.name } }

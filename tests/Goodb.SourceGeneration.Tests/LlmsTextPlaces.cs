@@ -150,7 +150,7 @@ internal static class LlmsTextPlaces
             [
                 SelectOfAuthors,
             ],
-            ["`returning { }`, `returning b.metadata` — optional"] =
+            ["`returning { }`, `returning one b.metadata` — optional"] =
             [
                 Units(
                     "mutation m(id: Uuid) { update Book b where b.id == id set { b.pages = 1 } $ }"

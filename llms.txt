@@ -570,7 +570,7 @@ No code tells these: both sides build. The names are those of the examples above
 | `select { }`, `select b { id, title }` | `select b`, `select b { id; title }` | `ORM001`, `ORM656` |
 | `select a { books: { title } }` — a `Set` without the key | `select a { books: { id; title } }` | `ORM303` |
 | `select a { books: { id; chapters: { number } } }` — a collection in a collection | `select a { books: { id } }` — and another query for the rest | `ORM037` |
-| `returning { }`, `returning one b.metadata` — optional | `returning b`, `returning { b.metadata }` | `ORM001`, `ORM150` |
+| `returning { }`, `returning one b.metadata` — optional | `returning b`, `returning one { b.metadata }` | `ORM001`, `ORM150` |
 | `c.orders.Count()`, `c.orders.Sum(o => o.total)` | `count(c.orders)`, `sum(from o in c.orders select o.total)` | `ORM105` |
 | `sum(c.orders.each.total * 2)`, `count(c.orders.each)` | `sum(from o in c.orders select o.total * 2)`, `count(c.orders)` | `ORM642`, `ORM640` |
 | `select { n = count(b) }` — of a row | `select { n = count(b.chapters) }` | `ORM619` |

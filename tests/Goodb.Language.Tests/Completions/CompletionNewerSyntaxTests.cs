@@ -122,6 +122,33 @@ public sealed class CompletionNewerSyntaxTests
     }
 
     [Test]
+    public async Task One_is_offered_where_a_query_or_a_write_may_say_it()
+    {
+        await Assert.That(Query("from b in Book select |")).Contains("one");
+
+        await Assert
+            .That(Query("from w in Writer select { last = (from b in w.books take 1 select |) }"))
+            .Contains("one");
+
+        await Assert
+            .That(Mutation("update Book b where b.id == 1 set { b.title = \"a\" } returning |"))
+            .Contains("one");
+
+        await Assert.That(Mutation("delete Book b where b.id == 1 returning |")).Contains("one");
+    }
+
+    [Test]
+    public async Task One_is_not_offered_where_there_is_no_choice()
+    {
+        await Assert.That(Query("from b in Book select distinct |")).DoesNotContain("one");
+        await Assert.That(Query("from b in Book select one |")).DoesNotContain("one");
+        await Assert
+            .That(Query("from b in Book where count(from x in Book select |) > 1 select b"))
+            .DoesNotContain("one");
+        await Assert.That(Mutation("insert Book b { b.id = 1 } returning |")).DoesNotContain("one");
+    }
+
+    [Test]
     public async Task Distinct_is_not_offered_to_a_query_that_locks()
     {
         await Assert.That(Query("from b in Book select |")).Contains("distinct");
@@ -394,6 +421,9 @@ public sealed class CompletionNewerSyntaxTests
                 .Diagnostics.Where(x => x.IsError)
                 .Select(x => $"{x.Descriptor.Id} {x.Message}"),
         ];
+
+    private static IReadOnlyList<string> Mutation(string body) =>
+        Asked.Labels(Shop + "mutation m() { " + body + " }");
 
     private static IReadOnlyList<string> Query(string body) =>
         Asked.Labels(Shop + "query q() { " + body + " }");
