@@ -5501,6 +5501,16 @@ internal sealed partial class UnitParser
                     continue;
                 }
 
+                // 'name = value' is of a 'select': the row has no such member to read through its alias.
+                if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Equals)
+                {
+                    Error(
+                        $"'returning' takes members of the row as they are, as '{{ {alias}.id }}', and no '{Current.Text} = …'; compute the value in C#, or in a query that reads the row"
+                    );
+
+                    return null;
+                }
+
                 var member = ParseSelectedMember(alias);
                 if (member is null)
                 {

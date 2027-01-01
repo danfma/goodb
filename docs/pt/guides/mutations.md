@@ -283,6 +283,7 @@ mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
 - `returning u` retorna a entidade.
 - `returning u.id` retorna um escalar.
 - `returning { u.id; u.email }` retorna uma projeção (pelo menos um membro; um `returning { }` vazio é `ORM001`).
+- Ele aceita os membros da linha como são. Um valor calculado ou renomeado, como `returning { u.id; n = u.visits - 1 }`, é `ORM001`: calcule-o em C#, ou em uma query que lê a linha.
 
 Em um binding `with`, um `insert` sem `returning` ainda vincula a chave primária da linha gravada (`p.author = u`).
 

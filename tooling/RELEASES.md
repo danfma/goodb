@@ -13,6 +13,13 @@
   query until the view is made again, as the warning says.
 - `migration mark --converted` refuses (`ORM250`) a converted file that made such a view before, as the SQL that ran is not the one of the file.
 
+### Language — what `returning` takes, and an index over a call under a policy (#370)
+
+- `returning { o.id; n = o.total - 1 }` was `ORM024`, which said to write `o.n`, and there is no such member. It is `ORM001` now, which
+  says that `returning` takes members of the row as they are.
+- The guides say that PostgreSQL does not search an index over a call, as `index(tenant_id, lower(email))`, by that call for a role that a
+  policy holds, and what to do: keep the normalized value in a member, and index that. Nothing changed in the SQL.
+
 ### Language, migrations — `postgres::no_overlap`, periods that do not overlap (108, #293)
 
 - `postgres::no_overlap(starts, ends, per: room, where: cancelled_at is null)` in `rules` refuses two rows of one room whose periods
