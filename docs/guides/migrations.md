@@ -873,8 +873,8 @@ drops what it names; a name that an earlier line dropped is `ORM239`. It takes n
 assign its own key part(s) (`t.boss.id = 1`, or `t.boss = null` for an optional reference); to compare one with a
 literal, name the key part (`t.boss.id == 1`).
 
-An `insert` that leaves out a member whose `@default` calls a function calls it, as that of a mutation does: the function
-as the migrations declare it at that line. A function without a name for a database, such as one of `postgres::` alone
+An `insert` that leaves out a member with `@default` leaves it to the `DEFAULT` of the table, as that of a mutation does: the one that the
+migrations gave it up to that line. A function without a name for a database, such as one of `postgres::` alone
 on SQLite, leaves the migration without SQL there: `apply` runs no pending migration and `script` writes nothing, so
 assign the member. A migration has no session: a `session.x` written in a statement is `ORM239`, and a member whose
 `@default` is `session.x` has to be assigned.

@@ -100,6 +100,36 @@ public sealed class DefaultDriftConformanceTests
         await ExpectUpToDate(databases, first, second);
     }
 
+    // The column was made when the function had another name, and it has the default of the one that is declared now.
+    [Test]
+    public async Task A_function_that_gets_another_name_is_that_of_the_default_on_both_databases()
+    {
+        const string first = """
+            create module app
+            create function sized(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
+            create entity Note { id: Int @primary; size: Int @default(sized(-3)) }
+            """;
+
+        const string second = """
+            module app
+            alter function sized(value: Int): Int = postgres::"pg_catalog.int4up", sqlite::"sign"
+            insert Note n { n.id = 1 }
+            """;
+
+        await using var databases = await BothAsync.CreateAsync();
+        await ApplyAsync(databases.PostgreSql, first, second);
+        await databases.Sqlite.AppliesAsync(first, second);
+
+        await ExpectUpToDate(databases, first, second);
+
+        await Assert
+            .That(await databases.PostgreSql.RowsAsync("SELECT size::text FROM app.note"))
+            .IsEquivalentTo(["-3"]);
+        await Assert
+            .That(await databases.Sqlite.RowsAsync("SELECT CAST(size AS TEXT) FROM \"app.note\""))
+            .IsEquivalentTo(["-1"]);
+    }
+
     [Test]
     public async Task PostgreSql_says_each_default_that_is_dropped_and_what_gives_it_back()
     {

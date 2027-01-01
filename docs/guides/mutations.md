@@ -283,12 +283,13 @@ entity Order {
 | Member | Who writes it | May a command assign it? |
 | --- | --- | --- |
 | `@generated` | The database, at the insert | Only with `overwrite`, in an `insert` |
-| `@default(value)` | Goodb, in the SQL of an `insert` that leaves it out | Yes, with a plain assignment |
+| `@default(value)`, and a [collection in a column](advanced-units.md) | The `DEFAULT` of the table, for an `insert` that leaves it out | Yes, with a plain assignment |
+| `@default(session.name)` | Goodb, in the SQL of an `insert` that leaves it out | Yes, with a plain assignment |
 | `@concurrency` | Goodb: 0 at the insert, `+ 1` in every `update` | Only with `overwrite`, in an `insert`; it is read and compared anywhere |
 | [the `index` of a `List`](references-and-collections.md#list-with-an-index) | The statement of an `insert` that leaves it out: the next position of the owner | Yes, with a plain assignment |
 
-A `@default(session.name)` is such a default, also on a member of a
-[key of several members](multi-tenancy.md#the-tenant-in-the-key): the `insert` still returns the whole key.
+A `@default(session.name)` may stand on a member of a [key of several members](multi-tenancy.md#the-tenant-in-the-key) too: the
+`insert` still returns the whole key.
 
 <!-- example:uses order_entity -->
 ```goql
@@ -299,8 +300,16 @@ mutation place_order(total: Decimal) {
 ```
 
 `returning`, and a `with` binding, give what was filled. The XML documentation of the generated method names what the
-command did not write: "Filled by the database: `id`. Filled by the schema: `created_at` = now, `status` = "open",
+command did not write: "Filled by the database: `id`, `created_at` = now, `status` = "open". Filled by the schema:
 `version` = 0."
+
+- The `insert` above writes `total` and `version` alone, so on PostgreSQL a role needs `INSERT` of those columns only
+  (`GRANT INSERT (total, version)`), and cannot write its own `created_at`.
+- A table with another `DEFAULT` than the schema gives the row its own, and a table with none leaves an optional column
+  empty. `goodb migration status` [says both](existing-databases.md#defaults-that-the-table-has-to-have).
+- The `insert` still writes a default whose value the statement has to know before the row is there: one in the key of `matched by`
+  with `else keep` or over a list, one that the `where:` of the index of that key reads, one in a unique key that `order by` of a list
+  tells the rows by, the owner of a list with an `index`, and a member that a reference shares.
 
 - An `insert` assigns at least one member, also when the schema could fill all of them (`ORM059`).
 - A default stands for a member that is **left out**. An optional member that is assigned a

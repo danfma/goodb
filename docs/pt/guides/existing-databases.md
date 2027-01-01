@@ -90,8 +90,9 @@ O Goodb não lê o banco para conferi-lo com o schema, então isto é seu para c
   insert a omite. Qualquer outra chave é atribuída pelo insert. Uma importação que grava as próprias chaves
   diz `overwrite`, e depois, no PostgreSQL, avança a sequence:
   `SELECT setval(pg_get_serial_sequence('"schema"."table"', 'id'), (SELECT max("id") FROM "schema"."table"));`.
-- **Defaults e versões.** O próprio Goodb grava um valor `@default`, e conta um membro `@concurrency`, então nenhum dos dois
-  precisa de nada da tabela. Defaults de uma tabela existente não são comparados com o schema.
+- **Defaults e versões.** Um insert deixa um `@default` para o `DEFAULT` da tabela, que
+  [precisa tê-lo](#defaults-que-a-tabela-precisa-ter). O próprio Goodb grava um `@default(session.x)` e conta um membro
+  `@concurrency`, e nenhum dos dois precisa de nada da tabela.
 - **Tipos.** Use o tipo GoodbQL cujo tipo de coluna é o do banco. Os tipos que o Goodb cria estão nos
   [fundamentos do schema](schema-basics.md); no SQLite, leia [os formatos](#formatos-do-sqlite) abaixo.
 - **Outros tipos de coluna.** No PostgreSQL, uma coluna de outro tipo é dita com
@@ -350,7 +351,8 @@ O baseline grava apenas o histórico: `"goodb"."migration_history"` no PostgreSQ
   sabe que uma chave do banco é adiada. Uma migration que grava linhas de uma tabela dessas com uma instrução de dados e
   altera a tabela depois é então recusada com `55006` (`pending trigger events`). Declare `@checked_at(commit)` na
   referência em uma migration anterior, ou escreva `postgres::sql { SET CONSTRAINTS ALL IMMEDIATE; }` entre as duas.
-- Ele **não compara** tipos, nulabilidade ou defaults das colunas, o texto da expressão de uma check constraint, nem
+- Ele lista cada [default que a tabela não tem ou tem diferente](#defaults-que-a-tabela-precisa-ter).
+- Ele **não compara** tipos ou nulabilidade das colunas, o texto da expressão de uma check constraint, nem
   constraints extras presentes só no banco.
 - Linhas não são lidas, e `sql` e instruções de dados dos arquivos registrados não são executados.
 
@@ -466,6 +468,26 @@ postgres::sql {
 
 O SQLite não renomeia constraint, e o `ORM645` não dá essa instrução ali: grave a tabela de novo com o nome declarado, como
 a mensagem diz.
+
+### Defaults que a tabela precisa ter
+
+Um `insert` que omite um membro com `@default`, ou uma coleção em uma coluna, deixa a coluna para o `DEFAULT` da tabela. Uma
+tabela que o Goodb criou tem cada um. Uma que você assumiu pode não ter nenhum, ou ter outro, e então a linha recebe o que a
+tabela diz: uma coluna opcional fica vazia, e uma obrigatória falha.
+
+`baseline`, `apply` e `status` informam cada coluna dessas (`ORM645`), com a instrução que a corrige. Ela não muda nenhuma linha:
+
+```sql
+ALTER TABLE "app"."notes" ALTER COLUMN "kind" SET DEFAULT 'plain';
+```
+
+- O SQLite não muda um default no lugar, então a mensagem traz os passos para gravar a tabela de novo.
+- Defaults são comparados pelo valor que dão, e não pelo texto: `CURRENT_TIMESTAMP` é `now()` no PostgreSQL, e
+  `ARRAY[]::text[]` é a lista vazia. O Goodb não chama nenhuma função sua para comparar; o que ele não conseguiu comparar é um
+  aviso.
+- No SQLite, `CURRENT_TIMESTAMP` é outro default que `now()`: ele grava a hora sem a fração.
+- Nada se pede de um membro cujo valor o próprio Goodb grava: `@default(session.x)`, `@concurrency` e a ordem de uma `List`. Nem
+  de uma entidade `external`, nem de uma chave do SQLite que é o número da linha.
 
 ### Um índice único sem constraint
 

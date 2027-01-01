@@ -22,7 +22,9 @@ internal sealed record TranslatedUpdateSelection(
 /// <param name="OnConflict">What its <c>on conflict … update</c> assigns.</param>
 /// <param name="Where">The conditions it filters by.</param>
 /// <param name="Binds">The values it binds.</param>
-/// <param name="Filled">What an insert writes besides its assignments, in the order of its columns.</param>
+/// <param name="Filled">
+/// What the schema gives an insert besides its assignments; its statement leaves to the table what the table can fill (125).
+/// </param>
 /// <param name="Omitted">What an insert leaves out; nothing for another command.</param>
 /// <param name="Checks">The shared parts that C# compares, before the statement that writes them.</param>
 /// <param name="ConflictKey">The columns of the key of its <c>on conflict</c>; empty without one.</param>
@@ -55,6 +57,9 @@ internal sealed record TranslatedCommand(
 
     /// <summary>What it gives back of a reference of the row, or null where it gives none.</summary>
     public ReturnedRow? Returned { get; init; }
+
+    /// <summary>The columns that other values of an insert are computed from or compared with, whoever fills them.</summary>
+    public IReadOnlyList<string> KnownColumns { get; init; } = [];
 
     /// <summary>The call, where the command is one (110), or null.</summary>
     public DatabaseCallExpr? Call { get; init; }
@@ -114,7 +119,7 @@ internal static class CommandStatements
                 && entity.Properties.Any(p => p.Name == x.Column && p.IsGenerated)
             );
 
-            return new InsertStatement(
+            var whole = new InsertStatement(
                 table,
                 written.Select(x => x.Column).ToList(),
                 written.Select(x => x.Value).ToList(),
@@ -135,6 +140,8 @@ internal static class CommandStatements
                     overridesGeneratedKey
                 ),
             };
+
+            return LeftToTheTable.From(whole, cmd, root, convention, translated);
         }
 
         // A subquery, in a condition or in a value, is correlated with the row through its alias.

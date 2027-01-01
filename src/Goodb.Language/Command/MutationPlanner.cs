@@ -365,6 +365,15 @@ internal static class MutationPlanner
             )
             {
                 Collections = collections,
+                KnownColumns =
+                [
+                    .. omitted
+                        .ByPosition.SelectMany(x =>
+                            entities.ColumnsOf(root, x.Position.Owner, convention)
+                        )
+                        .Select(x => x.Column),
+                    .. translator.Claims.Select(x => x.Column),
+                ],
                 Rows = scope.InsertedRows,
                 Target = command.Conflict is { IsForAnyKey: false } named
                     ? targets.Accepted(named, root)

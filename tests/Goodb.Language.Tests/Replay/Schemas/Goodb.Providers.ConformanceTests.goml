@@ -3539,3 +3539,42 @@ create module sittings
 create entity Hall { id: Int @primary; number: Int }
 create entity Sitting { id: Int @primary; title: String?; hall: Hall }
 create entity Place { id: Int @primary; label: String; seen: Int?; session: Sitting }
+
+create module table_defaults
+
+create function smaller_of(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
+
+create entity Shelf { id: Int @primary; label: String }
+create entity Line { id: Int @primary; shelf: Shelf; place: Int; kind: String @default("plain"); tags: List<String> }
+create entity Memo {
+  id: Int @primary
+  what: String
+  kind: String @default("plain")
+  mood: String? @default("calm")
+  size: Int @default(smaller_of(-3))
+  tags: List<String>
+  marks: Map<String, String>
+  created_at: DateTime @default(now())
+  version: Int @concurrency
+
+  rules {
+    unique(kind, what)
+  }
+}
+create entity Blank {
+  id: Int @primary @generated
+  kind: String @default("plain")
+  tags: List<String>
+  notes: Set<String>(table: "blank_notes")
+}
+create entity Numbered { id: Int @primary @default(smaller_of(-41)); what: String }
+create entity Slot {
+  id: Int @primary
+  code: String
+  state: String @default("open")
+  label: String @default("plain")
+
+  rules {
+    unique(code, where: state == "open")
+  }
+}

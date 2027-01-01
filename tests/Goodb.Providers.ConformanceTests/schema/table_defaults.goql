@@ -1,0 +1,132 @@
+# Feature 125: what an insert leaves out is filled by the DEFAULT of its table.
+module table_defaults
+
+function smaller_of(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
+
+entity Shelf {
+  id: Int @primary
+  label: String
+  lines: List<Line>(index: place)
+}
+
+entity Line {
+  id: Int @primary
+  shelf: Shelf
+  place: Int
+  kind: String @default("plain")
+  tags: List<String>
+}
+
+entity Memo {
+  id: Int @primary
+  what: String
+  kind: String @default("plain")
+  mood: String? @default("calm")
+  size: Int @default(smaller_of(-3))
+  tags: List<String>
+  marks: Map<String, String>
+  created_at: DateTime @default(now())
+  version: Int @concurrency
+
+  rules {
+    unique(kind, what)
+  }
+}
+
+entity Blank {
+  id: Int @primary @generated
+  kind: String @default("plain")
+  tags: List<String>
+  notes: Set<String>(table: "blank_notes")
+}
+
+entity Numbered {
+  id: Int @primary @default(smaller_of(-41))
+  what: String
+}
+
+entity Slot {
+  id: Int @primary
+  code: String
+  state: String @default("open")
+  label: String @default("plain")
+
+  rules {
+    unique(code, where: state == "open")
+  }
+}
+
+record NewMemo {
+  id: Int
+  what: String
+}
+
+mutation add_shelf(id: Int, label: String) { insert Shelf s { s.id = id; s.label = label } returning s }
+
+mutation add_memo(id: Int, what: String) {
+  insert Memo m { m.id = id; m.what = what } returning m
+}
+
+mutation add_memo_of_kind(id: Int, what: String, kind: String, tags: List<String>) {
+  insert Memo m { m.id = id; m.what = what; m.kind = kind; m.tags = tags } returning m
+}
+
+mutation add_memos(memos: List<NewMemo>) {
+  insert Memo m from row in memos { m.id = row.id; m.what = row.what }
+  returning m
+  order by row
+}
+
+mutation put_memo(id: Int, what: String) {
+  insert Memo m matched by m.id { m.id = id; m.what = what }
+  else update same { m.size += 1 }
+  returning m
+}
+
+mutation put_memos(memos: List<NewMemo>) {
+  insert Memo m from row in memos matched by m.id { m.id = row.id; m.what = row.what }
+  else update { m.what = row.what }
+  returning m
+}
+
+mutation keep_memo(id: Int, what: String) {
+  insert Memo m matched by m.kind, m.what { m.id = id; m.what = what }
+  else keep
+  returning m
+}
+
+mutation keep_memos(memos: List<NewMemo>) {
+  insert Memo m from row in memos matched by m.kind, m.what { m.id = row.id; m.what = row.what }
+  else keep
+  returning m
+  order by row
+}
+
+mutation discard_memos(memos: List<NewMemo>) {
+  insert Memo m from row in memos { m.id = row.id; m.what = row.what }
+  else discard
+  returning m
+  order by row
+}
+
+mutation add_memo_as(id: Int, next: Int, what: String) {
+  atomic {
+    with first = (insert Memo m { m.id = id; m.what = what } returning m.kind)
+    insert Memo n { n.id = next; n.what = first }
+    returning n
+  }
+}
+
+mutation shelve(id: Int, shelf: Shelf) {
+  insert Line l { l.id = id; l.shelf = shelf } returning l
+}
+
+mutation add_blank(notes: Set<String>) { insert Blank b { b.notes = notes } returning b }
+
+mutation add_numbered(what: String) { insert Numbered n { n.what = what } returning n }
+
+mutation put_slots(slots: List<NewMemo>) {
+  insert Slot s from row in slots matched by s.code { s.id = row.id; s.code = row.what }
+  else update { s.label = "again" }
+  returning s
+}

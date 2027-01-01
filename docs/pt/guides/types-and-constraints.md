@@ -53,7 +53,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules
 | `@primary`, `primary(…)` | um membro ou scalar; `rules`, com membros | Chave primária |
 | `@concurrency` | um membro ou scalar | Token de concorrência otimista, contado pelo Goodb |
 | `@generated` | um membro | O banco preenche a chave |
-| `@default(value)` | um membro | O que um insert grava quando o membro é omitido |
+| `@default(value)` | um membro | O que a tabela dá à coluna quando um insert omite o membro |
 | `@unique`, `unique(…)` | um membro ou scalar; `rules`, com membros | Não há duas linhas iguais; com `where:`, um [índice unique parcial](#índices-unique-parciais) |
 | `@index`, `index(…)` | um membro; `rules`, com membros | Um [índice](#índices) |
 | `@check(expression)`, `check(expression)` | um membro ou scalar; `rules` | Uma condição que toda linha cumpre ([ou SQL](#checks-escritos-em-sql)) |

@@ -906,8 +906,8 @@ renomeia ou remove o que ela cita; um nome que uma linha anterior removeu é `OR
 um literal, atribua as partes da própria chave dela (`t.boss.id = 1`, ou `t.boss = null` para uma referência opcional);
 para comparar uma com um literal, cite a parte da chave (`t.boss.id == 1`).
 
-Um `insert` que omite um membro cujo `@default` chama uma função a chama, como o de uma mutation: a função como as
-migrations a declaram naquela linha. Uma função sem nome para um banco, como uma só de `postgres::` no SQLite, deixa a
+Um `insert` que omite um membro com `@default` o deixa para o `DEFAULT` da tabela, como o de uma mutation: o que as
+migrations deram a ela até aquela linha. Uma função sem nome para um banco, como uma só de `postgres::` no SQLite, deixa a
 migration sem SQL ali: o `apply` não executa nenhuma migration pendente e o `script` não grava nada, então atribua o
 membro. Uma migration não tem sessão: um `session.x` escrito em uma instrução é `ORM239`, e um membro cujo `@default` é
 `session.x` precisa ser atribuído.
@@ -1565,8 +1565,8 @@ enquanto um `apply` roda. Ele também não cria um arquivo SQLite que não exist
 está pendente; para uma URI `file:` ou `|DataDirectory|`, ele falha.
 
 Junto com o histórico de migrations, o `status` confere no catálogo do banco real as policies (`ORM554`), os índices
-(`ORM574`), as regras de exclusão e as chaves referenciadas das chaves estrangeiras (`ORM598`) e as constraints (`ORM645`)
-declaradas pelas migrations aplicadas (inclusive tabelas de coleção; entidades `external` ficam de fora, exceto as colunas
+(`ORM574`), as regras de exclusão e as chaves referenciadas das chaves estrangeiras (`ORM598`) e as constraints e os defaults
+(`ORM645`) declarados pelas migrations aplicadas (inclusive tabelas de coleção; entidades `external` ficam de fora, exceto as colunas
 delas, via `ORM436`). Chaves primárias e constraints `@unique` são casadas pelas colunas em ordem, e chaves estrangeiras
 pelas colunas locais, pela tabela alvo e pelas colunas alvo, então uma constraint que coincide com outro nome não é
 relatada como faltando. No PostgreSQL, uma chave primária ou `@unique` que o banco tem como `DEFERRABLE`, não importa o que
@@ -1576,7 +1576,8 @@ banco `@postgres::check` / `@sqlite::check`) são casados só pelo nome — o te
 faltando vem com a nota de como fixar um existente com `name:`, ou no PostgreSQL
 [como renomeá-lo](existing-databases.md#um-check-que-tem-outro-nome). Cada constraint faltando é relatada como `Diverged`
 (`ORM645`) com o comando `ALTER TABLE … ADD CONSTRAINT` do PostgreSQL ou as instruções de reconstrução de tabela do SQLite
-que a restauram; `apply` e `baseline` imprimem os mesmos achados como avisos ou notas, sem recusar. Uma tabela ou uma
+que a restauram. Uma coluna sem o `DEFAULT` das migrations, ou com outro, é informada
+[da mesma forma](existing-databases.md#defaults-que-a-tabela-precisa-ter); `apply` e `baseline` imprimem os mesmos achados como avisos ou notas, sem recusar. Uma tabela ou uma
 coluna das migrations aplicadas que não está no banco é informada em uma linha por tabela, com a migration que a criou
 (`ORM665`, `Diverged`), e nada mais se diz sobre ela: nenhuma policy, índice, regra de exclusão ou constraint. O que uma
 tabela que existe perdeu junto com ela continua sendo informado como próprio dela: uma chave estrangeira para uma tabela

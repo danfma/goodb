@@ -39,10 +39,10 @@ public sealed class FilledDocumentationTests
         await Assert
             .That(documentation)
             .IsEqualTo(
-                "/// <summary>Filled by the database: <c>id</c>. Filled by the schema: <c>created_at</c> = now, "
+                "/// <summary>Filled by the database: <c>id</c>, <c>created_at</c> = now, "
                     + "<c>status</c> = \"open\", "
                     + Note
-                    + ", <c>qty</c> = 5, <c>version</c> = 0.</summary>"
+                    + ", <c>qty</c> = 5. Filled by the schema: <c>version</c> = 0.</summary>"
             );
     }
 
@@ -92,7 +92,7 @@ public sealed class FilledDocumentationTests
         await Assert
             .That(documentation)
             .IsEqualTo(
-                "/// <summary>Filled by the database: <c>Order.id</c>. Filled by the schema: <c>Order.qty</c> = 5, <c>Order.version</c> = 0, <c>Line.qty</c> = 1.</summary>"
+                "/// <summary>Filled by the database: <c>Order.id</c>, <c>Order.qty</c> = 5, <c>Line.qty</c> = 1. Filled by the schema: <c>Order.version</c> = 0.</summary>"
             );
     }
 
@@ -143,7 +143,7 @@ public sealed class FilledDocumentationTests
                 "/// <summary>The order of the rows is not guaranteed. Return the key to match them with the items.</summary>"
             );
 
-        await Assert.That(filled).Contains("Filled by the database: <c>id</c>.");
+        await Assert.That(filled).Contains("Filled by the database: <c>id</c>, ");
 
         await Assert
             .That(filled)

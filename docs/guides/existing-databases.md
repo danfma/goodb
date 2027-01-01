@@ -90,8 +90,9 @@ Goodb does not read the database to check it against the schema, so these are yo
   `@generated`, and an insert leaves it out. Any other key is assigned by the insert. An import that writes its own keys
   says `overwrite`, and afterwards, on PostgreSQL, moves the sequence:
   `SELECT setval(pg_get_serial_sequence('"schema"."table"', 'id'), (SELECT max("id") FROM "schema"."table"));`.
-- **Defaults and versions.** Goodb writes a `@default` value itself, and counts a `@concurrency` member itself, so neither
-  needs anything from the table. Defaults of an existing table are not compared with the schema.
+- **Defaults and versions.** An insert leaves a `@default` to the `DEFAULT` of the table, which
+  [has to have it](#defaults-that-the-table-has-to-have). Goodb writes a `@default(session.x)` and counts a `@concurrency` member
+  itself, and neither needs anything from the table.
 - **Types.** Use the GoodbQL type whose column type is that of the database. The types Goodb creates are in the
   [schema basics](schema-basics.md); on SQLite, read [the formats](#sqlite-formats) below.
 - **Other column types.** On PostgreSQL, a column of another type is said with
@@ -351,7 +352,8 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   know that a key of the database is deferred. A migration that writes rows of such a table with a data statement and
   alters the table after it is then refused with `55006` (`pending trigger events`). Declare `@checked_at(commit)` on
   the reference in an earlier migration, or write `postgres::sql { SET CONSTRAINTS ALL IMMEDIATE; }` between the two.
-- It **does not compare** types, nullability or defaults of the columns, the expression text of a check constraint, or
+- It lists each [default that the table lacks or has otherwise](#defaults-that-the-table-has-to-have).
+- It **does not compare** types or nullability of the columns, the expression text of a check constraint, or
   extra constraints present only in the database.
 - Rows are not read, and `sql` and data statements of the recorded files do not run.
 
