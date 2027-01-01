@@ -36,6 +36,7 @@ internal sealed record SchemaReview(
     public IReadOnlyList<string> Notes =>
         [
             .. Tables.Lacking,
+            .. Tables.Warnings,
             .. Policies.Notes,
             .. Indexes.Notes,
             .. ForeignKeys.Notes,

@@ -21,6 +21,12 @@ internal sealed record SqliteIndexes(
             .Of(before, after, origins)
             .ToDictionary(x => x.Before.Definition.Name, x => x.After.Definition.Name);
 
+        // A column that goes, or is made again, has in what is compared a name that no column has.
+        foreach (var column in before.Columns)
+        {
+            renamed.TryAdd(column.Definition.Name, "\u0001" + column.Definition.Name);
+        }
+
         var pairing = IndexPairs.Of(Held(before), Held(after), renamed, Renderer);
 
         var again = SqlWrittenAgain.Of(after, origins);

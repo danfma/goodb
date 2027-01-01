@@ -80,7 +80,8 @@ internal static class SchemaOutline
             var optionality = column.NotNull ? "required" : "optional";
 
             yield return $"member {entity}.{member}: column {column.Name}, {column.DslType}, {optionality}, "
-                + $"default {DefaultOf(column, database)}{(column.IsGenerated ? ", generated" : "")}{(column.ColumnType is { } type ? $", as {type.Sql}" : "")}";
+                + $"default {DefaultOf(column, database)}{(column.IsGenerated ? ", generated" : "")}{(column.ColumnType is { } type ? $", as {type.Sql}" : "")}"
+                + (column.Kept is null ? "" : $", kept as {database.Written(column)}");
         }
 
         foreach (var constraint in database.ConstraintsKept(table))

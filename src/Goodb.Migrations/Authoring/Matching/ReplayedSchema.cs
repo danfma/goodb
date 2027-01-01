@@ -140,6 +140,19 @@ internal sealed class ReplayedSchema(
                 x.Default.Function!
             ))
             .Concat(
+                entity.Properties.SelectMany(x =>
+                    (x.Kept?.Calls ?? [])
+                        .Where(y => y.IsOfTheDatabase)
+                        .Select(y => new FunctionCaller(
+                            name,
+                            CallPlace.Computed,
+                            x.Name,
+                            y.Library ?? module,
+                            y.Name
+                        ))
+                )
+            )
+            .Concat(
                 entity
                     .Indexes.SelectMany(x => x.Members)
                     .SelectMany(x =>

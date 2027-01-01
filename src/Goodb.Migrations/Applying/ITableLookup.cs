@@ -1,4 +1,5 @@
 using Goodb.Migrations.Translation;
+using Goodb.SourceGeneration.Ir;
 
 namespace Goodb.Migrations.Applying;
 
@@ -31,6 +32,16 @@ internal interface ITableLookup
     /// <param name="cancellationToken">Cancellation token.</param>
     ValueTask<FoundColumns> ColumnsThereAsync(
         PhysicalTable table,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>What keeps a column from being the one that the database is to compute and keep (116).</summary>
+    /// <param name="table">The table of the column.</param>
+    /// <param name="column">The column as it is declared.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    ValueTask<ComputedColumnFindings> ComputedColumnAsync(
+        TableRef table,
+        ColumnDef column,
         CancellationToken cancellationToken
     );
 

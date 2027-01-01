@@ -66,7 +66,7 @@ internal sealed class MigrationTranslation
     {
         var migration = new Translating(file, _database);
         var before = _tables;
-        var adopted = new List<AdoptedIndex>();
+        var adopted = new List<Adopted>();
         var units = ReplayUnit.Of(steps).ToList();
         _views.BeginMigration();
 
@@ -126,7 +126,7 @@ internal sealed class MigrationTranslation
                 var after = Join(units, i);
                 var start = migration.Count;
                 var tables = _tables;
-                adopted.AddRange(Change(migration, units[i], after));
+                adopted.Add(Change(migration, units[i], after));
                 var written = migration.ChangesFrom(start);
                 var way = _views.MakeWay(written);
                 _views.FollowSchemas(written);
@@ -163,15 +163,15 @@ internal sealed class MigrationTranslation
         return migration.Result(_evolution);
     }
 
-    // An adopted index is looked for before the migration runs, so the whole of it is judged.
+    // An adopted index or column is looked for before the migration runs, so the whole of it is judged.
     private void Judge(
         Translating migration,
-        List<AdoptedIndex> adopted,
+        List<Adopted> adopted,
         IReadOnlyList<ReplayStep> steps,
         IReadOnlyList<PhysicalTable> before
     )
     {
-        if (adopted.Count == 0)
+        if (adopted.All(x => x.IsNothing))
         {
             return;
         }
@@ -183,7 +183,15 @@ internal sealed class MigrationTranslation
             _database
         );
 
-        foreach (var index in adopted)
+        foreach (var column in adopted.SelectMany(x => x.Columns))
+        {
+            if (rules.ProblemOf(column) is { } problem)
+            {
+                migration.Refuse(column.Unit, problem);
+            }
+        }
+
+        foreach (var index in adopted.SelectMany(x => x.Indexes))
         {
             if (rules.ProblemOf(index) is { } problem)
             {
@@ -261,7 +269,7 @@ internal sealed class MigrationTranslation
     private static bool CanBeJoined(ReplayUnit unit) =>
         !unit.IsRun && unit.Statement is not CreateEntity { MakesTheTable: false };
 
-    private IReadOnlyList<AdoptedIndex> Change(
+    private Adopted Change(
         Translating migration,
         ReplayUnit unit,
         IReadOnlyList<PhysicalTable> after
@@ -282,7 +290,8 @@ internal sealed class MigrationTranslation
             migration.Refuse(unit, problem);
         }
 
-        var adoption = IndexAdoption.Of(unit, changes, after, _database);
+        var columns = ColumnAdoption.Of(unit, changes, after, _database);
+        var adoption = IndexAdoption.Of(unit, columns.Changes, after, _database);
 
         migration.Add(
             unit.Statement,
@@ -292,7 +301,7 @@ internal sealed class MigrationTranslation
         );
         _tables = after;
 
-        return adoption.Adopted;
+        return new Adopted(adoption.Adopted, columns.Adopted);
     }
 
     private void Run(Translating migration, List<ReplayUnit> units, int at)
@@ -366,6 +375,14 @@ internal sealed class MigrationTranslation
             );
         }
 
+        if (AdoptsAColumn(declare))
+        {
+            migration.Refuse(
+                unit,
+                "'declare' looks for no column: write that 'adopt' outside 'declare'"
+            );
+        }
+
         var origins = MemberOrigins.Of(unit);
 
         if (DeclaredGuards.ChangesGuards(_tables, after, origins))
@@ -391,6 +408,12 @@ internal sealed class MigrationTranslation
             .Changes.OfType<AlterEntity>()
             .SelectMany(x => x.Changes)
             .Any(x => x is AddIndex { IsAdopted: true });
+
+    private static bool AdoptsAColumn(Declare declare) =>
+        declare
+            .Changes.OfType<AlterEntity>()
+            .SelectMany(x => x.Changes)
+            .Any(x => x is AddMember { IsAdopted: true });
 
     // What the database put off, as the foreign keys that the statements since the last SQL of a person brought.
     private void PutOff(Translating migration)
@@ -505,6 +528,15 @@ internal sealed class MigrationTranslation
                 yield return column;
             }
         }
+    }
+
+    // What the statements of one unit adopt.
+    private sealed record Adopted(
+        IReadOnlyList<AdoptedIndex> Indexes,
+        IReadOnlyList<AdoptedColumn> Columns
+    )
+    {
+        public bool IsNothing => Indexes.Count == 0 && Columns.Count == 0;
     }
 
     // One migration while it is translated.

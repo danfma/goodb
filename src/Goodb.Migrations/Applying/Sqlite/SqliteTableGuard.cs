@@ -255,7 +255,8 @@ internal static class SqliteTableGuard
     private static string NamedAlone(string folded, string boundary) =>
         $"' ' || lower(sql) || ' ' GLOB '*{boundary}{folded}{boundary}*'";
 
-    private static string Described(SqliteColumnFacts column) =>
+    /// <summary>The column as a message says it.</summary>
+    public static string Described(SqliteColumnFacts column) =>
         string.Join(
             " ",
             new[]
@@ -265,6 +266,7 @@ internal static class SqliteTableGuard
                 column.Default is null ? null : "default " + column.Default,
                 column.Collation is null ? null : "collate " + column.Collation,
                 column.IsNumbered ? "autoincrement" : null,
+                column.Computed is null ? null : $"generated always as ({column.Computed}) stored",
             }.OfType<string>()
         );
 }

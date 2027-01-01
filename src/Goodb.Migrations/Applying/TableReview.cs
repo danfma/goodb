@@ -6,7 +6,7 @@ namespace Goodb.Migrations.Applying;
 
 /// <summary>
 /// The tables and columns of the applied migrations that are not in a database (<c>ORM665</c>): one line for each table,
-/// which names the migration that made what is missing.
+/// which names the migration that made what is missing, and one for each column that the database computes otherwise (116).
 /// </summary>
 /// <param name="Lacking">What is missing.</param>
 /// <param name="Reachable">
@@ -17,6 +17,9 @@ internal sealed record TableReview(
     IReadOnlyList<PhysicalTable> Reachable
 )
 {
+    /// <summary>The columns that the database computes (116) whose expressions were not compared, with the reason.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+
     /// <param name="catalog">The tables of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
     /// <param name="applied">Those that the database has, in the order it got them.</param>
@@ -31,6 +34,8 @@ internal sealed record TableReview(
         var tables = source.TablesAfter(applied);
         var kept = source.KeptColumnsAfter(applied);
         var lacking = new List<string>();
+        var warnings = new List<string>();
+        var translation = source.Sequence.Database.Translation;
         var gone = new HashSet<TableRef>();
         var goneColumns = new Dictionary<TableRef, HashSet<string>>();
         // The tables after each prefix of the history: a replay each, so each is made once.
@@ -56,6 +61,28 @@ internal sealed record TableReview(
                 );
 
                 continue;
+            }
+
+            var computed = table
+                .Columns.Select(x => x.Definition)
+                .Where(x => x.Kept is not null && there.Contains(x.Name));
+
+            foreach (var column in computed)
+            {
+                var found = await catalog
+                    .ComputedColumnAsync(table.Table, column, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (found.Differences.Count > 0)
+                {
+                    lacking.Add(
+                        $"{found.SaidOfDifferences} Make it again as: {translation.Written(column)}"
+                    );
+                }
+                else if (found.Unread is { } reason)
+                {
+                    warnings.Add(found.SaidOfExpression(reason));
+                }
             }
 
             var missing = table
@@ -85,8 +112,6 @@ internal sealed record TableReview(
             lacking.Add($"The table {name} lacks the columns {string.Join(", ", said)}.");
         }
 
-        var translation = source.Sequence.Database.Translation;
-
         return new TableReview(
             lacking,
             [
@@ -94,7 +119,10 @@ internal sealed record TableReview(
                     .Where(x => !gone.Contains(x.Table))
                     .Select(x => Without(x, goneColumns, translation)),
             ]
-        );
+        )
+        {
+            Warnings = warnings,
+        };
     }
 
     // The first of them after which the table, or the column of it, is there.

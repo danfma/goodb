@@ -317,6 +317,7 @@ internal sealed class MigrationStatusReader(
             [
                 .. plan.Warnings,
                 .. said,
+                .. review.Tables.Warnings,
                 .. review.Policies.Warnings,
                 .. review.Indexes.Warnings,
                 .. review.ForeignKeys.Warnings,

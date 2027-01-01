@@ -56,7 +56,7 @@ internal static class PostgreSqlChangeSql
             DropIndex { Index.AreNullsSame: true } x => IndexSql.DropOfSameNulls(x, source),
             IndexChange x => [IndexSql.Of(x, source)],
             WriteRows x => Write(x, source),
-            DropStated or StatedPolicy or StatedIndex or StatedView => [],
+            DropStated or StatedPolicy or StatedIndex or StatedColumn or StatedView => [],
             ExtensionChange x => [ExtensionChangeSql.Of(x, source)],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };

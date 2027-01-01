@@ -342,6 +342,11 @@ internal static class DeclarationText
 
         var annotations = Written(constraints, ConstraintKind.Primary).ToList();
 
+        if (property.Kept?.Expression is { } computed)
+        {
+            annotations.Add($"@{AnnotationCatalog.Stored}({GoodbqlText.Of(computed)})");
+        }
+
         if (property.IsGenerated)
         {
             annotations.Add("@generated");

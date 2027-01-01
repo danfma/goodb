@@ -93,6 +93,39 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
     }
 
     /// <inheritdoc/>
+    public async ValueTask<ComputedColumnFindings> ComputedColumnAsync(
+        TableRef table,
+        ColumnDef column,
+        CancellationToken cancellationToken
+    )
+    {
+        var name = SqliteRenderer.TableName(table);
+        var sql = await _catalog.TableSqlAsync(name, cancellationToken).ConfigureAwait(false);
+
+        var declared = SqliteTableGuard
+            .Declared(name, new CreateTableStatement(table, [column]))
+            .Columns.Single();
+
+        var found = SqliteTableDefinition
+            .Of(sql ?? string.Empty)
+            .Columns.FirstOrDefault(x => SqliteNameComparer.Instance.Equals(x.Name, declared.Name));
+
+        IReadOnlyList<string> differences =
+            found?.Computed is null ? [ComputedColumnFindings.NotKept]
+            : found != declared
+                ?
+                [
+                    $"it is {SqliteTableGuard.Described(found)}, and not {SqliteTableGuard.Described(declared)}",
+                ]
+            : [];
+
+        return new ComputedColumnFindings(Renderer.Quote(name), Renderer.Quote(column.Name))
+        {
+            Differences = differences,
+        };
+    }
+
+    /// <inheritdoc/>
     /// <remarks>SQLite has no policies: what is of PostgreSQL alone is not looked for.</remarks>
     public ValueTask<PolicyFindings> PoliciesOfAsync(
         PhysicalTable table,

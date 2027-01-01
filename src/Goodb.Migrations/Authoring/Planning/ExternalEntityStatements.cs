@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Planning.Blocking;
+using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Authoring.Planning;
@@ -16,7 +17,11 @@ internal sealed record DeclaredWhole(
     EntityShape Entity,
     IReadOnlyList<IndexModel> Indexes,
     IReadOnlyList<IndexModel> IndexesAfter
-);
+)
+{
+    /// <summary>The members that the database computes (116) and what names them, which are written after it too.</summary>
+    public IReadOnlyList<ChangeLine> ComputedAfter { get; init; } = [];
+}
 
 /// <summary>
 /// What <c>create</c> writes of the entities that are external on either side (049). None of it touches the database,
@@ -47,15 +52,25 @@ internal static class ExternalEntityStatements
                 .Select(Declaring),
         ];
 
-    private static DeclaredWhole Declaring(EntityPair pair) =>
-        pair.Target.Model.IsExternal
-            ? new DeclaredWhole(External, pair.Target, pair.Target.Model.Indexes, [])
-            : new DeclaredWhole(
-                Adopt,
-                pair.Target,
-                AdoptedIndexes.StatedBy(pair),
-                AdoptedIndexes.AddedBy(pair)
-            );
+    private static DeclaredWhole Declaring(EntityPair pair)
+    {
+        if (pair.Target.Model.IsExternal)
+        {
+            return new DeclaredWhole(External, pair.Target, pair.Target.Model.Indexes, []);
+        }
+
+        var written = AdoptedComputedMembers.Without(pair);
+
+        return new DeclaredWhole(
+            Adopt,
+            written.Target,
+            AdoptedIndexes.StatedBy(written),
+            AdoptedIndexes.AddedBy(written)
+        )
+        {
+            ComputedAfter = AdoptedComputedMembers.LinesOf(pair),
+        };
+    }
 
     private static bool IsAnotherDeclaration(EntityPair pair)
     {

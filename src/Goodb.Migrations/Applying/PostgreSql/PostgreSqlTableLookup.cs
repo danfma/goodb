@@ -64,6 +64,8 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND p.polpermissive";
 
+    private readonly PostgreSqlComputedColumnLookup _computed = new(session);
+
     private static readonly string Policy = PolicyNamed(PolicyCatalog.EveryCommand);
 
     private static readonly string RolePolicy =
@@ -144,6 +146,13 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                 : found.Where(x => x.Length > 0).ToHashSet(StringComparer.Ordinal)
         );
     }
+
+    /// <inheritdoc/>
+    public ValueTask<ComputedColumnFindings> ComputedColumnAsync(
+        TableRef table,
+        ColumnDef column,
+        CancellationToken cancellationToken
+    ) => _computed.LookForAsync(table, column, cancellationToken);
 
     /// <inheritdoc/>
     public async ValueTask<PolicyFindings> PoliciesOfAsync(

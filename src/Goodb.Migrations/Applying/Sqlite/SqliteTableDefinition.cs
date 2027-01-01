@@ -75,7 +75,11 @@ internal sealed record SqliteColumnFacts(
     string? Default,
     string? Collation,
     bool IsNumbered
-);
+)
+{
+    /// <summary>The expression that SQLite computes the column from and keeps (116), or null.</summary>
+    public string? Computed { get; init; }
+}
 
 /// <summary>
 /// A <c>CREATE TABLE</c> taken apart, so that the table of a database can be compared with the one that the migrations
@@ -379,6 +383,11 @@ internal sealed class SqliteTableDefinition
             return element.Value() is { } value ? facts with { Default = value } : null;
         }
 
+        if (element.IsAt("generated", "always") || element.Peek?.Is("as") == true)
+        {
+            return Computed(element) is { } computed ? facts with { Computed = computed } : null;
+        }
+
         if (element.Take("primary"))
         {
             if (!element.Take("key"))
@@ -414,6 +423,21 @@ internal sealed class SqliteTableDefinition
         _rules.Add(rule with { Written = element.Text });
 
         return facts;
+    }
+
+    // 'GENERATED ALWAYS AS (…) STORED', whose first two words may be left out. One that is not kept is VIRTUAL, or says
+    // nothing, and no migration makes it.
+    private static string? Computed(Cursor element)
+    {
+        if (element.Take("generated"))
+        {
+            element.Take("always");
+        }
+
+        return
+            element.Take("as") && element.Expression() is { } expression && element.Take("stored")
+            ? expression
+            : null;
     }
 
     // The place of the parenthesis that closes the one at a place, or -1.
@@ -504,6 +528,22 @@ internal sealed class SqliteTableDefinition
             _at = close + 1;
 
             return inside;
+        }
+
+        // The expression in the parentheses that start here, as two of them are compared, or null.
+        public string? Expression()
+        {
+            var close = Peek?.Is("(") == true ? Closing(tokens, _at) : -1;
+
+            if (close < 0)
+            {
+                return null;
+            }
+
+            var inside = tokens.GetRange(_at + 1, close - _at - 1);
+            _at = close + 1;
+
+            return SqliteExpressionText.Normalize(inside);
         }
 
         // A list of names in parentheses, or null for one that says more of them, as an order.

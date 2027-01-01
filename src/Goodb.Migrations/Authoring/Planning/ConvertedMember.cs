@@ -88,7 +88,7 @@ internal sealed record ConvertedMember(EntityPair Pair, MemberShape Before, Memb
         && (before.Column == after.Column || !HasSql(pair.Source));
 
     private static bool IsFilledByTheDatabase(MemberShape member) =>
-        member.IsGenerated || member.IsConcurrency;
+        member.IsGenerated || member.IsConcurrency || member.IsComputed;
 
     private static bool HasSql(EntityShape entity) =>
         entity.Constraints.Any(x => x.Declaration?.Sql is not null)

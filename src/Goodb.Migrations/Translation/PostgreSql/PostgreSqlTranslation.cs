@@ -37,6 +37,18 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
             new CreateIndexStatement(table, index, IfNotExists: false)
         );
 
+    public string Written(ColumnDef column) =>
+        PostgreSqlRenderer.Instance.ColumnDefinition(column, tableKey: null);
+
+    public IReadOnlyList<DatabaseChange> Having(
+        ColumnDef column,
+        TableRef table,
+        IReadOnlyList<DatabaseChange> changes
+    ) => [.. changes.Where(x => x is not AddColumn add || !IsOf(add, column, table))];
+
+    private static bool IsOf(AddColumn change, ColumnDef column, TableRef table) =>
+        change.Table == table && change.Column == column.Name;
+
     public IReadOnlyList<IndexDef> IndexesKept(PhysicalTable table) =>
         IndexComparison.IndexesOf(table);
 

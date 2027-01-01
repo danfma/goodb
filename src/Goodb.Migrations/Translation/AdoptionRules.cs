@@ -1,7 +1,7 @@
 namespace Goodb.Migrations.Translation;
 
 /// <summary>
-/// Whether a migration may <c>adopt</c> an index (063). <c>apply</c> looks for it before anything of the migration runs,
+/// Whether a migration may <c>adopt</c> an index (063), or a column that the database computes (116). <c>apply</c> looks for it before anything of the migration runs,
 /// under the names that the whole migration gives it: the two only agree where the migration leaves what the index is
 /// over as it was.
 /// </summary>
@@ -70,6 +70,52 @@ internal sealed class AdoptionRules(
             ? Told(index, "leaves no index of that name to look for", LeftOut)
             : null;
     }
+
+    /// <summary>Why the migration may not adopt the column, with the way out, or null.</summary>
+    public string? ProblemOf(AdoptedColumn column)
+    {
+        var was = before.FirstOrDefault(x => x.Id == column.Table);
+        var will = after.FirstOrDefault(x => x.Id == column.Table);
+
+        if (column is not { Table: { } table, Held: { } held } || will is null)
+        {
+            return Told(column, "takes it or its entity away", LeftOut);
+        }
+
+        if (was is null)
+        {
+            return Told(column, "makes its table", "use 'add', which makes the column");
+        }
+
+        if (was.Table != will.Table)
+        {
+            return Told(column, "renames or moves its table", Later);
+        }
+
+        if (was.Columns.Any(x => x.Definition.Name == held.Name))
+        {
+            return Told(
+                column,
+                "drops or renames another column of that name",
+                "write that in a migration before this one"
+            );
+        }
+
+        if (
+            !will.Columns.Any(x => x.Definition.Name == held.Name && x.Definition.Kept == held.Kept)
+        )
+        {
+            return Told(column, "drops, renames or makes again that column", Later);
+        }
+
+        return held.Kept!.Columns.FirstOrDefault(x => !IsKept(x, was, will, table)) is { } read
+            ? Told(column, $"makes, renames, drops or makes again the column \"{read}\"", Later)
+            : null;
+    }
+
+    private static string Told(AdoptedColumn column, string what, string wayOut) =>
+        $"'adopt' of the column \"{column.Held?.Name ?? column.Member}\" is judged against the database as it is "
+        + $"before this migration, which {what}: {wayOut}";
 
     // The columns that the index is over: those of its key, those that it includes and those that its condition names,
     // under the names they had, those they have where the 'adopt' says them and those they get. One whose statements

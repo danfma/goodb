@@ -68,6 +68,20 @@ internal sealed record MigrationRefusal(string Code, string Message)
             Cited = [.. unadopted.SelectMany(x => x.Cited)],
         };
 
+    /// <summary>A migration that adopts a column which the database does not compute so (116), and so did not begin.</summary>
+    public static MigrationRefusal UnadoptedColumns(
+        PreparedMigration migration,
+        IReadOnlyList<string> columns,
+        IReadOnlyList<string> applied
+    ) =>
+        Of(
+            DiagnosticDescriptors.AdoptedIndexDiffers,
+            migration.File.Label,
+            $"the database does not have what it adopts:\n  {string.Join("\n  ", columns)}\n"
+                + "Write what the database computes, or drop that column in a 'sql' block and write 'add', which makes "
+                + $"it.\n{AfterAnEdit}Nothing of it ran. {Before(applied)}"
+        );
+
     /// <summary>A migration that adopts a view which the database has otherwise (099), and so did not begin.</summary>
     public static MigrationRefusal Unadopted(
         PreparedMigration migration,

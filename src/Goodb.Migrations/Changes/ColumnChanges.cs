@@ -180,3 +180,17 @@ internal sealed class ChangeStandingDefault : ColumnChange
 
     public ColumnDef Definition { get; }
 }
+
+/// <summary>
+/// A column that <c>adopt</c> says of a table (116): the database computes and keeps it already. Nothing makes it, and
+/// <c>apply</c> looks for it before the migration runs.
+/// </summary>
+internal sealed class StatedColumn(TableRef table, ColumnDef column) : DatabaseChange
+{
+    public TableRef Table { get; } = table;
+
+    public ColumnDef Column { get; } = column;
+
+    // Nothing of it runs.
+    public override IEnumerable<string> Schemas => [];
+}

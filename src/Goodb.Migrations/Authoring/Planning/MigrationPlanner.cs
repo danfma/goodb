@@ -523,6 +523,15 @@ internal sealed class MigrationPlanner
             );
         }
 
+        if (external.ComputedAfter.Count > 0)
+        {
+            _migration.AddBlock(
+                entity.Module,
+                $"alter entity {entity.Name}",
+                external.ComputedAfter
+            );
+        }
+
         // 'adopt' says what a table has and makes nothing, and the table of another owner has no policy of Goodb.
         if (entity.Model.Policies.Count > 0)
         {
@@ -963,8 +972,11 @@ internal sealed class MigrationPlanner
 
     private bool IsDeclared(FunctionCaller caller) =>
         _project.Entity(caller.Entity.Module, caller.Entity.Entity) is { } entity
-        // An index that the schema has no more goes with the changes of its entity (101).
-        && (caller.Place == CallPlace.Index || entity.Members.Any(x => x.Name == caller.Member));
+        // An index (101) or a computed column (116) that the schema has no more goes with the changes of its entity.
+        && (
+            caller.Place is CallPlace.Index or CallPlace.Computed
+            || entity.Members.Any(x => x.Name == caller.Member)
+        );
 
     private static ChangeLine Restoring(string module) =>
         new($"restore module {module}", ["The database schema that was kept comes back."]);

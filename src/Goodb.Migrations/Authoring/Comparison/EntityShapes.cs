@@ -38,6 +38,9 @@ internal static class EntityShapes
         TargetDatabase target
     )
     {
+        // The columns that the table keeps of computed members (116) are members of it as the others are.
+        entity = entity.WithKeptColumns();
+
         var table = TableLowering.BuildCreateTable(
             entity,
             moduleSchema,
@@ -47,16 +50,16 @@ internal static class EntityShapes
             functions
         );
 
-        var members = table
-            .Columns.Where(x => x.Member is not null)
-            .GroupBy(x => x.Member!)
-            .Select(x => MemberOf(entity, module, [.. x], targets, convention))
-            .Concat(AllSharedReferences(entity, targets, convention))
-            .ToList();
-
         var byColumn = table
             .Columns.Where(x => x.Member is not null)
             .ToDictionary(x => x.Name, x => x.Member!);
+
+        var members = table
+            .Columns.Where(x => x.Member is not null)
+            .GroupBy(x => x.Member!)
+            .Select(x => MemberOf(entity, module, [.. x], byColumn, targets, convention))
+            .Concat(AllSharedReferences(entity, targets, convention))
+            .ToList();
 
         var constraints = Constraints(entity, table, byColumn, targets, convention).ToList();
 
@@ -307,6 +310,7 @@ internal static class EntityShapes
         EntityModel entity,
         string module,
         IReadOnlyList<ColumnDef> columns,
+        Dictionary<string, string> byColumn,
         ReferenceTargets targets,
         NamingConvention convention
     )
@@ -339,6 +343,7 @@ internal static class EntityShapes
             CallDefault = property?.Default is { Call: not null }
                 ? property.Default.SeenFrom(module).Text
                 : null,
+            Computed = column.Kept is { } kept ? SaidOf(kept, byColumn) : null,
             ColumnType = property?.ColumnType,
             Size = property?.Size,
             Parts = isOfSeveral

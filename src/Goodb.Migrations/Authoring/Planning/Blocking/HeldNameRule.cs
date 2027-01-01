@@ -184,15 +184,16 @@ internal static class HeldNameRule
         match
             .Pairs.Where(x => !x.Source.Model.IsExternal && !blockage.Holds(x.QualifiedName))
             .SelectMany(pair =>
-                pair.Difference.GoneMembers.SelectMany(member =>
-                    pair.Source.Constraints.Where(x => x.StaysWith(member.Name))
-                        .Select(x => new HeldName(
-                            pair.Target.Table.Schema!,
-                            pair.QualifiedName,
-                            member.Name,
-                            x.DatabaseName
-                        ))
-                )
+                pair.Difference.GoneMembers.Where(x => !x.IsComputed)
+                    .SelectMany(member =>
+                        pair.Source.Constraints.Where(x => x.StaysWith(member.Name))
+                            .Select(x => new HeldName(
+                                pair.Target.Table.Schema!,
+                                pair.QualifiedName,
+                                member.Name,
+                                x.DatabaseName
+                            ))
+                    )
             );
 
     // A blocked entity stays as it is, live or kept, with its names.

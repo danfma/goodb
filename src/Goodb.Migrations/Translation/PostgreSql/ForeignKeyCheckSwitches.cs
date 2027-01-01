@@ -86,7 +86,8 @@ internal static class ForeignKeyCheckSwitches
                 WriteRows => ForeignKeyCheckTime.Commit,
                 // A block after another one says itself what it needs.
                 RunSql => _isTimeUnknown ? null : ForeignKeyCheckTime.Commit,
-                DropStated or StatedPolicy or StatedIndex or RefuseRowSecurity => null,
+                DropStated or StatedPolicy or StatedIndex or StatedColumn or RefuseRowSecurity =>
+                    null,
                 _ => _doRowsWait || change.TouchesRows ? ForeignKeyCheckTime.Statement : null,
             };
     }

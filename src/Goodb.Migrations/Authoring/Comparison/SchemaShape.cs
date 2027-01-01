@@ -25,13 +25,14 @@ internal sealed record SchemaShape(
 
     public ModuleShape? Module(string name) => Modules.FirstOrDefault(x => x.Name == name);
 
-    /// <summary>The functions that a default, an index or a view calls, each with its module (072, 101, 099).</summary>
+    /// <summary>The functions that a default, a computed column, an index or a view calls, each with its module (072, 101, 099).</summary>
     public IReadOnlyCollection<(string Module, string Name)> CalledFunctions =>
         Modules
             .SelectMany(module =>
                 module
                     .Entities.SelectMany(x =>
                         x.Model.Properties.Select(y => y.Default?.Call)
+                            .Concat(x.Model.Properties.SelectMany(y => y.Kept?.Calls ?? []))
                             .Concat(
                                 x.Model.Indexes.SelectMany(y => y.Members).SelectMany(y => y.Calls)
                             )

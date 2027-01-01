@@ -56,6 +56,13 @@ internal sealed class PreparedMigration
         private init;
     } = [];
 
+    /// <summary>The columns that the database has to compute before it runs (116), each with what says it.</summary>
+    public IReadOnlyList<(StatedColumn Column, StatementSource Source)> AdoptedColumns
+    {
+        get;
+        private init;
+    } = [];
+
     /// <summary>The views that the database has to have before it runs (099), each with what says it.</summary>
     public IReadOnlyList<(StatedView View, StatementSource Source)> AdoptedViews
     {
@@ -162,6 +169,11 @@ internal sealed class PreparedMigration
             .Select(x => (Index: (StatedIndex)x.Change, x.Source))
             .ToList();
 
+        var adoptedColumns = changes
+            .Where(x => x.Change is StatedColumn)
+            .Select(x => (Column: (StatedColumn)x.Change, x.Source))
+            .ToList();
+
         var adoptedViews = changes
             .Where(x => x.Change is StatedView)
             .Select(x => (View: (StatedView)x.Change, x.Source))
@@ -189,8 +201,14 @@ internal sealed class PreparedMigration
             TouchesRows = touchesRows,
             SchemaRenames = [.. changes.Select(x => x.Change).OfType<RenameSchema>()],
             Notes = [.. notes ?? [], .. OperatorClassNotesOf(adopted)],
-            UncomparedNotes = [.. UncomparedNotesOf(adopted), .. ViewNotesOf(adoptedViews)],
+            UncomparedNotes =
+            [
+                .. ColumnNotesOf(adoptedColumns),
+                .. UncomparedNotesOf(adopted),
+                .. ViewNotesOf(adoptedViews),
+            ],
             Adopted = adopted,
+            AdoptedColumns = adoptedColumns,
             AdoptedViews = adoptedViews,
             Unmade = [.. UnmadeOf(changes, writer)],
             Policies = changes
@@ -240,6 +258,14 @@ internal sealed class PreparedMigration
                             + "the database."
                 )
             );
+
+    private static IEnumerable<string> ColumnNotesOf(
+        IEnumerable<(StatedColumn Column, StatementSource Source)> adopted
+    ) =>
+        adopted.Select(x =>
+            $"{x.Source}: what the adopted column \"{x.Column.Column.Name}\" is computed from is not compared with that "
+            + "of the database."
+        );
 
     private static IEnumerable<string> ViewNotesOf(
         IEnumerable<(StatedView View, StatementSource Source)> adopted

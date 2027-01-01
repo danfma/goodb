@@ -22,6 +22,10 @@ internal sealed class EntityChanges
     public const string MayFail =
         "Rows that exist may not satisfy this; apply fails then (ORM244).";
 
+    /// <summary>What a statement over a column that the database computes does to the table, with no row lost.</summary>
+    public const string WritesTheTableAgain =
+        "The database computes it for each row: the table is written again, and is locked meanwhile.";
+
     private readonly EntityPair _pair;
     private readonly DeclaredMembers _declared;
     private readonly RemovalPlaces _places;
@@ -58,19 +62,69 @@ internal sealed class EntityChanges
         NamingConvention convention
     )
     {
-        var changes = new EntityChanges(pair, declared, places, project, convention);
-        changes.Plan();
+        var whole = new EntityChanges(pair, declared, places, project, convention);
+        var computed = ComputedMembers.Of(pair, whole.ChangesEarly, whole.IsFilledLater);
+
+        var changes = new EntityChanges(
+            computed.Without(pair),
+            declared,
+            places,
+            project,
+            convention
+        );
+
+        changes.Separate(pair, computed);
+        changes.Plan(computed.Late);
 
         return changes._changes;
     }
 
-    private void Plan()
+    // The columns that the database computes, and that go before the others change.
+    private void Separate(EntityPair whole, ComputedMembers computed)
+    {
+        // A kept entity is not there to be altered before the 'declare' that it is restored in.
+        var early = _pair.IsRestored ? RemovalPlace.AheadOfKeys : RemovalPlace.AheadOfExternals;
+
+        foreach (var member in computed.Early)
+        {
+            _changes.Remove(early, Dropping(member), isDeclared: false);
+        }
+
+        foreach (var member in computed.Leaving)
+        {
+            _changes.Remove(RemovalPlace.OwnBlock, Dropping(member), isDeclared: false);
+        }
+
+        foreach (var member in computed.OverValues)
+        {
+            _changes.LeaveUndecided(ComputedMembers.DecisionOn(whole, member));
+        }
+    }
+
+    private static ChangeLine Dropping(string member) => new($"drop {member}");
+
+    // Whether the member is changed or let go of before the block of the entity.
+    private bool ChangesEarly(string member) =>
+        _declared.Has(member)
+        || Target.Member(member) is null
+            && Source.Member(member) is { } gone
+            && PlaceOfKeeping(gone) != RemovalPlace.OwnBlock;
+
+    private bool IsFilledLater(string name) =>
+        Target.Member(name) is { IsComputed: false } member
+        && (
+            Source.Member(name) is { } old ? old.IsNullable && IsStagedOverRows(member)
+            : _pair.KeptColumn(name) is not null ? IsStagedOverRows(member)
+            : IsStaged(member)
+        );
+
+    private void Plan(IReadOnlyList<string> late)
     {
         var added = _pair.AddedMembers.ToList();
         var restored = _pair.RestoredMembers.ToList();
         var gone = _pair.Difference.GoneMembers;
         var altered = Target.Members.Where(IsAltered).ToList();
-        var staged = added.Where(IsStaged).ToList();
+        var staged = added.Where(x => x.IsComputed ? late.Contains(x.Name) : IsStaged(x)).ToList();
 
         var constraints = ConstraintChanges.Between(
             _pair,
@@ -79,7 +133,7 @@ internal sealed class EntityChanges
             _convention
         );
 
-        foreach (var member in altered)
+        foreach (var member in altered.Where(x => !x.IsComputed))
         {
             Alter(member, constraints);
         }
@@ -89,9 +143,19 @@ internal sealed class EntityChanges
             Restore(member, constraints);
         }
 
-        foreach (var member in added)
+        foreach (var member in added.Where(x => !x.IsComputed))
         {
             Add(member, gone, staged.Contains(member), constraints);
+        }
+
+        foreach (var member in altered.Where(x => x.IsComputed))
+        {
+            Compute("alter", member, isLate: false);
+        }
+
+        foreach (var member in added.Where(x => x.IsComputed))
+        {
+            Compute("add", member, staged.Contains(member));
         }
 
         foreach (var member in gone)
@@ -101,12 +165,13 @@ internal sealed class EntityChanges
 
         Constrain(
             constraints,
+            late,
             staged,
             [.. added, .. restored, .. altered],
             gone.Any(x => !_policies.Holds(x.Name) && PlaceOfKeeping(x) == RemovalPlace.WithOwnKey)
         );
 
-        Index([.. gone.Select(x => x.Name)]);
+        Index([.. gone.Select(x => x.Name)], late);
         CollectionTableChanges.Write(_pair, _convention, _changes);
 
         WritePolicies(gone);
@@ -136,6 +201,29 @@ internal sealed class EntityChanges
             _changes.Add(BlockPosition.Constraint, line);
         }
     }
+
+    // After what it is computed from, and before that goes which it was computed from.
+    private void Compute(string verb, MemberShape member, bool isLate)
+    {
+        var line = ChangeLine.Writing(
+            verb,
+            DeclarationText.Member(Target.Model, member.Name),
+            comments: [WritesTheTableAgain]
+        );
+
+        if (isLate)
+        {
+            _changes.Complete(line, needsFill: false);
+        }
+        else
+        {
+            _changes.Add(BlockPosition.Computation, line, member: member.Name);
+        }
+    }
+
+    // What names a column that the database computes stands after it, which a 'declare' does not make.
+    private bool NamesComputed(IEnumerable<string> members) =>
+        members.Any(x => Target.Member(x) is { IsComputed: true });
 
     private bool IsAltered(MemberShape member)
     {
@@ -618,6 +706,7 @@ internal sealed class EntityChanges
 
     private void Constrain(
         ConstraintChanges constraints,
+        IReadOnlyList<string> late,
         IReadOnlyList<MemberShape> staged,
         IReadOnlyList<MemberShape> written,
         bool isKeyOfOneThatLeaves
@@ -653,14 +742,23 @@ internal sealed class EntityChanges
 
         foreach (var constraint in constraints.Added)
         {
-            _changes.Add(
-                BlockPosition.Constraint,
-                new ChangeLine(
-                    $"add {DeclarationText.OfEntity(constraint.Declaration!, constraint.Members)}",
-                    CanFail(constraint) ? [MayFail] : null
-                ),
-                _declared.Touches(constraint)
+            var line = new ChangeLine(
+                $"add {DeclarationText.OfEntity(constraint.Declaration!, constraint.Members)}",
+                CanFail(constraint) ? [MayFail] : null
             );
+
+            if (constraint.NamedMembers.Any(late.Contains))
+            {
+                _changes.Complete(line, needsFill: false);
+            }
+            else
+            {
+                _changes.Add(
+                    BlockPosition.Constraint,
+                    line,
+                    _declared.Touches(constraint) && !NamesComputed(constraint.NamedMembers)
+                );
+            }
         }
 
         foreach (var member in written)
@@ -713,7 +811,7 @@ internal sealed class EntityChanges
     private bool IsOfTheProject(QualifiedEntityName entity) =>
         _project.Entity(entity.Module, entity.Entity) is not null;
 
-    private void Index(IReadOnlyList<string> gone)
+    private void Index(IReadOnlyList<string> gone, IReadOnlyList<string> late)
     {
         // What a 'declare' adds under a name would go with it, were it removed afterwards.
         var declaredNames = _pair
@@ -728,7 +826,7 @@ internal sealed class EntityChanges
 
         foreach (var index in _pair.Difference.NewIndexes)
         {
-            AddIndex(index);
+            AddIndex(index, late);
         }
     }
 
@@ -780,16 +878,28 @@ internal sealed class EntityChanges
             isDeclared
         );
 
-    private void AddIndex(ComparedIndex index) =>
+    private void AddIndex(ComparedIndex index, IReadOnlyList<string> late)
+    {
+        var line = new ChangeLine(
+            $"add {DeclarationText.OfIndex(index.Declaration)}",
+            RowsMayRefuse(index) ? [MayFail] : null
+        );
+
+        if (index.Declaration.NamedMembers.Any(late.Contains))
+        {
+            _changes.Complete(line, needsFill: false);
+
+            return;
+        }
+
         _changes.Add(
             BlockPosition.Constraint,
-            new ChangeLine(
-                $"add {DeclarationText.OfIndex(index.Declaration)}",
-                RowsMayRefuse(index) ? [MayFail] : null
-            ),
+            line,
             isDeclared: !index.Declaration.IsNoOverlap
                 && index.Declaration.NamedMembers.Any(_declared.Has)
+                && !NamesComputed(index.Declaration.NamedMembers)
         );
+    }
 
     private bool RowsMayRefuse(ComparedIndex index)
     {
@@ -855,7 +965,10 @@ internal sealed class EntityChanges
     private bool HasValues(string member) =>
         Source.Member(member) is not null
         || _pair.KeptColumn(member) is not null
-        || Target.Member(member) is { IsNullable: false } or { Default: not null };
+        || Target.Member(member)
+            is { IsNullable: false }
+                or { Default: not null }
+                or { IsComputed: true };
 
     // The column of a collection of values keeps its default when it is kept, so no row is without a value (037).
     private static bool HasEmptyForMissing(MemberShape member) =>

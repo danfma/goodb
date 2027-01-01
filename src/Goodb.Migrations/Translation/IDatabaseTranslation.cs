@@ -36,6 +36,18 @@ internal interface IDatabaseTranslation
     /// <summary>What the database is told of an index (063); null for one that has none of it.</summary>
     string? Written(TableRef table, IndexDef index);
 
+    /// <summary>A column as the database is told it, with its name, its type and what it computes (116).</summary>
+    string Written(ColumnDef column);
+
+    /// <summary>
+    /// The changes without what makes a column of the table, which the database has already (<c>adopt</c>, 116).
+    /// </summary>
+    IReadOnlyList<DatabaseChange> Having(
+        ColumnDef column,
+        TableRef table,
+        IReadOnlyList<DatabaseChange> changes
+    );
+
     /// <summary>The indexes of a table that such a database holds (063).</summary>
     IReadOnlyList<IndexDef> IndexesKept(PhysicalTable table);
 

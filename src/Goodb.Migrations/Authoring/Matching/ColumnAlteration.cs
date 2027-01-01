@@ -10,17 +10,22 @@ namespace Goodb.Migrations.Authoring.Matching;
 /// <summary>What <c>alter</c> and <c>restore</c> can make of a column.</summary>
 internal static class ColumnAlteration
 {
-    /// <summary>Whether <c>alter</c> may make the one member of the other: no <c>declare</c> is needed.</summary>
+    /// <summary>
+    /// Whether <c>alter</c> may make the one member of the other: no <c>declare</c> is needed. What the database computes
+    /// (116) has no value to change, and is made again.
+    /// </summary>
     public static bool Allows(MemberShape from, MemberShape to) =>
-        from.IsReference == to.IsReference
-        && from.IsGenerated == to.IsGenerated
-        && (
-            from.IsReference
-                ? from.Type == to.Type && from.OwnReferenced.SequenceEqual(to.OwnReferenced)
-                : TypeWidening.Allows(from.Type, to.Type)
-                    && ColumnTypeChange.Allows(to.Type, from.ColumnType, to.ColumnType)
-                    && TypeSize.Holds(to.Size, from.Size)
-        );
+        from.IsComputed
+        || to.IsComputed
+        || from.IsReference == to.IsReference
+            && from.IsGenerated == to.IsGenerated
+            && (
+                from.IsReference
+                    ? from.Type == to.Type && from.OwnReferenced.SequenceEqual(to.OwnReferenced)
+                    : TypeWidening.Allows(from.Type, to.Type)
+                        && ColumnTypeChange.Allows(to.Type, from.ColumnType, to.ColumnType)
+                        && TypeSize.Holds(to.Size, from.Size)
+            );
 
     /// <summary>Whether a column of a reference may take the type of the other one, with its values.</summary>
     public static bool Allows(ReferenceColumn from, ReferenceColumn to) =>

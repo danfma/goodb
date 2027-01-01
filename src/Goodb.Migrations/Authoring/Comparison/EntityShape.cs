@@ -97,6 +97,58 @@ internal sealed record EntityShape(
             Indexes = [.. Indexes.Select(x => x with { Declaration = calls.Of(x.Declaration) })],
         };
 
+    /// <summary>
+    /// The same entity without those members, and without what names one of them: what a table is once their columns are
+    /// dropped.
+    /// </summary>
+    public EntityShape Without(IReadOnlyCollection<string> members)
+    {
+        if (members.Count == 0)
+        {
+            return this;
+        }
+
+        return this with
+        {
+            Model = Model with
+            {
+                Properties = new EquatableArray<PropertyModel>([
+                    .. Model.Properties.Where(x => !members.Contains(x.Name)),
+                ]),
+                Constraints = new EquatableArray<ConstraintModel>([
+                    .. Model.Constraints.Where(x =>
+                        !x.Targets.Select(PartName.MemberOf).Any(members.Contains)
+                    ),
+                ]),
+                Indexes = new EquatableArray<IndexModel>([.. Model.Indexes.Where(Stays)]),
+            },
+            Members = [.. Members.Where(x => !members.Contains(x.Name))],
+            Constraints = [.. Constraints.Where(x => !x.NamedMembers.Any(members.Contains))],
+            Indexes =
+            [
+                .. Indexes
+                    .Select(x => (Index: x, Declarations: x.Declarations.Where(Stays).ToList()))
+                    .Where(x => x.Declarations.Count > 0)
+                    .Select(x =>
+                        x.Index with
+                        {
+                            Declaration = x.Declarations[0],
+                            Repeats = [.. x.Declarations.Skip(1)],
+                        }
+                    ),
+            ],
+        };
+
+        bool Stays(IndexModel index) => !index.NamedMembers.Any(members.Contains);
+    }
+
+    /// <summary>Whether the database computes the member (116) from one that <paramref name="isAskedAbout"/> takes.</summary>
+    public bool IsComputedFrom(MemberShape member, System.Func<string, bool> isAskedAbout) =>
+        member.IsComputed
+        && Model
+            .Properties.First(x => x.Name == member.Name)
+            .Kept!.NamesRead.Any(x => isAskedAbout(PartName.MemberOf(x)));
+
     public MemberShape? Member(string name) => Members.FirstOrDefault(x => x.Name == name);
 
     /// <summary>The single own column of <paramref name="member"/> when it is a single-column reference; else null.</summary>
@@ -231,6 +283,11 @@ internal sealed record MemberShape(
 
     /// <summary>The call of its <c>@default</c> (066), as it is written in one way, or null.</summary>
     public string? CallDefault { get; init; }
+
+    /// <summary>What both databases compute the column from (116), with members in place of columns, or null.</summary>
+    public string? Computed { get; init; }
+
+    public bool IsComputed => Computed is not null;
 
     /// <summary>The delete rule declared by <c>@when_deleted</c> on a reference (084, 086).</summary>
     public ForeignKeyDeleteRule DeleteRule { get; init; }

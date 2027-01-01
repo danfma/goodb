@@ -92,7 +92,7 @@ internal sealed class KeyRedefinitions
                     declared.Add(member.Name);
                 }
             }
-            else if (pair.KeptColumn(member.Name) is { } kept)
+            else if (!member.IsComputed && pair.KeptColumn(member.Name) is { } kept)
             {
                 if (member.IsGenerated || !AllowsRestore(kept, pair.Target, member))
                 {

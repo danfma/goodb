@@ -40,6 +40,20 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
                 new CreateIndexStatement(table, index, IfNotExists: false)
             );
 
+    public string Written(ColumnDef column) =>
+        SqliteRenderer.Instance.ColumnDefinition(column, tableKey: null);
+
+    public IReadOnlyList<DatabaseChange> Having(
+        ColumnDef column,
+        TableRef table,
+        IReadOnlyList<DatabaseChange> changes
+    ) =>
+        [
+            .. changes.Select(x =>
+                x is AlterSqliteTable alter && alter.After.Table == table ? alter.Having(column) : x
+            ),
+        ];
+
     public IReadOnlyList<IndexDef> IndexesKept(PhysicalTable table) => SqliteIndexes.Held(table);
 
     public bool ConditionReads(IndexDef index, string column) =>

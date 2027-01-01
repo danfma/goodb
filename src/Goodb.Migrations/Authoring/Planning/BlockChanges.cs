@@ -12,6 +12,7 @@ internal enum BlockPosition
     Alteration,
     Restoration,
     Addition,
+    Computation,
     Keeping,
     Constraint,
 }

@@ -63,8 +63,10 @@ internal sealed class AlterSqliteTable : DatabaseChange
         {
             var table = SqliteRenderer.TableName(Before.Table);
 
+            // One that SQLite computes from the others (116) takes nothing with it.
             var dropped = Columns
                 .Where(x => x.After is null)
+                .Where(x => !Before.Columns.Any(y => y.Name == x.Before && y.Kept is not null))
                 .Select(x => $"column \"{table}\".\"{x.Before}\"")
                 .ToList();
 
@@ -73,6 +75,31 @@ internal sealed class AlterSqliteTable : DatabaseChange
     }
 
     public override IEnumerable<string> Schemas => After.Table.Schema is { } schema ? [schema] : [];
+
+    /// <summary>The same change of a table that has one of the new columns already.</summary>
+    public AlterSqliteTable Having(ColumnDef column) =>
+        new(
+            Before with
+            {
+                Columns = [.. Before.Columns, column],
+            },
+            KeysInDatabase,
+            After,
+            [
+                .. Columns.Select(x =>
+                    x.Before is null && x.After?.Name == column.Name
+                        ? x with
+                        {
+                            Before = column.Name,
+                        }
+                        : x
+                ),
+            ],
+            RemovedByName
+        )
+        {
+            ChecksWrittenAgain = ChecksWrittenAgain,
+        };
 
     public bool IsWrittenAgain(ConstraintDef check) => ChecksWrittenAgain.Contains(check.Name);
 }

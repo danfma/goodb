@@ -30,12 +30,7 @@ internal sealed record IndexAdoption(
     {
         var adoption = new IndexAdoption(changes, []);
 
-        var statements = unit
-            .Steps.Select(x => x.Statement)
-            .Distinct(ReferenceEqualityComparer.Instance)
-            .OfType<AlterEntity>();
-
-        foreach (var alter in statements)
+        foreach (var alter in unit.Alterations)
         {
             var name = $"{alter.Entity.Module}.{alter.Entity.Name}";
 

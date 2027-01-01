@@ -220,6 +220,21 @@ internal sealed class MigrationApplier(
                 return new ApplyReport(applied, otherExternal) { Rows = rows };
             }
 
+            var otherColumn = await AdoptedColumnCheck
+                .RefusalAsync(
+                    held,
+                    database.TablesOf(held.Session),
+                    migration,
+                    applied,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            if (otherColumn is not null)
+            {
+                return new ApplyReport(applied, otherColumn) { Rows = rows };
+            }
+
             var adopted = await AdoptedIndexCheck
                 .LookForAsync(
                     held,
