@@ -32,7 +32,9 @@ internal sealed record SchemaShape(
                 module
                     .Entities.SelectMany(x =>
                         x.Model.Properties.Select(y => y.Default?.Call)
-                            .Concat(x.Model.Indexes.SelectMany(y => y.Members).Select(y => y.Call))
+                            .Concat(
+                                x.Model.Indexes.SelectMany(y => y.Members).SelectMany(y => y.Calls)
+                            )
                     )
                     .Where(x => x is { IsOfTheDatabase: true })
                     .Select(x => (x!.Library ?? module.Name, x.Name))

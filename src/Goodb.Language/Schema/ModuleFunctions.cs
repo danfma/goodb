@@ -18,11 +18,20 @@ internal static class ModuleFunctions
 
     /// <summary>
     /// The files, each with the functions of its module, of two of one name the first declared, and with those of other
-    /// modules that its defaults and its indexes call.
+    /// modules that its defaults and its indexes call. What its indexes compute is known from here on
+    /// (<see cref="ComputedIndexMembers.Resolved(IReadOnlyList{SchemaModel}, NamingConvention, TargetDatabase)"/>, 106): files
+    /// that are only linked lack the indexes over computed members.
     /// </summary>
-    public static IReadOnlyList<SchemaModel> Shared(IEnumerable<SchemaModel> files)
+    /// <param name="files">The files of the project, linked.</param>
+    /// <param name="convention">How the project names its columns, which the indexes over computed members read (106).</param>
+    /// <param name="database">The databases of the project.</param>
+    public static IReadOnlyList<SchemaModel> Shared(
+        IEnumerable<SchemaModel> files,
+        NamingConvention convention,
+        TargetDatabase database
+    )
     {
-        var given = files.ToList();
+        var given = ComputedIndexMembers.Resolved([.. files], convention, database);
 
         // The names alone are asked for here: no body is judged, so nothing is told of one.
         var project = new ProjectFunctions(given, TargetDatabase.Every, rows: null);
@@ -76,7 +85,7 @@ internal static class ModuleFunctions
         file
             .Entities.SelectMany(x =>
                 x.Properties.Select(y => y.Default?.Call)
-                    .Concat(x.Indexes.SelectMany(y => y.Members).Select(y => y.Call))
+                    .Concat(x.Indexes.SelectMany(y => y.Members).SelectMany(y => y.Calls))
             )
             .OfType<FunctionExpression>();
 
@@ -110,12 +119,13 @@ internal static class ModuleFunctions
     )
     {
         var functions = DeclaredFunctions.Of(file);
+        var targets = ReferenceTargets.Of(file.Reachable);
 
         return InheritedProblems.ToldOnce(
             file.Entities,
             x =>
                 DefaultProblems(x, functions)
-                    .Concat(IndexCallRules.Problems(x, functions, convention, database))
+                    .Concat(IndexCallRules.Problems(x, functions, targets, convention, database))
         );
     }
 

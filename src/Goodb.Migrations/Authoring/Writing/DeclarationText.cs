@@ -75,7 +75,9 @@ internal static class DeclarationText
         // Those of 'per:' stand first in the index, and after the period where it is written (108).
         var positional = index.IsNoOverlap ? [index.Start, index.End] : index.Members;
 
-        var arguments = positional.Select(x => x.Descending ? $"{x.Name} desc" : x.Name).ToList();
+        var arguments = positional
+            .Select(x => x.Descending ? $"{x.InMigration} desc" : x.InMigration)
+            .ToList();
 
         if (index.IsNoOverlap && index.Per.Select(x => x.Name).ToList() is { Count: > 0 } per)
         {

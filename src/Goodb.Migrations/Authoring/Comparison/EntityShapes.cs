@@ -104,7 +104,7 @@ internal static class EntityShapes
     {
         var kept = IndexDefinitions.WithoutRepeats(
             declared,
-            x => x.Name != DerivedName,
+            x => x.Name != DerivedName && !x.Declaration.IsNameDerived,
             IsSameIndex
         );
 
@@ -187,13 +187,13 @@ internal static class EntityShapes
             var said = IndexDefinitions.Said(
                 index,
                 x => byColumn[x],
-                x => x.Expression!.Written,
+                x => SaidOf(x.Expression!, byColumn),
                 ConditionOf(index, byColumn)
             );
 
             yield return new ComparedIndex(
                 $"{index.IsPostgreSqlOnly}|{said}",
-                index.IsNameWritten ? index.Name : DerivedName,
+                index.IsNameWhole ? index.Name : DerivedName,
                 index.Name,
                 declaration
             )
@@ -222,7 +222,7 @@ internal static class EntityShapes
 
         // The member of a column, and a call by itself.
         string MemberOf(IndexColumn x) =>
-            x.Column is { } column ? byColumn[column] : x.Expression!.Written;
+            x.Column is { } column ? byColumn[column] : SaidOf(x.Expression!, byColumn);
 
         var hasMixedDirections = key.GroupBy(MemberOf)
             .Any(x => x.Select(y => y.Descending).Distinct().Count() > 1);
@@ -231,10 +231,29 @@ internal static class EntityShapes
             ? layout
             : new([
                 .. key.Select(x =>
-                    (x.Column is { } column ? Label(column, byColumn) : x.Expression!.Written)
-                    + (x.Descending ? " desc" : string.Empty)
+                    (
+                        x.Column is { } column
+                            ? Label(column, byColumn)
+                            : SaidOf(x.Expression!, byColumn)
+                    ) + (x.Descending ? " desc" : string.Empty)
                 ),
             ]);
+    }
+
+    // What an extension computes is compared by what the databases are given (106), as a condition is: another body that
+    // gives the same SQL is the same index.
+    private static string SaidOf(IndexExpression expression, Dictionary<string, string> byColumn)
+    {
+        if (!expression.IsComputed)
+        {
+            return expression.Written;
+        }
+
+        var key = IndexColumn.Over(expression, descending: false);
+
+        return Relabelled(PostgreSqlRenderer.Instance.IndexKey(key), byColumn)
+            + "\n"
+            + Relabelled(SqliteRenderer.Instance.IndexKey(key), byColumn);
     }
 
     // SQL is compared as it is written: nothing of it is read.

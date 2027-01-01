@@ -27,6 +27,7 @@ internal sealed class SchemaLinker
 
     private readonly Dictionary<string, string?> _moduleSchemas;
     private readonly DeclarationIndex _views;
+    private readonly HashSet<string> _computedMembers;
 
     /// <param name="files">The files of the project, linked or not.</param>
     public SchemaLinker(IReadOnlyList<SchemaModel> files)
@@ -66,6 +67,8 @@ internal sealed class SchemaLinker
                 x => x.Select(f => f.ModuleSchema).FirstOrDefault(s => s is not null),
                 System.StringComparer.Ordinal
             );
+
+        _computedMembers = ComputedIndexMembers.NamesIn(ordered);
 
         _declared = declarations.ToLookup(x => (x.Module, x.Entity.Name), x => (x.File, x.Entity));
     }
@@ -193,7 +196,12 @@ internal sealed class SchemaLinker
         var ambiguities = new List<DiagnosticInfo>();
 
         var entities = file
-            .Entities.Select(x => Resolved(x, file.ModuleName, ambiguities))
+            .Entities.Select(x =>
+                ComputedIndexMembers.Marked(
+                    Resolved(x, file.ModuleName, ambiguities),
+                    _computedMembers
+                )
+            )
             .ToList();
 
         var records = file.Records.Select(x => Resolved(x, file.ModuleName, ambiguities)).ToList();
@@ -569,7 +577,13 @@ internal sealed class SchemaLinker
         new([
             .. constraints
                 .Where(x => x.Kind != ConstraintKind.Check)
-                .Select(x => x with { Location = nowhere }),
+                .Select(x =>
+                    x with
+                    {
+                        Location = nowhere,
+                        TargetLocations = new EquatableArray<LocationInfo>([]),
+                    }
+                ),
         ]);
 }
 

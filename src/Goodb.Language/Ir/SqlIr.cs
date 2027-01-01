@@ -374,7 +374,9 @@ internal sealed record IndexColumn(string? Column, bool Descending)
     /// <summary>Whether it may be null and two nulls are one value to the index (101).</summary>
     public bool HasSameNulls { get; init; }
 
-    /// <summary>Whether it is a column of a <c>Decimal</c>, which SQLite compares by a collation of its own.</summary>
+    /// <summary>
+    /// Whether it is a column of a <c>Decimal</c>, or computes one (106), which SQLite compares by a collation of its own.
+    /// </summary>
     public bool IsDecimal { get; init; }
 
     /// <summary>The columns of the table that it reads.</summary>
@@ -416,28 +418,19 @@ internal sealed record IndexKeyPart(string Sql, string? Column, bool Descending)
 /// <param name="Columns">The columns that it reads.</param>
 internal sealed record IndexExpression(SqlExpr Sql, string Written, EquatableArray<string> Columns)
 {
+    /// <summary>Whether it is what an <c>extension</c> computes (106), and not one call.</summary>
+    public bool IsComputed { get; init; }
+
     /// <summary>The same call over the columns under the names that <paramref name="name"/> gives them.</summary>
-    public IndexExpression WithColumns(System.Func<string, string> name)
-    {
-        return this with
+    public IndexExpression WithColumns(System.Func<string, string> name) =>
+        this with
         {
-            Sql = Renamed(Sql),
+            Sql = new SqlRewriter(x => x with { Column = name(x.Column) })
+            {
+                ReplacesColumnsOfNoSource = true,
+            }.Rewrite(Sql),
             Columns = new EquatableArray<string>([.. Columns.Select(name)]),
         };
-
-        SqlExpr Renamed(SqlExpr argument) =>
-            argument switch
-            {
-                ColumnExpr x => x with { Column = name(x.Column) },
-                CastExpr x => x with { Operand = Renamed(x.Operand) },
-                TextFunctionExpr x => x with { Text = Renamed(x.Text) },
-                DatabaseCallExpr x => x with
-                {
-                    Arguments = new EquatableArray<SqlExpr>([.. x.Arguments.Select(Renamed)]),
-                },
-                _ => argument,
-            };
-    }
 }
 
 /// <summary>An index of a table (063), which is no constraint: nothing relies on it as a key.</summary>
@@ -454,6 +447,12 @@ internal sealed record IndexDef(
 {
     /// <summary>Whether the name was given with <c>name:</c>, and so is kept as it is.</summary>
     public bool IsNameWritten { get; init; }
+
+    /// <summary>
+    /// Whether the name is the whole one on SQLite too, without the module: one that is written, and one that is derived
+    /// from a computed member (106), which a migration has written.
+    /// </summary>
+    public bool IsNameWhole { get; init; }
 
     /// <summary>Whether two nulls are one value to it (101).</summary>
     public bool AreNullsSame { get; init; }

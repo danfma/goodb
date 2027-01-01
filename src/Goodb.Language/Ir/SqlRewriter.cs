@@ -20,6 +20,9 @@ internal sealed class SqlRewriter(
     /// <summary>Whether the parentheses of the author are left out, for an expression that is compared and not written.</summary>
     public bool DropsGroups { get; init; }
 
+    /// <summary>Whether a column without an alias is replaced too, as those of an index are.</summary>
+    public bool ReplacesColumnsOfNoSource { get; init; }
+
     /// <summary>The aliases of the columns an expression reads and does not define itself.</summary>
     public static IReadOnlyList<string> Reads(SqlExpr expr)
     {
@@ -106,7 +109,8 @@ internal sealed class SqlRewriter(
 
         return expr switch
         {
-            ColumnExpr c => c.Alias is null || own.Contains(c.Alias) ? c : replace(c),
+            ColumnExpr { Alias: null } c => ReplacesColumnsOfNoSource ? replace(c) : c,
+            ColumnExpr c => own.Contains(c.Alias!) ? c : replace(c),
             ComparisonExpr c => c with { Left = Next(c.Left), Right = Next(c.Right) },
             ComparedWholeExpr c => c with { Operand = Next(c.Operand) },
             NotExpr n => n with { Operand = Next(n.Operand) },

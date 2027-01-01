@@ -651,13 +651,22 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>What an index holds of a row in one place of its key: a column, or the result of a call (101).</summary>
     public string IndexKey(IndexColumn key) =>
         key.Expression is { } expression
-            ? RenderExpr(expression.Sql, numbered: false)
+            ? CollatedKey(RenderExpr(expression.Sql, numbered: false), key.IsDecimal)
             : Quote(key.Column!);
+
+    /// <summary>What is computed for a place of a key, with what a comparison of it says in a statement.</summary>
+    protected virtual string CollatedKey(string sql, bool isDecimal) => sql;
+
+    // A call stands in the key by itself; the grammar takes anything else in parentheses alone.
+    private string KeyInStatement(IndexColumn key) =>
+        key.Expression?.Sql is null or DatabaseCallExpr or TextFunctionExpr
+            ? IndexKey(key)
+            : "(" + IndexKey(key) + ")";
 
     /// <summary>The places that it takes in the key of an index of this database.</summary>
     public virtual IReadOnlyList<IndexKeyPart> IndexKeyParts(IndexColumn key) =>
         [
-            new IndexKeyPart(IndexKey(key), key.Column, key.Descending)
+            new IndexKeyPart(KeyInStatement(key), key.Column, key.Descending)
             {
                 Shown = key.Expression?.Written ?? key.Column!,
             },

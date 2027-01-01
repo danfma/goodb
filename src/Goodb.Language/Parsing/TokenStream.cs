@@ -73,6 +73,12 @@ internal sealed class TokenStream
     /// <summary>Whether what is read stands inside a <c>rules</c> block, where a rule has no <c>@</c> (085).</summary>
     public bool IsInRulesBlock { get; set; }
 
+    /// <summary>
+    /// Whether an index takes an expression in parentheses (106), as it does in a migration alone: a schema names the
+    /// computed member.
+    /// </summary>
+    public bool TakesIndexExpressions { get; init; }
+
     /// <summary>What the annotations that are read stand for, when a rule of an entity is left outside 'rules'.</summary>
     public OldRuleSite OldRuleSite { get; set; }
 
@@ -457,6 +463,57 @@ internal sealed class TokenStream
         _pos = parser.Position;
 
         return value;
+    }
+
+    /// <summary>
+    /// The expression of an index in a migration (106), from its <c>(</c>, or <see langword="null"/> after reporting why there
+    /// is none. Its texts are those of a schema.
+    /// </summary>
+    public Expression? ReadExpressionOfIndex()
+    {
+        var parser = new ExpressionParser(
+            _filePath,
+            _tokens,
+            _pos,
+            _diagnostics,
+            TextLiteral.DecodeSchema,
+            [],
+            inCheck: false,
+            names: new NamesInScope(),
+            said: Said
+        )
+        {
+            TakesUnknownModules = true,
+            IsOfAMigration = true,
+            HasSession = false,
+            NestedQueryRefusal = new NestedQueryRefusal(
+                DiagnosticDescriptors.InvalidIndexOption,
+                "an index reads the members of its row, and no query",
+                "an index reads the members of its row, and aggregates nothing"
+            ),
+        };
+
+        var reported = _diagnostics.Count;
+        var expression = parser.Parse();
+        _pos = parser.Position;
+
+        if (expression is null || _diagnostics.Count > reported)
+        {
+            return null;
+        }
+
+        if (!ExpressionText.IsWritable(expression))
+        {
+            Report(
+                DiagnosticDescriptors.InvalidIndexOption,
+                expression.Location,
+                "an index is over what one row gives, without an aggregate, a session value or the clock of a time zone"
+            );
+
+            return null;
+        }
+
+        return expression is GroupedExpression group ? group.Inner : expression;
     }
 
     private string DecodeText(string raw)

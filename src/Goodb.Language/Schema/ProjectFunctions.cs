@@ -196,6 +196,10 @@ internal sealed class ProjectFunctions
     public DatabaseFunction? Find(string module, string name) =>
         _declared.TryGetValue((module, name), out var function) ? function : null;
 
+    /// <summary>The module that declares the function of the database.</summary>
+    public string ModuleOf(DatabaseFunction function) =>
+        _inOrder.First(x => ReferenceEquals(x.Function, function)).Module;
+
     /// <summary>The modules that declare a function of the name, in order.</summary>
     public IReadOnlyList<string> ModulesDeclaring(string name) =>
         [

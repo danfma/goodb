@@ -430,15 +430,16 @@ internal sealed class ReplayedSchemaRules
     {
         var functions = _database.FunctionsSeenBy(entity.Module);
 
-        foreach (var call in _database.CallsOf(entity, entity.Name))
+        // An expression of an index is judged for each function that it calls (106), and is refused once.
+        var refusals = _database
+            .CallsOf(entity, entity.Name)
+            .Select(x => (x.Member, Problem: x.ProblemWith(functions) ?? KeptModuleProblem(x)))
+            .Where(x => x.Problem is not null)
+            .Distinct();
+
+        foreach (var (member, problem) in refusals)
         {
-            if ((call.ProblemWith(functions) ?? KeptModuleProblem(call)) is { } problem)
-            {
-                migration.Refuse(
-                    Latest(entity, entity),
-                    $"{entity.Name}.{call.Member}: {problem}."
-                );
-            }
+            migration.Refuse(Latest(entity, entity), $"{entity.Name}.{member}: {problem}.");
         }
     }
 

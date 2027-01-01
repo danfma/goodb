@@ -188,6 +188,12 @@ internal static class IndexDefinitions
             return null;
         }
 
+        // What is computed has no column to keep, which is said where it is written (106).
+        if (index.Include.Any(x => x.Computed is not null))
+        {
+            return null;
+        }
+
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var key = new List<IndexColumn>();
         var nullable = NullableIn(entity, index, references, convention);
@@ -210,6 +216,39 @@ internal static class IndexDefinitions
                     IndexColumn.Over(expression, member.Descending) with
                     {
                         HasSameNulls = index.AreNullsSame,
+                    }
+                );
+
+                continue;
+            }
+
+            if (member.Computed is { } computed)
+            {
+                if (
+                    computed.Expression is not { } computation
+                    || IndexedExpression.Of(entity, computation, members, functions, convention)
+                        is not { Expression: { } over, Type: { } type }
+                )
+                {
+                    return null;
+                }
+
+                // A body that is one member is the column of it, as both databases take it.
+                if (over.Sql is ColumnExpr { Column: var column })
+                {
+                    if (seen.Add(column))
+                    {
+                        key.Add(KeyColumn(column, member.Descending, nullable, decimals));
+                    }
+
+                    continue;
+                }
+
+                key.Add(
+                    IndexColumn.Over(over, member.Descending) with
+                    {
+                        HasSameNulls = index.AreNullsSame,
+                        IsDecimal = type == GoodbType.Decimal,
                     }
                 );
 
@@ -243,7 +282,8 @@ internal static class IndexDefinitions
             condition
         )
         {
-            IsNameWritten = index.SqlName is not null,
+            IsNameWritten = index is { SqlName: not null, IsNameDerived: false },
+            IsNameWhole = index.SqlName is not null,
             AreNullsSame = index.AreNullsSame,
             IsPostgreSqlOnly = index.IsPostgreSqlOnly,
             Period = period,
@@ -374,6 +414,11 @@ internal static class IndexDefinitions
         Func<IndexMember, IReadOnlyList<string>> columnsOf
     )
     {
+        if (member.Computed is not null)
+        {
+            return [member.Name];
+        }
+
         if (member.Call is not { } call)
         {
             return columnsOf(member);

@@ -788,7 +788,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        if (!value.CanBeNull && value.Type != GoodbType.String)
+        if (!value.CanBeNull && value.Type != GoodbType.String && !scope.IsOfAnIndexKey)
         {
             var written = coalesce.IsAssignment ? "??=" : "??";
 
@@ -950,6 +950,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var isTested =
             missing is not null
+            || scope.IsOfAnIndexKey
             || test.Operand is NameExpression or ItemExpression or JsonValueExpression
             || test.Operand is PropertyExpression property
                 && (ItemOf(property) is not null || MayBeComputed(property.Name))
@@ -980,7 +981,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         }
 
         // Some type has a computed member of the name, and this value does not.
-        if (test.Operand is PropertyExpression read && ItemOf(read) is null && !operand.IsBody)
+        if (
+            test.Operand is PropertyExpression read
+            && ItemOf(read) is null
+            && !operand.IsBody
+            && !scope.IsOfAnIndexKey
+        )
         {
             scope.Invalid(read.Location, "only a member can be tested for 'null'");
 

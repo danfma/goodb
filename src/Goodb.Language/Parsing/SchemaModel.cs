@@ -164,6 +164,9 @@ internal sealed record ConstraintModel(
     /// <summary>Whether a message names it without <c>@</c>, as a rule of an entity is written (085).</summary>
     public bool IsNamedAsRule { get; init; }
 
+    /// <summary>Where each of <see cref="Targets"/> stands; none where no file says it.</summary>
+    public EquatableArray<LocationInfo> TargetLocations { get; init; } = new([]);
+
     /// <summary>The parts of references that it names, in its members and in a condition of GoodbQL (040, 096).</summary>
     public IEnumerable<string> NamedParts =>
         Targets
@@ -228,7 +231,7 @@ internal sealed record EntityModel(
     /// more than the values of the members.
     /// </summary>
     public IEnumerable<IndexModel> UniqueIndexesOverMembers =>
-        Indexes.Where(x => x.IsUnique && !x.HasCall);
+        Indexes.Where(x => x.IsUnique && !x.HasExpression);
 
     /// <summary>
     /// Whether a broken alias or a refused trait left out a member of it, its own or an inherited one (035).

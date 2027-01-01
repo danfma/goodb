@@ -336,6 +336,17 @@ internal static class AnnotationReader
         return new AnnotationArgument(name, value.Text, kind);
     }
 
+    private static bool StartsExpression(TokenStream tokens) =>
+        tokens.TakesIndexExpressions && tokens.Current.Kind == TokenKind.LeftParen;
+
+    private static AnnotationArgument? ReadExpression(TokenStream tokens) =>
+        tokens.ReadExpressionOfIndex() is { } expression
+            ? new AnnotationArgument(null, ExpressionText.Of(expression), TokenKind.Identifier)
+            {
+                Expression = expression,
+            }
+            : null;
+
     private static bool StartsList(TokenStream tokens, string? name) =>
         name is AnnotationCatalog.Roles or AnnotationCatalog.Command or AnnotationCatalog.Force
         && tokens.Current.Kind == TokenKind.LeftParen;
@@ -777,6 +788,8 @@ internal static class AnnotationReader
                 ? SchemaCallReader.Read(tokens, name, isOfAnIndex: false)
             : forms.TakesCallAsMember && name is null && StartsFunctionCall(tokens)
                 ? SchemaCallReader.Read(tokens, name, isOfAnIndex: true)
+            : forms.TakesCallAsMember && name is null && StartsExpression(tokens)
+                ? ReadExpression(tokens)
             : StartsCall(tokens) ? ReadCall(tokens, name, forms.Annotation, forms.IsRule)
             : takesMembers ? ReadMember(tokens, name)
             : ReadValue(tokens, name);

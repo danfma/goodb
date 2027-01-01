@@ -142,14 +142,16 @@ internal sealed class ReplayedSchema(
             .Concat(
                 entity
                     .Indexes.SelectMany(x => x.Members)
-                    .Where(x => x.Call is { IsOfTheDatabase: true })
-                    .Select(x => new FunctionCaller(
-                        name,
-                        CallPlace.Index,
-                        x.Name,
-                        x.Call!.Library ?? module,
-                        x.Call.Name
-                    ))
+                    .SelectMany(x =>
+                        x.Calls.Where(y => y.IsOfTheDatabase)
+                            .Select(y => new FunctionCaller(
+                                name,
+                                CallPlace.Index,
+                                x.Name,
+                                y.Library ?? module,
+                                y.Name
+                            ))
+                    )
             );
     }
 
@@ -237,9 +239,14 @@ internal sealed class ReplayedSchema(
             convention
         );
 
+        // What follows a member that is no reference is a part of a date or of a time.
+        bool IsThere(string part) =>
+            named.ContainsKey(part)
+            || entity.Properties.Any(x => x.Name == PartName.MemberOf(part));
+
         return entity
-            .WithoutIndexes(x => !x.NamedParts.All(named.ContainsKey))
-            .WithoutConstraints((constraint, _) => !constraint.NamedParts.All(named.ContainsKey));
+            .WithoutIndexes(x => !x.NamedParts.All(IsThere))
+            .WithoutConstraints((constraint, _) => !constraint.NamedParts.All(IsThere));
     }
 
     // What a kept reference holds is what its columns say. A target of it that has no key that can be held at this

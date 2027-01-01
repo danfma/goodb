@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Language — an index over a member that an extension computes of a row (106, #304)
+
+- `index(net)`, `postgres::index(net)` and `unique(net)` take a computed member of the entity, alone or beside others, with the options
+  that they have. The index and every unit have the same text, literals included, so a unit that filters by the member searches the
+  index, under a generic plan too.
+- A body that reads `now()`, or that the database cannot hold in an index, is `ORM508` at the member. On SQLite so is a comparison of two
+  `Decimal`. `matched by` does not name a `unique` over one, as it does not name one over a call.
+- **Migrations**: a file has the expression, as `add index((total - (discount ?? 0)) desc, id, name: "sale_net_id_idx")`, and `create` makes
+  the index again when the body changes, directly or through another member. `status`, `adopt` and `baseline` compare it.
+- An index whose key is no computed member has the SQL and the migrations that it had.
+
 ### Fixed — a long chain of operators in a value ended the compiler (#392)
 
 - A chain near the limit of 512 links in a value that a mutation assigns, a `let` or the argument of a function (`a + b + …`) could

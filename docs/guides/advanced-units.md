@@ -362,7 +362,8 @@ query of_a_quarter(asked: Date) {
 ```
 
 **The build writes the body where the member is read**: `o.day.quarter` is `(month of o.day + 2) / 3` in the SQL. It is no
-column, the database knows nothing of it, and no migration mentions it.
+column, and the database and the migrations know of it only where an
+[index is over it](types-and-constraints.md#an-index-over-a-computed-member).
 
 - The type is a value type, or a `scalar` of the module or of another (`module.Email`). The members of `String` are those of
   each `scalar` over it too; the members of a `scalar` are of its values alone. Collections and records have none (`ORM370`).

@@ -845,7 +845,9 @@ internal static class DeclarationAnnotations
         var location = argument.Location ?? annotation.Location;
 
         return argument.Call is { } call
-            ? IndexMember.Calling(call, argument.IsDescending, location)
+                ? IndexMember.Calling(call, argument.IsDescending, location)
+            : argument.Expression is { } expression
+                ? IndexMember.Over(expression, argument.IsDescending, location)
             : new IndexMember(argument.Value, argument.IsDescending, location);
     }
 
@@ -886,6 +888,11 @@ internal static class DeclarationAnnotations
         {
             Database = annotation.Database,
             IsNamedAsRule = annotation.IsNamedAsRule,
+            TargetLocations = namesMembers
+                ? new EquatableArray<LocationInfo>([
+                    .. positional.Select(x => x.Location ?? annotation.Location),
+                ])
+                : new EquatableArray<LocationInfo>([]),
         };
     }
 

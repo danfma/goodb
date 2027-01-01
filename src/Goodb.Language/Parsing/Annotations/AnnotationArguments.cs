@@ -99,7 +99,7 @@ internal static class AnnotationArguments
         definition.Name is AnnotationCatalog.Index or AnnotationCatalog.NoOverlap
         || (
             definition.Name == AnnotationCatalog.Unique
-            && (annotation.IsConditional || annotation.HasCall || annotation.AreNullsSame)
+            && (annotation.IsConditional || annotation.HasExpression || annotation.AreNullsSame)
         );
 
     /// <summary>Whether a <c>@unique</c> that is a constraint takes what only an index takes (063).</summary>

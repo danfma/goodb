@@ -292,28 +292,15 @@ internal static class CheckDefinition
                 return null;
             }
 
-            var column = EntityColumns.ValueColumn(member, convention);
-            var type = GoodbType.From(member.DslType);
-
             return new Operand(
-                WhereThere(member, new ColumnExpr(null, column, member.Stored)),
-                type,
+                MemberColumn.Of(member, convention),
+                GoodbType.From(member.DslType),
                 member
             )
             {
                 Absence = Absence.If(member.IsNullable),
             };
         }
-
-        private static SqlExpr WhereThere(PropertyModel member, ColumnExpr column) =>
-            member.HeldPart is { Guards: { Count: > 0 } guards }
-                ? new GuardedExpr(
-                    new EquatableArray<SqlExpr>([
-                        .. guards.Select(x => new ColumnExpr(null, x, column.Stored)),
-                    ]),
-                    column
-                )
-                : column;
 
         // The part of a reference that a path of two names is; a policy reads none.
         private PropertyModel? PartOf(NameExpression path) =>

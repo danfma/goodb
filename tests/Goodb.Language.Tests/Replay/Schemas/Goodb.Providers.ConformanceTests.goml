@@ -3213,6 +3213,25 @@ create view OpenTicket {
 create module computed_members
 create entity Reading { id: Int @primary; count: Int; other: Int?; day: Date; due: Date?; note: String?; code: String; is_open: Bool }
 
+create module indexed_members
+create function fold(value: String): String = "lower"
+create entity Sale {
+  id: Int @primary; total: Decimal; discount: Decimal?; amount: Int; day: Date; code: String; note: String?
+  rules {
+    index((total - (discount ?? 0)), name: "sale_net_idx")
+    index((amount > 10 ? "big" : "small") desc, amount, name: "sale_size_amount_idx")
+    index(((day.month + 2) / 3), name: "sale_quarter_idx")
+    index((note ?? "none"), name: "sale_label_idx")
+    unique((fold(code)), name: "sale_folded_key")
+    index((amount % 2 == 0), where: amount > 0, name: "sale_is_even_idx")
+    postgres::index((total - (discount ?? 0) > 50), name: "sale_is_large_idx")
+    postgres::index((amount * 2 + 1), include: (code), name: "sale_doubled_idx")
+  }
+}
+create entity Price {
+  id: Int @primary; value: Decimal; rate: Decimal
+  rules { unique((value * rate), name: "price_charged_key") }
+}
 create module row_members
 create entity Client { first: String; last: String; id: Int @primary; city: String? }
 create entity Agent { first: String; last: String; id: Int @primary; city: String?; manager: Agent? }

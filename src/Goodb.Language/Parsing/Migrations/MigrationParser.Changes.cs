@@ -749,9 +749,10 @@ internal sealed partial class MigrationParser
 
         return annotation.Name switch
         {
-            // One with a condition is an index (063), and so is one with a call (101), which its name removes.
+            // One with a condition is an index (063), and so is one with an expression (101, 106), which its name removes.
             "unique"
-                when members.Count > 0 && annotation is { IsConditional: false, HasCall: false } =>
+                when members.Count > 0
+                    && annotation is { IsConditional: false, HasExpression: false } =>
                 new RemoveUnique(members, name, location),
             "primary" when members.Count > 0 && name is null => new RemovePrimary(
                 members,

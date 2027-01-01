@@ -251,8 +251,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         );
 
         var schemas = declaredSchemas
+            .Combine(config.Select(static (x, _) => (x.Naming, x.Database)))
             .SelectMany(
-                static (all, _) => ModuleFunctions.Shared(EntityDeclarations.FirstOfEach(all))
+                static (pair, _) =>
+                    ModuleFunctions.Shared(
+                        EntityDeclarations.FirstOfEach(pair.Left),
+                        pair.Right.Naming,
+                        pair.Right.Database
+                    )
             )
             .WithTrackingName(TrackingNames.FirstDeclarations);
 
@@ -592,14 +598,15 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             );
 
         context.RegisterSourceOutput(
-            entities.Combine(declaredSchemas),
+            entities.Combine(declaredSchemas).Combine(schemas.Collect()),
             static (productionContext, pair) =>
             {
-                var (projectEntities, allSchemas) = pair;
+                var ((projectEntities, allSchemas), shared) = pair;
 
+                // The indexes over computed members have their names once the functions are shared (106).
                 var clashes = RelationNameRules.OfViews(
                     projectEntities.Views.Views,
-                    EntityDeclarations.FirstOfEach(allSchemas),
+                    shared,
                     projectEntities.Settings
                 );
 

@@ -79,7 +79,7 @@ internal static class SchemaReader
             database
         );
 
-        return ModuleFunctions.Shared(linked);
+        return ModuleFunctions.Shared(linked, convention, database);
     }
 
     /// <summary>

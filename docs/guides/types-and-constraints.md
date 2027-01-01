@@ -352,6 +352,53 @@ query uses the index when it writes the same call, `where lower(a.email) == lowe
 - The function needs a name for each database that has the index: write `postgres::index(…)` for one that only PostgreSQL
   has.
 
+### An Index Over A Computed Member
+
+A member that an [`extension`](advanced-units.md#computed-members-of-a-type) computes of the row is named in `index(…)`,
+`postgres::index(…)` and `unique(…)` as a stored one, alone or beside others:
+
+```goql
+entity Sale {
+  id: Int @primary
+  total: Decimal
+  discount: Decimal?
+  code: String
+
+  rules {
+    index(net desc, id)
+    unique(short_code)
+  }
+}
+
+extension Sale {
+  net: Decimal { this.total - (this.discount ?? 0) }
+  short_code { trim(this.code) }
+}
+
+query sales_above(least: Decimal) {
+  from s in Sale
+  where s.net > least
+  select { s.id; s.net }
+}
+```
+
+It creates `CREATE INDEX … ON "sale" (("total" - coalesce("discount", 0)) DESC, "id")`. The index and the query have one text,
+with the literals of the body in it, so PostgreSQL searches the index under a generic plan too.
+
+- **The body has to give the same for the same row.** One that reads `now()`, here or in what it calls, is refused (`ORM508`). One
+  that calls a function of the database is held to what [an index over a function](#an-index-over-a-function) is: PostgreSQL refuses
+  a function that is not `IMMUTABLE`, and SQLite one that is not deterministic, when the index is made. `@pure` promises no index, and lets a body read the call twice.
+- A body that an index cannot hold is `ORM508`, which says what of it. On SQLite that is also a comparison of two `Decimal`, as
+  `this.net > 50`: write `postgres::index(…)` where PostgreSQL alone needs it, or store the value in a member.
+- A `unique` over one is an index and **not a constraint**, as one over a call: no reference, `Map` key or `GetAsync` relies on it, and
+  `matched by` does not name it. `else discard` without `matched by` meets it.
+- `primary`, `include:`, `where:` and the `rules` of a materialized view name stored members alone.
+- As with a call, PostgreSQL may not search it for a role that a policy holds: see
+  [an index over a call and a policy](multi-tenancy.md#an-index-over-a-call).
+- **A change of the body needs a migration**, which makes the index again:
+  [Indexes Over Computed Members](migrations.md#indexes-over-computed-members). Until it is applied the rows are right, and the index is
+  not searched.
+
 ### Nulls That Are The Same
 
 Two nulls are two values to a `unique`, so it takes any number of rows without the member. `distinct_nulls: false` makes them one:

@@ -875,6 +875,38 @@ alter entity Ticket {
 - `CREATE INDEX CONCURRENTLY` is not offered, as a migration runs in a transaction: building an index locks the writes of
   its table for as long as it takes.
 
+### Indexes Over Computed Members
+
+An index over a [computed member](types-and-constraints.md#an-index-over-a-computed-member) is in a migration as the expression that
+the member had, in parentheses, and not as its name, since a file is replayed after the body changed. Its `name:` is always written:
+
+<!-- example:goml
+create module app;
+
+create entity Sale {
+  id: Int @primary;
+  total: Decimal;
+  discount: Decimal?;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
+alter entity Sale {
+  add index((total - (discount ?? 0)) desc, id, name: "sale_net_id_idx")
+}
+```
+
+- **When the body changes, `create` writes the removal and the new index** of each index that reads it, directly or through another
+  member, in any module. A change that leaves the SQL as it was, as a parenthesis that means nothing or a `let`, writes nothing.
+- A `unique` that is made again makes `apply` fail where the rows repeat (`ORM244`), as any other.
+- The expression reads the columns of the table, literals and the functions that the migrations declare. It follows a rename of a
+  member, and a member that is dropped takes the index with it.
+- `status` and `adopt` compare the expression as they do [a call in the key](#what-is-compared-of-an-index).
+
 ### Adopting An Index
 
 `create` looks at no database, so for an index that the database already has it writes `add index(…)` (or `rules { index(…) }` in `create entity`),

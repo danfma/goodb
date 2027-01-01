@@ -75,6 +75,36 @@ public sealed class ComputedMemberNameTests
             .IsEqualTo(Calendar.IndexOf(declared, StringComparison.Ordinal));
     }
 
+    // Each is named alone, beside another member, and of a 'unique', which the parser reads as a constraint.
+    [Test]
+    [Arguments("index(net)")]
+    [Arguments("index(id, net desc)")]
+    [Arguments("unique(id, net)")]
+    [Arguments("postgres::index(net)")]
+    public async Task An_index_leads_to_the_member_that_it_is_over(string rule)
+    {
+        var text =
+            $"module shop\nentity Sale {{ id: Int @primary; total: Int; rules {{ {rule} }} }}\n"
+            + "extension Sale { net { this.total - 1 } }\n";
+
+        var names = new NameIndex();
+
+        ProjectCheck.Run(
+            [new ProjectFile("/sample/shop.goql", text)],
+            RepositoryProjects.Settings,
+            names
+        );
+
+        var at = text.IndexOf("net", StringComparison.Ordinal);
+        var name = names.At("/sample/shop.goql", at)!;
+
+        await Assert.That(name.Kind).IsEqualTo(NameKind.ComputedMember);
+
+        await Assert
+            .That(name.Declaration!.TextSpan.Start)
+            .IsEqualTo(text.IndexOf("net {", StringComparison.Ordinal));
+    }
+
     [Test]
     public async Task Hover_shows_the_body_and_the_comment()
     {

@@ -21,7 +21,7 @@ internal static class RelationNameRules
         // Each file holds what its references reach, so it builds its tables alone. It is given the functions that its
         // indexes call, which another file may declare: an index whose call is not known has no name to compare (101).
         var tables = ModuleFunctions
-            .Shared(EntityDeclarations.FirstOfEach(schemas))
+            .Shared(EntityDeclarations.FirstOfEach(schemas), convention, database)
             .Where(x => x.IsValid)
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
             .SelectMany(x => DatabaseLowering.TablesOf(x, convention))

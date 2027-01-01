@@ -117,16 +117,30 @@ internal sealed record EntityShape(
         && columns.SequenceEqual(same);
 
     /// <summary>Whether each of those parts is one that a reference has here (096).</summary>
-    public bool HasParts(IEnumerable<string> names) => names.All(ColumnsByName.ContainsKey);
+    public bool HasParts(IEnumerable<string> names) => names.All(x => Held(x) is not null);
 
     // Null when one of them is of nothing here.
     private List<string>? ColumnsOf(IEnumerable<string> names)
     {
-        var written = names.ToList();
+        var held = names.Select(Held).ToList();
 
-        return written.All(ColumnsByName.ContainsKey)
-            ? [.. written.SelectMany(x => ColumnsByName[x]).Distinct()]
-            : null;
+        return held.Contains(null)
+            ? null
+            : [.. held.OfType<string>().SelectMany(x => ColumnsByName[x]).Distinct()];
+    }
+
+    // The name that the columns are known by: an expression reads 'day.month' of the member 'day' (106), which is no part
+    // of a reference.
+    private string? Held(string name)
+    {
+        if (ColumnsByName.ContainsKey(name))
+        {
+            return name;
+        }
+
+        var member = PartName.MemberOf(name);
+
+        return Members.Any(x => x.Name == member && !x.IsReference) ? member : null;
     }
 
     public bool RefersTo(QualifiedEntityName entity) =>

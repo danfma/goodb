@@ -365,6 +365,53 @@ veja [um índice sobre uma chamada e uma policy](multi-tenancy.md#um-índice-sob
 - A função precisa de um nome para cada banco que tem o índice: escreva `postgres::index(…)` para uma que só o
   PostgreSQL tem.
 
+### Um índice sobre um membro calculado
+
+Um membro que uma [`extension`](advanced-units.md#membros-calculados-de-um-tipo) calcula da linha é citado em `index(…)`,
+`postgres::index(…)` e `unique(…)` como um armazenado, sozinho ou ao lado de outros:
+
+```goql
+entity Sale {
+  id: Int @primary
+  total: Decimal
+  discount: Decimal?
+  code: String
+
+  rules {
+    index(net desc, id)
+    unique(short_code)
+  }
+}
+
+extension Sale {
+  net: Decimal { this.total - (this.discount ?? 0) }
+  short_code { trim(this.code) }
+}
+
+query sales_above(least: Decimal) {
+  from s in Sale
+  where s.net > least
+  select { s.id; s.net }
+}
+```
+
+Isso cria `CREATE INDEX … ON "sale" (("total" - coalesce("discount", 0)) DESC, "id")`. O índice e a query têm um texto só, com os
+literais do corpo nele, então o PostgreSQL busca pelo índice também sob um plano genérico.
+
+- **O corpo precisa dar o mesmo para a mesma linha.** Um que lê `now()`, aqui ou no que ele chama, é recusado (`ORM508`). Um que
+  chama uma função do banco segue o que vale para [um índice sobre uma função](#um-índice-sobre-uma-função): o PostgreSQL recusa uma
+  função que não é `IMMUTABLE`, e o SQLite uma que não é determinística, quando o índice é criado. `@pure` não promete índice, e deixa um corpo ler a chamada duas vezes.
+- Um corpo que um índice não pode guardar é `ORM508`, que diz o quê dele. No SQLite isso inclui uma comparação de dois `Decimal`, como
+  `this.net > 50`: escreva `postgres::index(…)` onde só o PostgreSQL precisa dele, ou guarde o valor em um membro.
+- Um `unique` sobre um deles é um índice e **não uma constraint**, como um sobre uma chamada: nenhuma referência, chave de `Map` ou
+  `GetAsync` se apoia nele, e `matched by` não o cita. `else discard` sem `matched by` o encontra.
+- `primary`, `include:`, `where:` e as `rules` de uma view materializada citam só membros armazenados.
+- Como com uma chamada, o PostgreSQL pode não buscar por ele para um role que uma policy restringe: veja
+  [um índice sobre uma chamada e uma policy](multi-tenancy.md#um-índice-sobre-uma-chamada).
+- **Uma mudança do corpo precisa de uma migration**, que cria o índice de novo:
+  [Índices sobre membros calculados](migrations.md#índices-sobre-membros-calculados). Até ela ser aplicada as linhas estão certas, e o
+  índice não é usado na busca.
+
 ### Nulos que são iguais
 
 Dois nulos são dois valores para um `unique`, então ele aceita qualquer quantidade de linhas sem o membro. `distinct_nulls: false`

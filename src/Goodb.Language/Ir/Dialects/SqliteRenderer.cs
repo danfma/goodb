@@ -358,6 +358,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         ];
     }
 
+    protected override string CollatedKey(string sql, bool isDecimal) =>
+        isDecimal ? RenderOperand(sql, GoodbType.Decimal) : sql;
+
     // SQLite searches an index over an expression only by that expression.
     protected override string RenderSameKeyValue(string column, string value, GoodbType type)
     {
@@ -371,7 +374,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     // SQLite has one set of names for every table, so a derived name carries the module as that of the table does.
     public override string IndexName(TableRef table, IndexDef index) =>
-        index.IsNameWritten || table.Schema is null || table.IsNameExplicit
+        index.IsNameWhole || table.Schema is null || table.IsNameExplicit
             ? index.Name
             : table.Schema + "." + index.Name;
 

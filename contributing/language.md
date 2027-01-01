@@ -98,6 +98,11 @@ front end reaches the generator, the tool and the language server is in [the arc
   its `Column` is null. `IndexCall` judges the call, once the functions of every file are known: before `ModuleFunctions`
   gave them, `IndexDefinitions` leaves such an index out. A `unique` with a call is in `EntityModel.Indexes`, and what
   matches keys asks `UniqueIndexesOverMembers` ([101](../specs/101-index-functions/spec.md)).
+- A member of an index may be computed (`IndexMember.Computed`), by a member of the row in a schema and by the expression itself in a
+  migration. `ComputedIndexMembers` resolves the names once the bodies are known, and the expression goes through the reader of
+  `.goml` before the SQL is written, so that the schema and the replay make one text. Its parentheses are `ExpressionGroups`'s and not
+  those that were written. `unique(net)` is read as a constraint and becomes an index there
+  ([106](../specs/106-extensions/spec.md)).
 - A `postgres::no_overlap` is an `IndexModel` too (`IsNoOverlap`, with `Per`, `Start` and `End`), as its members, condition, name
   and removal are those of an index. In SQL it is an `IndexDef` with a `Period`, and a constraint: what writes the indexes of a
   table leaves it out or writes it as one. `NoOverlapRules` judges it ([108](../specs/108-no-overlap/spec.md)).

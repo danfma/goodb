@@ -27,6 +27,9 @@ internal sealed record AnnotationArgument(string? Name, string Value, TokenKind 
     /// </summary>
     public FunctionExpression? Call { get; init; }
 
+    /// <summary>The expression in parentheses that an index of a migration takes as a member (106).</summary>
+    public Expression? Expression { get; init; }
+
     /// <summary>Whether a completion is asked for among the arguments of the call of an index.</summary>
     public bool IsOfCall { get; init; }
 
@@ -61,8 +64,11 @@ internal sealed record Annotation(
     /// <summary>Whether a condition is written, in GoodbQL or in SQL.</summary>
     public bool IsConditional => Check is not null || Sql is not null || HasQuotedCondition;
 
-    /// <summary>Whether a function of the database is called as a member of it, as an index is taken to be (101).</summary>
-    public bool HasCall => Arguments.Any(x => x is { Name: null, Call: not null });
+    /// <summary>
+    /// Whether a member of it is the call of a function (101) or an expression (106), as an index is taken to be.
+    /// </summary>
+    public bool HasExpression =>
+        Arguments.Any(x => x.Name is null && (x.Call is not null || x.Expression is not null));
 
     /// <summary>Whether it says what two nulls are to each other, whichever it says (101).</summary>
     public bool SaysNulls => Arguments.Any(x => x.Name == AnnotationArguments.DistinctNulls);

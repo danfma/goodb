@@ -663,7 +663,7 @@ internal static class CommandStatements
 
             var matchingPartial = uniqueIndexes
                 .Where(x =>
-                    !x.HasCall
+                    !x.HasExpression
                     && x.AreNullsSame == sameNulls
                     && (x.Where is not null || x.Sql is not null)
                     && keyColumns.SetEquals(x.Members.SelectMany(m => ColumnsOf(m.Name)))
@@ -694,7 +694,10 @@ internal static class CommandStatements
             .SelectMany(ColumnsOf);
 
         IReadOnlyList<string> ColumnsOf(string name) =>
-            columnsByMember.TryGetValue(name, out var columns) ? columns : [];
+            columnsByMember.TryGetValue(name, out var columns) ? columns
+            // An expression may read a part of the date or of the time that a member holds (106).
+            : columnsByMember.TryGetValue(PartName.MemberOf(name), out var held) ? held
+            : [];
     }
 
     private static ColumnExpr Returned(PropertyModel property, NamingConvention convention) =>

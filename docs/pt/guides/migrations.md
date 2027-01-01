@@ -906,6 +906,39 @@ alter entity Ticket {
 - `CREATE INDEX CONCURRENTLY` não é oferecido, porque uma migration roda em uma transação: construir um índice bloqueia as
   escritas da tabela dele pelo tempo que levar.
 
+### Índices sobre membros calculados
+
+Um índice sobre um [membro calculado](types-and-constraints.md#um-índice-sobre-um-membro-calculado) está em uma migration como a expressão
+que o membro tinha, entre parênteses, e não como o nome dele, já que um arquivo é reproduzido depois que o corpo mudou. O `name:` dele é
+sempre escrito:
+
+<!-- example:goml
+create module app;
+
+create entity Sale {
+  id: Int @primary;
+  total: Decimal;
+  discount: Decimal?;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
+alter entity Sale {
+  add index((total - (discount ?? 0)) desc, id, name: "sale_net_id_idx")
+}
+```
+
+- **Quando o corpo muda, `create` escreve a remoção e o novo índice** de cada índice que o lê, diretamente ou por outro membro, em qualquer
+  módulo. Uma mudança que deixa o SQL como estava, como um parêntese que nada significa ou um `let`, não escreve nada.
+- Um `unique` que é criado de novo faz o `apply` falhar onde as linhas se repetem (`ORM244`), como qualquer outro.
+- A expressão lê as colunas da tabela, literais e as funções que as migrations declaram. Ela acompanha a renomeação de um membro, e um
+  membro que é removido leva o índice com ele.
+- `status` e `adopt` comparam a expressão como fazem com [uma chamada na chave](#o-que-é-comparado-em-um-índice).
+
 ### Adotando um índice
 
 O `create` não olha nenhum banco, então para um índice que o banco já tem ele escreve `add index(…)` (ou

@@ -310,7 +310,7 @@ query of_a_quarter(asked: Date) {
 }
 ```
 
-**O build escreve o corpo onde o membro é lido**: `o.day.quarter` é `(mês de o.day + 2) / 3` no SQL. Ele não é uma coluna, o banco não sabe nada dele, e nenhuma migration o menciona.
+**O build escreve o corpo onde o membro é lido**: `o.day.quarter` é `(mês de o.day + 2) / 3` no SQL. Ele não é uma coluna, e o banco e as migrations só sabem dele onde um [índice é sobre ele](types-and-constraints.md#um-índice-sobre-um-membro-calculado).
 
 - O tipo é um tipo de valor, ou um `scalar` do módulo ou de outro (`module.Email`). Os membros de `String` são também os de cada `scalar` sobre ele; os membros de um `scalar` são só dos valores dele. Coleções e records não têm nenhum (`ORM370`). O parâmetro e o resultado de uma função são do tipo que está sob um `scalar`, e por isso têm só os membros desse tipo. Para uma entidade, um trait ou uma view, veja [abaixo](#membros-calculados-de-uma-linha).
 - O tipo do resultado pode ser omitido, como em uma função. Um membro não recebe parâmetros: para isso, escreva uma função.

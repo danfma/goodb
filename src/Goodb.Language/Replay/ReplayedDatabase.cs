@@ -237,7 +237,7 @@ internal sealed class ReplayedDatabase
         {
             foreach (var member in index.Members)
             {
-                if (member.Call is { IsOfTheDatabase: true } call)
+                foreach (var call in member.Calls.Where(x => x.IsOfTheDatabase))
                 {
                     yield return new FunctionCall(
                         entity,
@@ -252,6 +252,7 @@ internal sealed class ReplayedDatabase
                                 index,
                                 member,
                                 x,
+                                References.TargetsOf(entity, entity.Model),
                                 Convention,
                                 Target
                             )
@@ -275,7 +276,10 @@ internal sealed class ReplayedDatabase
         {
             if (
                 !entity.Model.Properties.Any(x => Calls(x.Default, old))
-                && !entity.Model.Indexes.SelectMany(x => x.Members).Any(x => x.Call?.Library == old)
+                && !entity
+                    .Model.Indexes.SelectMany(x => x.Members)
+                    .SelectMany(x => x.Calls)
+                    .Any(x => x.Library == old)
             )
             {
                 continue;
@@ -699,7 +703,8 @@ internal sealed class ReplayedDatabase
             entity.Model.Properties.Any(x => x.Default?.Call?.Library is not null)
             || entity
                 .Model.Indexes.SelectMany(x => x.Members)
-                .Any(x => x.Call?.Library is not null);
+                .SelectMany(x => x.Calls)
+                .Any(x => x.Library is not null);
 
         if (entity.IsKept)
         {

@@ -243,6 +243,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual bool IsDefinition => false;
 
+    /// <summary>
+    /// Whether it is the expression of an index (106), which says what the body of a computed member was found to be: it was
+    /// judged there, where a value that is there may stand before <c>??</c>, and any value may be tested for <c>null</c>.
+    /// </summary>
+    public virtual bool IsOfAnIndexKey => false;
+
     /// <summary>Whether a definition is written for PostgreSQL alone, so that SQLite says nothing of it (077).</summary>
     public virtual bool IsForPostgreSqlAlone => false;
 

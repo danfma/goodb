@@ -88,7 +88,11 @@ internal static class ProjectCheck
     {
         var (files, declarations) = Read(given, settings, names, cancellationToken);
         var schemas = files.Select(x => x.Schema).ToList();
-        var declared = ModuleFunctions.Shared(EntityDeclarations.FirstOfEach(schemas));
+        var declared = ModuleFunctions.Shared(
+            EntityDeclarations.FirstOfEach(schemas),
+            settings.Naming,
+            settings.Database
+        );
         var entities = ProjectEntities.Of(declared, settings, names: names);
 
         List<DiagnosticInfo> diagnostics =
@@ -123,7 +127,11 @@ internal static class ProjectCheck
                 names.Describe(value.Location, value.Type);
             }
 
-            foreach (var (location, member) in entities.Functions.Written.MembersRead)
+            foreach (
+                var (location, member) in entities.Functions.Written.MembersRead.Concat(
+                    ComputedIndexMembers.ReadIn(entities)
+                )
+            )
             {
                 names.ComputedMember(
                     location,

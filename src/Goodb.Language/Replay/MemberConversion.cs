@@ -103,7 +103,7 @@ internal sealed class MemberConversion
                 isInAPolicy
                 || entity
                     .Indexes.SelectMany(x => x.Members)
-                    .Any(x => x.Call is not null && x.ReadNames.Contains(_member))
+                    .Any(x => x.Calls.Any() && x.ReadNames.Contains(_member))
             );
     }
 
@@ -177,9 +177,9 @@ internal sealed class MemberConversion
         new([
             .. members
                 .SelectMany(x =>
-                    x.Call is null
-                        ? NamesOf(x.Name).Select(name => name == x.Name ? x : Named(x, name))
-                        : [x]
+                    x.IsExpression
+                        ? [x.WithNames(name => IsOfTheMember(name) ? Follow(name) : name)]
+                        : NamesOf(x.Name).Select(name => name == x.Name ? x : Named(x, name))
                 )
                 .GroupBy(x => x.Name)
                 .Select(x => x.First()),

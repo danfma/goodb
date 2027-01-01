@@ -60,6 +60,9 @@ internal static class MethodCatalog
             _ => [],
         };
 
+    /// <summary>The name of a part of a date or of a time on a wall.</summary>
+    public static string NameOf(MomentPart part) => OfLocalDateTime.First(x => x.Part == part).Name;
+
     private static MethodShape Part(string name, string result, MomentPart part) =>
         new(name, name, result) { Part = part };
 }

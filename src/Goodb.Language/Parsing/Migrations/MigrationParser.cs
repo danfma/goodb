@@ -49,7 +49,10 @@ internal sealed partial class MigrationParser
             text,
             _diagnostics,
             boundary: MigrationStatementBoundary.Instance
-        );
+        )
+        {
+            TakesIndexExpressions = true,
+        };
 
         // A migration declares no scalar and has no alias.
         var scalars = new Dictionary<string, ScalarTypeModel>();

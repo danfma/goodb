@@ -697,6 +697,11 @@ public sealed class MemberConversionReplayTests
         "an index with a call"
     )]
     [Arguments(
+        "index((lower(room_code) + \"-\"), name: \"ix\")",
+        "create function lower(s: String): String = \"lower\"; ",
+        "an index with a call"
+    )]
+    [Arguments(
         "postgres::policy(room_code == session.code)",
         "create session code: String; ",
         "a policy"

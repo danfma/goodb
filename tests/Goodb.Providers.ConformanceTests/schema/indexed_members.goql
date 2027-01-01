@@ -1,0 +1,128 @@
+# Feature 106: indexes over members that an extension computes of a row.
+module indexed_members
+
+function fold(value: String): String = "lower"
+
+extension Date {
+  quarter: Int { (this.month + 2) / 3 }
+}
+
+entity Sale {
+  id: Int @primary
+  total: Decimal
+  discount: Decimal?
+  amount: Int
+  day: Date
+  code: String
+  note: String?
+
+  rules {
+    index(net)
+    index(size desc, amount)
+    index(quarter)
+    index(label)
+    unique(folded)
+    index(is_even, where: amount > 0)
+    postgres::index(is_large)
+    postgres::index(doubled, include: (code))
+  }
+}
+
+entity Price {
+  id: Int @primary
+  value: Decimal
+  rate: Decimal
+
+  rules {
+    unique(charged)
+  }
+}
+
+extension Sale {
+  net: Decimal { this.total - (this.discount ?? 0) }
+  doubled { this.amount * 2 + 1 }
+  size { this.amount > 10 ? "big" : "small" }
+  quarter { this.day.quarter }
+  label { this.note ?? "none" }
+  folded { fold(this.code) }
+  is_even { this.amount % 2 == 0 }
+  is_large { this.net > 50 }
+}
+
+extension Price {
+  charged: Decimal { this.value * this.rate }
+}
+
+mutation add_sale(id: Int, total: Decimal, discount: Decimal?, amount: Int, day: Date, code: String, note: String?) {
+  insert Sale s {
+    s.id = id
+    s.total = total
+    s.discount = discount
+    s.amount = amount
+    s.day = day
+    s.code = code
+    s.note = note
+  }
+}
+
+mutation keep_sale(id: Int, code: String) {
+  insert Sale s { s.id = id; s.total = 1; s.amount = 1; s.day = "2026-01-01"; s.code = code } else discard
+}
+
+mutation add_price(id: Int, value: Decimal, rate: Decimal) {
+  insert Price p { p.id = id; p.value = value; p.rate = rate }
+}
+
+query by_net(net: Decimal) {
+  from s in Sale
+  where s.net == net
+  order by s.id
+  select { s.id }
+}
+
+query from_net(net: Decimal) {
+  from s in Sale
+  where s.net > net
+  order by s.net
+  select { s.id }
+}
+
+query by_size(size: String) {
+  from s in Sale
+  where s.size == size
+  select { s.id }
+}
+
+query by_quarter(quarter: Int) {
+  from s in Sale
+  where s.quarter == quarter
+  select { s.id }
+}
+
+query by_label(label: String) {
+  from s in Sale
+  where s.label == label
+  select { s.id }
+}
+
+query by_folded(folded: String) {
+  from s in Sale
+  where s.folded == folded
+  select { s.id }
+}
+
+query large() {
+  from s in Sale
+  where s.is_large == true
+  select { s.id }
+}
+
+query by_doubled(doubled: Int) {
+  from s in Sale
+  where s.doubled == doubled
+  select { s.id }
+}
+
+mutation drop_by_net(net: Decimal) {
+  delete Sale s where s.net == net
+}

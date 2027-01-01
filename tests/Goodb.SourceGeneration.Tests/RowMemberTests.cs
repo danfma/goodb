@@ -386,8 +386,6 @@ public class RowMemberTests
     [Test]
     [Arguments("x: Int @check(y > 1)")]
     [Arguments("x: Int; rules { check(y > 1) }")]
-    [Arguments("x: Int; rules { index(y) }")]
-    [Arguments("x: Int; rules { unique(x, y) }")]
     [Arguments("x: Int; z: Int; rules { unique(x, z, where: y > 1) }")]
     [Arguments("x: Int; rules { postgres::policy(y == session.who) }")]
     public async Task No_rule_of_the_entity_reads_it(string members)

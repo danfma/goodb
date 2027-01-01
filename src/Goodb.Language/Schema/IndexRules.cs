@@ -67,7 +67,9 @@ internal static class IndexRules
             }
             else
             {
-                diagnostics.AddRange(MemberProblems(entity, index, members, columns, database));
+                diagnostics.AddRange(
+                    MemberProblems(entity, index, members, columns, convention, database)
+                );
             }
 
             // What is said of the options would be said of members that cannot be there.
@@ -77,20 +79,23 @@ internal static class IndexRules
 
                 if (
                     index.AreNullsSame
+                    && index.Members.All(x => x.Computed is null)
                     && !index
                         .Members.SelectMany(x => x.ReadNames)
                         .SelectMany(x => columns[x])
                         .Any(nullable.Contains)
                 )
                 {
-                    diagnostics.Add(
-                        Refused(
-                            index.Location,
-                            $"'distinct_nulls: false' changes nothing in an index of '{entity.Name}' whose members all have a value; "
-                                + "leave it out, or name an optional member"
-                        )
-                    );
+                    diagnostics.Add(NullsOfNone(entity, index));
                 }
+            }
+
+            // Those of a schema are judged once the extensions of the project are known (IndexCallRules).
+            if (diagnostics.Count == before && index.Members.Any(x => x.IsWrittenOut))
+            {
+                diagnostics.AddRange(
+                    ComputedKeyRules.Problems(entity, index, referred, convention)
+                );
             }
 
             if (index.Where is not null)
@@ -115,13 +120,14 @@ internal static class IndexRules
         IndexModel index,
         IReadOnlyList<PropertyModel> members,
         Dictionary<string, IReadOnlyList<string>> columns,
+        NamingConvention convention,
         TargetDatabase database
     )
     {
         // What the key brings is known once its own problems are read, which come first.
         var keyColumns = new Dictionary<string, string>(System.StringComparer.Ordinal);
 
-        return KeyProblems(entity, index, members, columns, keyColumns, database)
+        return KeyProblems(entity, index, members, columns, keyColumns, convention, database)
             .Concat(IncludeProblems(entity, index, members, columns, keyColumns, database));
     }
 
@@ -132,6 +138,7 @@ internal static class IndexRules
         IReadOnlyList<PropertyModel> members,
         Dictionary<string, IReadOnlyList<string>> columns,
         Dictionary<string, string> keyColumns,
+        NamingConvention convention,
         TargetDatabase database
     )
     {
@@ -139,6 +146,44 @@ internal static class IndexRules
 
         foreach (var member in index.Members)
         {
+            // What a schema computes is judged once the extensions of the project are known, and an expression that calls
+            // a function once the functions are (IndexCallRules).
+            if (member.Computed is not null)
+            {
+                if (member.IsWrittenOut && index.SqlName is null)
+                {
+                    yield return Refused(
+                        member.Location,
+                        "an index over an expression takes a name, as in 'name: \"sale_net_idx\"'"
+                    );
+                }
+
+                if (
+                    member is { IsWrittenOut: true, Computed.Expression: { } computation }
+                    && !member.Calls.Any(x => x.IsOfTheDatabase)
+                    && IndexCallRules.ProblemOfComputation(
+                        entity,
+                        index,
+                        computation,
+                        members,
+                        new DeclaredFunctions(entity.Module ?? string.Empty, (_, _) => null),
+                        convention,
+                        database
+                    )
+                        is { } why
+                )
+                {
+                    yield return Unusable(entity, member, why);
+                }
+
+                if (!keyNames.Add(member.Name))
+                {
+                    yield return Unusable(entity, member, "it is named twice");
+                }
+
+                continue;
+            }
+
             if (member.Call is not null)
             {
                 foreach (var refused in ProblemsOfCall(entity, member, members))
@@ -238,6 +283,12 @@ internal static class IndexRules
 
         foreach (var member in index.Include)
         {
+            // Said once the extensions of the project are known (IndexCallRules).
+            if (member.Computed is not null)
+            {
+                continue;
+            }
+
             if (member.IsPart)
             {
                 yield return Refused(
@@ -425,7 +476,7 @@ internal static class IndexRules
         if (
             method == "hash"
             && index
-                .Members.SelectMany(x => x.Call is null ? columns[x.Name] : [x.Name])
+                .Members.SelectMany(x => x.IsExpression ? [x.Name] : columns[x.Name])
                 .Distinct()
                 .Count() > 1
         )
@@ -452,6 +503,14 @@ internal static class IndexRules
             DiagnosticDescriptors.UnindexableMember,
             member.Location,
             new EquatableArray<string>([member.Name, entity.Name, why])
+        );
+
+    /// <summary><c>ORM510</c> for a <c>distinct_nulls: false</c> that changes nothing.</summary>
+    public static DiagnosticInfo NullsOfNone(EntityModel entity, IndexModel index) =>
+        Refused(
+            index.Location,
+            $"'distinct_nulls: false' changes nothing in an index of '{entity.Name}' whose members all have a value; "
+                + "leave it out, or name an optional member"
         );
 
     private static DiagnosticInfo Refused(LocationInfo location, string why) =>
