@@ -56,49 +56,19 @@ internal static class WallClockFunctions
         string name,
         int arguments,
         Func<string[], string> compute
-    )
-    {
-        var handle = connection.Handle!;
-
-        var result = raw.sqlite3_create_function(
-            handle,
+    ) =>
+        DeterministicFunction.Register(
+            connection,
             name,
             arguments,
-            raw.SQLITE_UTF8 | raw.SQLITE_DETERMINISTIC,
-            compute,
-            static (context, compute, values) =>
-                Answer(context, values, (Func<string[], string>)compute)
-        );
-
-        SqliteException.ThrowExceptionForRC(result, handle);
-    }
-
-    // SQLite calls this from native code, so whatever goes wrong becomes the error of the statement.
-    private static void Answer(
-        sqlite3_context context,
-        sqlite3_value[] values,
-        Func<string[], string> compute
-    )
-    {
-        try
-        {
-            if (values.Any(static x => raw.sqlite3_value_type(x) == raw.SQLITE_NULL))
+            (context, values) =>
             {
-                raw.sqlite3_result_null(context);
+                var texts = Array.ConvertAll(
+                    values,
+                    static x => Encoding.UTF8.GetString(raw.sqlite3_value_blob(x))
+                );
 
-                return;
+                raw.sqlite3_result_text(context, compute(texts));
             }
-
-            var texts = Array.ConvertAll(
-                values,
-                static x => Encoding.UTF8.GetString(raw.sqlite3_value_blob(x))
-            );
-
-            raw.sqlite3_result_text(context, compute(texts));
-        }
-        catch (Exception exception)
-        {
-            raw.sqlite3_result_error(context, exception.Message);
-        }
-    }
+        );
 }

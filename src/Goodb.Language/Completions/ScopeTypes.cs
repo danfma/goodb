@@ -183,14 +183,34 @@ internal sealed partial class ScopeTypes(
             or NullTestExpression
             or MembershipExpression
             or LikeExpression => new ReceiverType.OfValue("Bool"),
-            ArithmeticExpression arithmetic => WithScalar(
-                Of(arithmetic.Left) ?? Of(arithmetic.Right),
-                scalar: null
-            ),
+            ArithmeticExpression arithmetic => OfArithmetic(arithmetic),
             CoalesceExpression coalesce => OfEither(coalesce.Left, coalesce.Right),
             ChoiceExpression choice => OfEither(choice.Then, choice.Otherwise),
             _ => null,
         };
+
+    // The days between two dates are a number of them, and a text beside a date is one (117).
+    private ReceiverType? OfArithmetic(ArithmeticExpression arithmetic)
+    {
+        var left = Of(arithmetic.Left);
+        var right = Of(arithmetic.Right);
+
+        var isDifference =
+            arithmetic.Operator == ArithmeticOperator.Subtract
+            && (IsDate(left) || IsDate(right))
+            && (IsDate(left) || IsText(arithmetic.Left))
+            && (IsDate(right) || IsText(arithmetic.Right));
+
+        return isDifference
+            ? new ReceiverType.OfValue(GoodbType.Int.Name)
+            : WithScalar(left ?? right, scalar: null);
+    }
+
+    private static bool IsText(Expression written) =>
+        written.Unwrapped is LiteralExpression { Kind: LiteralKind.Text };
+
+    private static bool IsDate(ReceiverType? type) =>
+        type is ReceiverType.OfValue value && value.Type == GoodbType.Date.Name;
 
     // What is one or the other of two values is of a scalar where both are, or where the other is written (092).
     private ReceiverType? OfEither(Expression first, Expression second)

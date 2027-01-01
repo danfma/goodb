@@ -38,6 +38,9 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
     // 'length' of a BLOB counts its bytes; 'octet_length' is not in every SQLite.
     public override string ByteLength(string column) => "length(" + column + ")";
 
+    public override string Days(ArithmeticExpr arithmetic, string left, string right) =>
+        SqliteRenderer.Days(arithmetic, left, right);
+
     public override string ComparedWhole(string sql, ComparedWholeExpr whole) =>
         _convertsComputed
             ? SqliteRenderer.Instance.DefinedWhole(sql, whole)

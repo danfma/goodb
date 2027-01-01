@@ -34,6 +34,7 @@ internal static class ConnectionFunctions
         ValueCollectionFunctions.Register(connection);
         JsonValueFunctions.Register(connection);
         WallClockFunctions.Register(connection);
+        DateDays.Register(connection);
         TextValueFunctions.Register(connection);
     }
 }

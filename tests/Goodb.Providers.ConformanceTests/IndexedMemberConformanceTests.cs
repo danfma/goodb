@@ -171,6 +171,8 @@ public sealed class IndexedMemberConformanceTests
     [Arguments("(-id * 2)")]
     [Arguments("(id % 3 == 1)")]
     [Arguments("(day)")]
+    [Arguments("(day + 7 - id)")]
+    [Arguments("(day - \"2026-01-01\")")]
     [Arguments("(length(code) > 3 && day >= \"2026-01-01\")")]
     public async Task A_right_index_is_no_drift_and_lasts_through_each_change(string expression)
     {

@@ -125,6 +125,11 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   by itself what PostgreSQL gives for a time that the clocks skip or show twice: the later of the two instants. `PlaceInstant`
   tries the offsets of a day before and of a day after ([109](../specs/109-datetime-of-a-place/spec.md)).
 
+- A `Date` with a number of days (117) is an `ArithmeticExpr` with `IsOfDays`. PostgreSQL computes on past the year 9999, and
+  `date()` of SQLite gives `NULL` there, so `PostgreSqlDays` moves the result to the ends of PostgreSQL's own range and back, which
+  raises its error, and SQLite calls `goodb_add_days`. The last day of C# is `infinity` on PostgreSQL, and a date computed there is
+  never equal to it: that is why no result may be it ([117](../specs/117-days-of-a-date/spec.md)).
+
 - `InstantRanges` bounds a stored instant beside a condition over its day, for the index. It is asked where a `WHERE` is
   written, before the block is lowered, so that on SQLite the bounds go in the materialized step. A bound that is `NULL`
   or strict loses rows at the ends of the calendar: PostgreSQL has `infinity` there, and `date()` of SQLite gives `NULL`.

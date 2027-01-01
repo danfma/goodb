@@ -1,0 +1,109 @@
+module stays
+
+# A Date with a number of days, and the days between two of them (117).
+function next(day: Date): Date { day + 1 }
+function nights_of(first: Date, last: Date?): Int? { last - first }
+
+extension Stay {
+  nights { this.last_day - this.first_day }
+  freed { this.last_day + 1 }
+}
+
+entity Stay {
+  id: Int @primary
+  first_day: Date @index
+  last_day: Date?
+  few: Short
+  starts: DateTime @index
+
+  rules {
+    index(nights)
+  }
+}
+
+# What a rule refuses is refused by both.
+entity Lease {
+  id: Int @primary
+  first_day: Date
+  last_day: Date
+
+  rules {
+    check(last_day - first_day >= 1)
+    check(first_day + 30 >= last_day, name: "lease_short")
+    index(last_day, where: last_day > first_day + 7)
+  }
+}
+
+view StayEnd { from s in Stay select { s.id; freed = s.last_day + 1; nights = s.last_day - s.first_day } }
+
+query stay_ends() { from e in StayEnd order by e.id select e }
+
+mutation add_stay(id: Int, first: Date, last: Date?, few: Short, starts: DateTime) {
+  insert Stay s { s.id = id; s.first_day = first; s.last_day = last; s.few = few; s.starts = starts }
+}
+
+mutation add_stay_of(id: Int, first: Date, nights: Int, starts: DateTime) {
+  insert Stay s { s.id = id; s.first_day = first; s.last_day = first + nights; s.few = 0; s.starts = starts }
+}
+
+mutation add_lease(id: Int, first: Date, last: Date) {
+  insert Lease l { l.id = id; l.first_day = first; l.last_day = last }
+}
+
+query computed(day: Date?, n: Int?, other: Date?) {
+  from s in Stay
+  where s.id == 1
+  select { later = day + n; earlier = day - n; between = day - other }
+}
+
+query of_rows(n: Int) {
+  let shift = n + 1
+  from s in Stay
+  let freed = s.last_day + 1
+  order by s.first_day - n, s.id
+  select {
+    s.id; freed; nights = s.last_day - s.first_day; before = s.first_day - s.few; shifted = s.first_day + shift
+    grouped = s.first_day - (n - 1); chained = s.first_day + 1 + n - 2
+    week = (s.last_day - s.first_day + 1) * 7; since = s.first_day - "2026-01-01"
+    own = s.nights; own_freed = s.freed; called = next(s.first_day); called_nights = nights_of(s.first_day, s.last_day)
+  }
+}
+
+query by_next_day() {
+  from s in Stay
+  group s by day = s.first_day + 1 into g
+  order by g.day
+  select { g.day; many = count(g) }
+}
+
+query after_day(day: Date, n: Int? = null) {
+  from s in Stay
+  where s.first_day >= day + n when n
+  order by s.id
+  select { s.id }
+}
+
+query from_next_day(day: Date) { from s in Stay where s.first_day >= day + 1 select { s.id } }
+
+query starting_next_day(day: Date, tz: String) {
+  from s in Stay
+  let local = s.starts in zone tz
+  where local.date == day + 1
+  order by s.id
+  select { s.id }
+}
+
+query within_day(day: Date, tz: String) {
+  from s in Stay
+  where s.starts >= datetime(day, "00:00", tz) && s.starts < datetime(day + 1, "00:00", tz)
+  order by s.id
+  select { s.id }
+}
+
+query of_nights(n: Int) { from s in Stay where s.nights == n order by s.id select { s.id } }
+
+mutation move(id: Int, n: Int) {
+  update Stay s where s.id == id set { s.first_day += n; s.last_day = s.last_day + n }
+}
+
+mutation move_back(id: Int, n: Int) { update Stay s where s.id == id set { s.first_day -= n - 1 } }

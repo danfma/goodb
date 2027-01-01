@@ -705,6 +705,19 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             ? "goodb_decimal_" + Function(arithmetic.Operator) + "(" + left + ", " + right + ")"
             : base.RenderArithmetic(arithmetic, left, right);
 
+    protected override string RenderDays(ArithmeticExpr arithmetic, string left, string right) =>
+        Days(arithmetic, left, right);
+
+    /// <summary>
+    /// A date with a number of days, or the days between two dates, by functions that the provider registers on every
+    /// connection: <c>date()</c> gives NULL for a day after the last one.
+    /// </summary>
+    public static string Days(ArithmeticExpr arithmetic, string left, string right) =>
+        arithmetic.Type == GoodbType.Int ? "goodb_days_between(" + left + ", " + right + ")"
+        : arithmetic.Operator == ArithmeticOperator.Add
+            ? "goodb_add_days(" + left + ", " + right + ")"
+        : "goodb_add_days(" + left + ", - (" + right + "))";
+
     protected override string RenderNegation(NegateExpr negation, string operand) =>
         negation.Type == GoodbType.Decimal
             ? "goodb_decimal_neg(" + operand + ")"

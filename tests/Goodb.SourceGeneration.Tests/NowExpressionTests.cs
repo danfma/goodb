@@ -56,7 +56,7 @@ public sealed class NowExpressionTests
     [Arguments("m.at < std.today()", "ORM065", "the functions of the language are")]
     [Arguments("m.at < app::now()", "ORM105", "'app.now'")]
     [Arguments("m.at < app.now()", "ORM372", "that of the language is 'std.now(…)'")]
-    [Arguments("m.at < now() + 1", "ORM065", "two numbers")]
+    [Arguments("m.at < now() + 1", "ORM065", "days, hours or seconds")]
     [Arguments("now() > \"2024-01-01T00:00:00Z\"", "ORM071", "reads no member")]
     [Arguments("m.at in [now()]", "ORM001", "holds literals")]
     [Arguments("m.at < std.now(1)", "ORM065", "no argument")]

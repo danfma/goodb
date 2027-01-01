@@ -820,13 +820,23 @@ internal sealed record IsNullExpr(SqlExpr Operand, bool Negated) : SqlExpr;
 /// </summary>
 internal sealed record SameKeyValueExpr(ColumnExpr Column, SqlExpr Value) : SqlExpr;
 
-/// <summary>Arithmetic between two numbers already of <paramref name="Type"/>, the type of its result.</summary>
+/// <summary>
+/// Arithmetic between two numbers already of <paramref name="Type"/>, the type of its result, or of a date
+/// (<see cref="IsOfDays"/>).
+/// </summary>
 internal sealed record ArithmeticExpr(
     SqlExpr Left,
     ArithmeticOperator Operator,
     SqlExpr Right,
     GoodbType Type
-) : SqlExpr;
+) : SqlExpr
+{
+    /// <summary>
+    /// Whether the left side is a date (117): with a number of days on the right the result is a <c>Date</c>, and with
+    /// another date the <c>Int</c> of the days between.
+    /// </summary>
+    public bool IsOfDays { get; init; }
+}
 
 /// <summary>Unary minus.</summary>
 internal sealed record NegateExpr(SqlExpr Operand, GoodbType Type) : SqlExpr;

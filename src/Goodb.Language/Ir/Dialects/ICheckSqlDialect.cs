@@ -12,6 +12,9 @@ internal interface ICheckSqlDialect
     /// <inheritdoc cref="StatedType(ArithmeticExpr)"/>
     string? StatedType(NegateExpr negation);
 
+    /// <summary>A date with a number of days, or the days between two dates, over sides already written (117).</summary>
+    string Days(ArithmeticExpr arithmetic, string left, string right);
+
     /// <summary>A whole number compared as another type, over an operand already written.</summary>
     string ComparedWhole(string sql, ComparedWholeExpr whole);
 

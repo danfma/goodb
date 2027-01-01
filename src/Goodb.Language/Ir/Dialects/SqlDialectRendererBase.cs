@@ -2038,11 +2038,17 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + ParameterCast(written.Type.Name);
 
     private string RenderTerms(ArithmeticExpr arithmetic, bool numbered) =>
-        RenderArithmetic(
-            arithmetic,
-            RenderTerm(arithmetic.Left, arithmetic.Operator, isRight: false, numbered),
-            RenderTerm(arithmetic.Right, arithmetic.Operator, isRight: true, numbered)
-        );
+        arithmetic.IsOfDays
+            ? RenderDays(
+                arithmetic,
+                RenderTerm(arithmetic.Left, arithmetic.Operator, isRight: false, numbered),
+                RenderTerm(arithmetic.Right, arithmetic.Operator, isRight: true, numbered)
+            )
+            : RenderArithmetic(
+                arithmetic,
+                RenderTerm(arithmetic.Left, arithmetic.Operator, isRight: false, numbered),
+                RenderTerm(arithmetic.Right, arithmetic.Operator, isRight: true, numbered)
+            );
 
     private string RenderAnyOther(SqlExpr expr, bool numbered) =>
         expr switch
@@ -2234,6 +2240,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             _ => " % ",
         }
         + right;
+
+    /// <summary>
+    /// Writes a date with a number of days, or the days between two dates, over sides already written (117). A result out of
+    /// the calendar makes the statement fail, and is never a null.
+    /// </summary>
+    protected abstract string RenderDays(ArithmeticExpr arithmetic, string left, string right);
 
     // The space keeps two minus signs from starting a comment.
     protected virtual string RenderNegation(NegateExpr negation, string operand) =>

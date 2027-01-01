@@ -3283,3 +3283,18 @@ create entity Visit {
     check(((ratio ?? planned) ?? 1.5) / 2 < 90000000.0, name: "visit_real_chain")
   }
 }
+
+create module stays
+create entity Stay {
+  id: Int @primary; first_day: Date @index; last_day: Date?; few: Short; starts: DateTime @index
+  rules { index((last_day - first_day), name: "stay_nights_idx") }
+}
+create view StayEnd { from s in Stay select { s.id; freed = s.last_day + 1; nights = s.last_day - s.first_day } }
+create entity Lease {
+  id: Int @primary; first_day: Date; last_day: Date
+  rules {
+    check(last_day - first_day >= 1)
+    check(first_day + 30 >= last_day, name: "lease_short")
+    index(last_day, where: last_day > first_day + 7)
+  }
+}

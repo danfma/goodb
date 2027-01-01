@@ -90,6 +90,8 @@ internal readonly record struct GoodbType
 
     public static GoodbType DateTime { get; } = new("DateTime");
 
+    public static GoodbType Date { get; } = new("Date");
+
     public static GoodbType Json { get; } = new("Json");
 
     public static GoodbType JsonText { get; } = new("JsonText");

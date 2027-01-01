@@ -880,6 +880,20 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             ? "round((" + left + " + " + ExactZero + ") / " + right + ", " + QuotientScale + ")"
             : base.RenderArithmetic(arithmetic, left, right);
 
+    protected override string RenderDays(ArithmeticExpr arithmetic, string left, string right) =>
+        PostgreSqlDays.Of(
+            arithmetic,
+            OfKnownType(left, Ungrouped(arithmetic.Left), "date"),
+            OfKnownType(
+                right,
+                Ungrouped(arithmetic.Right),
+                arithmetic.Type == GoodbType.Int ? "date" : "integer"
+            )
+        );
+
+    private static SqlExpr Ungrouped(SqlExpr expression) =>
+        expression is GroupExpr group ? Ungrouped(group.Inner) : expression;
+
     // PostgreSQL wraps FitExpr, JsonValueExpr, Map count, DateTime array-text conversion and a zone that runs again inside
     // nested subqueries, so group aggregates inside them must be hoisted to the grouped block first (087).
     protected override bool WrapsAggregateInSubquery(SqlExpr node) =>
@@ -988,7 +1002,13 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
     // PostgreSQL picks '+' by the types of its sides, and a parameter, or what is computed of some, may have none.
     private static string OfKnownType(string sql, SqlExpr value, string type) =>
-        value is ColumnExpr or DateExpr or TimeExpr or MomentPartExpr
+        value
+            is ColumnExpr
+                or DateExpr
+                or TimeExpr
+                or MomentPartExpr
+                or WrittenValueExpr
+                or ArithmeticExpr { IsOfDays: true }
             ? sql
             : "CAST(" + sql + " AS " + type + ")";
 

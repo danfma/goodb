@@ -39,6 +39,11 @@ internal sealed class CheckSqlWriter
             CoalesceExpr x => Chain(x),
             GuardedExpr x => Guarded(x),
             NotExpr x => "NOT " + Text(x.Operand),
+            ArithmeticExpr { IsOfDays: true } x => _dialect.Days(
+                x,
+                Arithmetic(x.Left),
+                Arithmetic(x.Right)
+            ),
             ArithmeticExpr x => Stated(_dialect.StatedType(x), Arithmetic(x.Left))
                 + " "
                 + ArithmeticTranslator.Symbol(x.Operator)

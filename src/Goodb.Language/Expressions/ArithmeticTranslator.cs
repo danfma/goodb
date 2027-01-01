@@ -9,6 +9,8 @@ namespace Goodb.SourceGeneration.Expressions;
 /// <summary>Types arithmetic as C# does and turns it into SQL (025 FR-003 to FR-006, FR-017).</summary>
 internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTranslator expressions)
 {
+    private readonly DateArithmetic _dates = new(scope);
+
     /// <summary>
     /// <paramref name="member"/> <c>+=</c> or <c>-=</c> <paramref name="value"/>. As in C#, the value has to convert
     /// to the member; the result is brought back to it by the assignment.
@@ -27,11 +29,21 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
             return null;
         }
 
-        var right = expressions.Hinted(value, target.Type);
+        var isDate = target.Type == GoodbType.Date;
+
+        var right = expressions.Hinted(
+            value,
+            isDate ? DateArithmetic.HintBesideDate(value) : target.Type
+        );
 
         if (right is null)
         {
             return null;
+        }
+
+        if (isDate)
+        {
+            return _dates.Compound(target, operation, right, location);
         }
 
         if (target.Type.MixesInstantWith(right.Type))
@@ -50,6 +62,11 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
             scope.Invalid(
                 location,
                 $"a value of type {right.TypeName} cannot be added to or subtracted from a {target.TypeName}"
+                    + (
+                        target.Type.IsTemporal && right.Type.IsNumeric
+                            ? DateArithmetic.UnknownUnit
+                            : string.Empty
+                    )
             );
 
             return null;
@@ -81,7 +98,8 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         var hint =
             firstOperand is { Type.IsNumeric: true } typed && !PredicateTranslator.IsLiteral(first)
                 ? typed.Type
-                : number;
+            : firstOperand?.Type == GoodbType.Date ? DateArithmetic.HintBesideDate(second)
+            : number;
 
         var secondOperand = expressions.Hinted(second, hint);
 
@@ -93,7 +111,9 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         var left = literalOnTheLeft ? secondOperand : firstOperand;
         var right = literalOnTheLeft ? firstOperand : secondOperand;
 
-        return Combine(left, arithmetic.Operator, right, arithmetic.Right, arithmetic.Location);
+        return DateArithmetic.Judges(left, right)
+            ? _dates.Combine(left, right, arithmetic)
+            : Combine(left, arithmetic.Operator, right, arithmetic.Right, arithmetic.Location);
     }
 
     private Operand? Combine(

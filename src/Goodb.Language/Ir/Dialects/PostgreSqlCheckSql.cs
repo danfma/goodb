@@ -16,6 +16,9 @@ internal class PostgreSqlCheckSql : ICheckSqlDialect
     public string? StatedType(NegateExpr negation) =>
         Named(PostgreSqlArithmetic.StatedType(negation));
 
+    public virtual string Days(ArithmeticExpr arithmetic, string left, string right) =>
+        PostgreSqlDays.Of(arithmetic, left, right);
+
     public virtual string ComparedWhole(string sql, ComparedWholeExpr whole) =>
         Converted(sql, whole.To);
 

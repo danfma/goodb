@@ -57,6 +57,11 @@ public sealed class CompletionInZoneTests
     [Arguments("local.|", "date day hour month time year")]
     [Arguments("local.date.|", "day month year")]
     [Arguments("s.sold_at.|", "")]
+    [Arguments("(s.on + 1).|", "day month year")]
+    [Arguments("(s.on - 1).|", "day month year")]
+    [Arguments("(s.on - s.at.date).|", "")]
+    [Arguments("(s.on - \"2026-01-01\").|", "")]
+    [Arguments("(\"2026-01-01\" - s.on).|", "")]
     public async Task Offers_the_members_of_the_type(string written, string members)
     {
         var labels = LabelsAt(

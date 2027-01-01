@@ -780,6 +780,26 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_day_later_is_a_date_and_the_days_between_a_number()
+    {
+        const string source = """
+            module shop
+
+            entity Stay { id: Int @primary; first_day: Date; last_day: Date? }
+
+            query nights_of() {
+                from s in Stay
+                let next = s.first_day + 1
+                let nights = s.last_day - s.first_day
+                select { s.id; next; nights }
+            }
+            """;
+
+        await Assert.That(HoverOn(source, "let next", inside: "next").Type).IsEqualTo("Date");
+        await Assert.That(HoverOn(source, "let nights", inside: "nights").Type).IsEqualTo("Int?");
+    }
+
+    [Test]
     public async Task A_cast_tells_its_type_and_leads_to_its_scalar()
     {
         const string source = """

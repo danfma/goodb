@@ -37,6 +37,7 @@ tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | k | variable.sp
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | m | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | t | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | n | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/stays.goql | freed | variable.special | property
 
 # A 'let' that names the item of a map of entities is a row, written alone as in 'where title is not null'.
 tests/Goodb.Providers.ConformanceTests/schema/items.goql | title | variable | variable.special
@@ -58,6 +59,7 @@ tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | size | var
 tests/Goodb.Providers.ConformanceTests/schema/computed_members.goql | value | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | day | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | local | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/stays.goql | local | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/till.goql | local | variable.special | variable
 
 # A group alias written alone as an aggregate argument or 'from' source, as in 'count(g)' or 'from x in g': by its
@@ -70,6 +72,7 @@ tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | var
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/passes.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/stays.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/picking.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/precedence.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/revenue.goql | g | variable | variable.special
