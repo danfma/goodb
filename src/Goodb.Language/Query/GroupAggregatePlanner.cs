@@ -144,7 +144,20 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
 
         context.Names?.Add(source.Location, source.Text, NameKind.GroupAlias, group.Declaration);
 
-        if (!_validator.CheckClauses(call, query, group) || group.Payload is null)
+        // The rows of 'group' were refused, and nothing is known of what it holds.
+        if (group.Payload is null)
+        {
+            return null;
+        }
+
+        if (NamesBeforeGroup.RefusalOfRow(group, query) is { } refusal)
+        {
+            scope.Report(DiagnosticDescriptors.InvalidGroupScopeUse, query.Location, refusal);
+
+            return null;
+        }
+
+        if (!_validator.CheckClauses(call, query, group))
         {
             return null;
         }

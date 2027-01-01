@@ -58,34 +58,29 @@ internal sealed partial class UnitScope
             ? _groupKeyPaths.ExamplePart(groupKey, name)
             : null;
 
-    internal bool ReportIfPreGroup(NameSegment segment)
+    /// <summary>Whether <paramref name="name"/> was that of a row or of a <c>let</c> before a group in sight.</summary>
+    internal bool WasBeforeGroup(string name) => _names.Groups.Values.Any(x => x.HadBefore(name));
+
+    /// <param name="segment">The name.</param>
+    /// <param name="member">What is read of it, which the message shows in the group.</param>
+    internal bool ReportIfPreGroup(NameSegment segment, NameSegment? member = null)
     {
-        foreach (var group in _names.Groups.Values.OrderByDescending(x => x.BlockDepth))
+        var group = _names
+            .Groups.Values.OrderByDescending(x => x.BlockDepth)
+            .FirstOrDefault(x => x.HadBefore(segment.Text));
+
+        if (group is null)
         {
-            if (group.PreGroupRows.Contains(segment.Text))
-            {
-                Report(
-                    DiagnosticDescriptors.InvalidGroupScopeUse,
-                    segment.Location,
-                    $"'{segment.Text}' was before 'group'; read it through 'from {segment.Text} in {group.Name}' or make it a key of 'by'"
-                );
-
-                return true;
-            }
-
-            if (group.PreGroupLets.Contains(segment.Text))
-            {
-                Report(
-                    DiagnosticDescriptors.InvalidGroupScopeUse,
-                    segment.Location,
-                    $"'{segment.Text}' was declared before 'group'; include it in 'group {{ … }}' to read it from '{group.Name}', or make it a key of 'by'"
-                );
-
-                return true;
-            }
+            return false;
         }
 
-        return false;
+        Report(
+            DiagnosticDescriptors.InvalidGroupScopeUse,
+            segment.Location,
+            NamesBeforeGroup.RefusalOfRead(group, segment.Text, member?.Text)
+        );
+
+        return true;
     }
 
     private Operand? ReadGroupKey(GroupSymbol group, NameExpression name)

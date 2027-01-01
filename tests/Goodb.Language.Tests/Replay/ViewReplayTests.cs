@@ -212,6 +212,28 @@ public class ViewReplayTests
         await Assert.That(told).IsEmpty();
     }
 
+    // A file that was applied before #432 may have the first one; with the second it has the same SQL.
+    [Test]
+    [Arguments("o", "'o' was another row before 'group', and 'g' holds the rows of 's'")]
+    [Arguments("s", "")]
+    [Arguments("x", "")]
+    public async Task The_rows_of_a_group_take_no_name_of_another_source(string name, string told)
+    {
+        var said = Replayed.Said(
+            Created,
+            $"create view sales.Busy {{ from s in Sale join o in Sale on o.id == s.id group s by s.shop into g select {{ g.shop; n = count(from {name} in g where {name}.amount > 1) }} }}"
+        );
+
+        if (told.Length == 0)
+        {
+            await Assert.That(said).IsEmpty();
+        }
+        else
+        {
+            await Assert.That(said).StartsWith("ORM236").And.Contains(told);
+        }
+    }
+
     // Each view of the last state, with its columns and the entities that it reads.
     private static string Views(params string[] migrations)
     {

@@ -614,7 +614,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
         if (Row(first.Text) is not { } row)
         {
-            ReportNoRow(first);
+            ReportNoRow(first, name.Segments[1]);
 
             return null;
         }
@@ -1169,7 +1169,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             GoodbType.From(part.DslType)
         );
 
-    private void ReportNoRow(NameSegment first)
+    private void ReportNoRow(NameSegment first, NameSegment member)
     {
         if (_names.Lets.ContainsKey(first.Text))
         {
@@ -1178,7 +1178,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return;
         }
 
-        if (ReportIfPreGroup(first))
+        if (ReportIfPreGroup(first, member))
         {
             return;
         }

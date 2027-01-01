@@ -813,6 +813,9 @@ query deliveries_by_shop() {
   `select` (and `select distinct` inside `count`); `join`, `let`, `order by`, `skip`, `take`, and nested queries are refused
   (`ORM618`), as is selecting `g` or a query over `g` as a result collection (`ORM617`). Aggregating a row without `group` or
   writing `sum(g.total)` is `ORM619`.
+- **The name after `from`.** `from x in g` gives the grouped row a new name, or the one it had: `from o in g` after `group o`. The
+  name of another source or of a `let` from before the group is refused (`ORM617`), since `g` does not hold its rows; after
+  `group { … }` so is every name from before.
 - **Multiple aliases and pre-group `let`.** `group o` keeps one row alias; `group { o.total; c.rate; net }` names the members
   kept from joins or pre-group `let` bindings so `from x in g` reads `x.total`, `x.rate`, and `x.net` (a kept to-one
   reference holds its typed key value; include `shop_id = o.shop.id` if a scalar part is needed inside `from x in g`).

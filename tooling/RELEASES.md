@@ -48,6 +48,18 @@
   order. Look at your calls of `SqlStatement` with two parameters or more: one whose numbers are not in order, and that gave what you
   wanted, has its numbers wrong.
 
+### Language — the rows of a group take no name of another source (#432)
+
+- **Breaking**: after `from a in Loan join b in Loan … group a by … into g`, `count(from b in g where …)` is `ORM617`. It was built and read the
+  rows of `a`, which `g` holds, under the name of `b`. So is the name of a `let` from before the group, and every name from before after
+  `group { … }`, which makes a row that is none of them. The name of the row that was grouped stays, as in `from a in g`. No SQL changes.
+- **To convert**: give the row a new name, as in `from x in g`, if the rows of `a` are what you want. If you meant `b`, the query was wrong: group
+  what you need of it, as in `group { b?.returned_at } by … into g`.
+- A view of a `.goml` file that does it is refused too (`ORM236`), also in a file that a database already ran, and `apply` and `status` stop at it. Give the
+  row a new name in that file, run `goodb migration lock`, and record it again on each database that ran it, before any `apply`, with
+  `goodb migration mark --converted`. The SQL of the view is the same with the new name, and nothing runs.
+- `ORM617` for a name that is read after the group no longer leads to `from b in g` where `g` holds no row of `b`. It shows the shape.
+
 ### Language — what a condition has shown to be there is read as there (#423)
 
 - A `Type?` parameter is compared and searched for (`==`, `<`, `in`, `like`, `contains`, `map[p]`) where a condition has shown that it is

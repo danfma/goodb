@@ -38,8 +38,10 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
         stages.SourceOrder = [];
 
         var preGroupRows = scope
-            .CurrentNames.Rows.Keys.Where(x => x != clause.Alias && !outerNames.Rows.ContainsKey(x))
-            .ToImmutableHashSet(System.StringComparer.Ordinal);
+            .CurrentNames.Rows.Where(x =>
+                x.Key != clause.Alias && !outerNames.Rows.ContainsKey(x.Key)
+            )
+            .ToImmutableDictionary(System.StringComparer.Ordinal);
 
         var preGroupLets = scope
             .CurrentNames.Lets.Keys.Where(x => x != clause.Alias && !outerNames.Lets.ContainsKey(x))

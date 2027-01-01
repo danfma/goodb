@@ -816,6 +816,9 @@ query deliveries_by_shop() {
   `select` (e `select distinct` dentro de `count`); `join`, `let`, `order by`, `skip`, `take` e queries aninhadas são recusados
   (`ORM618`), assim como selecionar `g` ou uma query sobre `g` como coleção de resultado (`ORM617`). Agregar uma linha sem `group` ou
   escrever `sum(g.total)` é `ORM619`.
+- **O nome depois de `from`.** `from x in g` dá à linha agrupada um nome novo, ou o que ela tinha: `from o in g` depois de `group o`. O
+  nome de outra fonte ou de um `let` anterior ao grupo é recusado (`ORM617`), porque `g` não contém as linhas dela; depois de
+  `group { … }`, todo nome anterior também é.
 - **Vários aliases e `let` antes do grupo.** `group o` mantém um alias de linha; `group { o.total; c.rate; net }` nomeia os membros
   mantidos de joins ou de bindings de `let` anteriores ao grupo, para que `from x in g` leia `x.total`, `x.rate` e `x.net` (uma referência
   para um que é mantida contém o valor da sua chave tipada; inclua `shop_id = o.shop.id` se uma parte escalar for necessária dentro de `from x in g`).

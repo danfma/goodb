@@ -318,6 +318,7 @@ internal sealed class EachFormPlanner(UnitScope scope, PlanningContext context)
                 scope.Row(name) is not null
                 || scope.Let(name) is not null
                 || scope.Group(name) is not null
+                || scope.WasBeforeGroup(name)
                 || context.Query.Parameters.Any(x => x.Name == name)
         );
 }

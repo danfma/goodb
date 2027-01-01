@@ -18,7 +18,7 @@ internal sealed class CollectionPathCheck(UnitScope scope, PlanningContext conte
     /// </summary>
     public bool Refuses(EquatableArray<NameSegment> path)
     {
-        if (scope.ReportIfPreGroup(path[0]))
+        if (scope.ReportIfPreGroup(path[0], path.Count > 1 ? path[1] : null))
         {
             return true;
         }

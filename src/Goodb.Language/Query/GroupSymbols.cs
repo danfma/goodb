@@ -41,7 +41,7 @@ internal sealed record GroupSymbol(
     LocationInfo Declaration,
     IReadOnlyDictionary<string, GroupKeySymbol> Keys,
     GroupRowPayload? Payload,
-    ImmutableHashSet<string> PreGroupRows,
+    ImmutableDictionary<string, RowSymbol> PreGroupRows,
     ImmutableHashSet<string> PreGroupLets,
     Stage Stage,
     QueryStages Stages,
@@ -49,6 +49,13 @@ internal sealed record GroupSymbol(
     int BlockDepth
 )
 {
+    /// <summary>The name that the grouped row had before <c>group</c>, or null where the group has a shape.</summary>
+    public string? GroupedRow => (Payload as GroupRowPayload.OfRow)?.Row.Name;
+
+    /// <summary>Whether <paramref name="name"/> was that of a row or of a <c>let</c> before the group.</summary>
+    public bool HadBefore(string name) =>
+        PreGroupRows.ContainsKey(name) || PreGroupLets.Contains(name);
+
     /// <summary>Whether <paramref name="member"/> names a member of the grouped rows rather than a group key.</summary>
     public bool HasRowMember(string member) =>
         Payload switch
