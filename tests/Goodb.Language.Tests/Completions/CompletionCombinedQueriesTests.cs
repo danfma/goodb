@@ -48,6 +48,23 @@ public sealed class CompletionCombinedQueriesTests
     }
 
     [Test]
+    [Arguments("Owner", true)]
+    [Arguments("Owner?", false)]
+    public async Task A_query_in_parentheses_is_offered_the_rows_beyond_a_reference_that_is_always_there(
+        string owner,
+        bool isOffered
+    )
+    {
+        var labels = Asked.Labels(
+            "module shop\nentity Owner { id: Int @primary; items: Set<Item> }\n"
+                + $"entity Item {{ id: Int @primary; owner: {owner} }}\n"
+                + "query q() { from i in Item let rows = (from o in |"
+        );
+
+        await Assert.That(labels.Contains("i.owner.items")).IsEqualTo(isOffered);
+    }
+
+    [Test]
     [Arguments("query q() {\n  " + Source + "\n  where e.|\n}\n")]
     [Arguments("query q() {\n  " + Source + "\n  order by e.id\n  select { e.| }\n}\n")]
     [Arguments("query q() {\n  select count(" + Source + " where e.|)\n}\n")]

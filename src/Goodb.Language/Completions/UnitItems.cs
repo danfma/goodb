@@ -602,6 +602,44 @@ internal static class UnitItems
                     };
                 }
             }
+
+            if (!row.MayHaveNoRow)
+            {
+                foreach (var beyond in CollectionsBeyond(entity, subject, includeTablesAndValues))
+                {
+                    yield return beyond with
+                    {
+                        Label = $"{row.Text}.{beyond.Label}",
+                    };
+                }
+            }
+        }
+    }
+
+    // Those of a row that the row always refers to, as 'owner.items' of an item.
+    private static IEnumerable<Completion> CollectionsBeyond(
+        CatalogEntity entity,
+        CompletionSubject subject,
+        bool includeTablesAndValues
+    )
+    {
+        foreach (var hop in EntityColumns.ToOne(entity.Model).Where(x => x.IsRequired))
+        {
+            if (subject.Catalog.Target(entity, hop) is not { } target)
+            {
+                continue;
+            }
+
+            foreach (var reference in MemberItems.References(target, subject))
+            {
+                if (IsCollection(target, reference.Label, includeTablesAndValues))
+                {
+                    yield return reference with
+                    {
+                        Label = $"{hop.Name}.{reference.Label}",
+                    };
+                }
+            }
         }
     }
 

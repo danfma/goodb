@@ -58,7 +58,9 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
             new IndexExpression(
                 value.Sql,
                 ExpressionText.Of(expression),
-                new EquatableArray<string>([.. ColumnsOf(value.Sql).Distinct()])
+                new EquatableArray<string>([
+                    .. ColumnsOf(value.Sql).Select(x => x.Column).Distinct(),
+                ])
             )
             {
                 IsComputed = true,
@@ -146,9 +148,10 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
     private static bool ContainsAny<T>(SqlExpr sql)
         where T : SqlExpr => SqlInspect.Any(sql, static x => x is T);
 
-    private static List<string> ColumnsOf(SqlExpr sql)
+    /// <summary>Each column that is read, as often as it is.</summary>
+    public static IReadOnlyList<ColumnExpr> ColumnsOf(SqlExpr sql)
     {
-        var columns = new List<string>();
+        var columns = new List<ColumnExpr>();
 
         SqlInspect.Any(
             sql,
@@ -156,7 +159,7 @@ internal sealed record IndexedExpression(IndexExpression? Expression, string? Pr
             {
                 if (x is ColumnExpr column)
                 {
-                    columns.Add(column.Column);
+                    columns.Add(column);
                 }
 
                 return false;

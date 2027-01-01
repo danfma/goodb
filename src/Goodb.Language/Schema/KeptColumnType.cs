@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Ir;
 
@@ -18,7 +17,7 @@ internal static class KeptColumnType
             return null;
         }
 
-        var read = ColumnsOf(sql).FirstOrDefault(IsOfAnotherType);
+        var read = IndexedExpression.ColumnsOf(sql).FirstOrDefault(IsOfAnotherType);
 
         return read is null
             ? null
@@ -29,24 +28,4 @@ internal static class KeptColumnType
         column.Stored is { Value: var value, Column: { } type }
         && value == GoodbType.String
         && type.Name is not ("text" or "varchar");
-
-    private static List<ColumnExpr> ColumnsOf(SqlExpr sql)
-    {
-        var columns = new List<ColumnExpr>();
-
-        SqlInspect.Any(
-            sql,
-            x =>
-            {
-                if (x is ColumnExpr column)
-                {
-                    columns.Add(column);
-                }
-
-                return false;
-            }
-        );
-
-        return columns;
-    }
 }

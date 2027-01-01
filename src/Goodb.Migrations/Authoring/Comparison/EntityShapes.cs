@@ -19,7 +19,7 @@ internal static class EntityShapes
     // What stands for the name of an index that was given none.
     private const string DerivedName = "(derived)";
 
-    /// <param name="entity">An entity that passed the rules of a schema.</param>
+    /// <param name="declared">An entity that passed the rules of a schema.</param>
     /// <param name="module">The name of its module.</param>
     /// <param name="moduleSchema">The database schema of the module.</param>
     /// <param name="targets">The entities that its references reach.</param>
@@ -28,7 +28,7 @@ internal static class EntityShapes
     /// <param name="functions">The functions of the module.</param>
     /// <param name="target">The databases that the schema runs on (077).</param>
     public static EntityShape Of(
-        EntityModel entity,
+        EntityModel declared,
         string module,
         string moduleSchema,
         ReferenceTargets targets,
@@ -39,7 +39,7 @@ internal static class EntityShapes
     )
     {
         // The columns that the table keeps of computed members (116) are members of it as the others are.
-        entity = entity.WithKeptColumns();
+        var entity = declared.WithKeptColumns();
 
         var table = TableLowering.BuildCreateTable(
             entity,

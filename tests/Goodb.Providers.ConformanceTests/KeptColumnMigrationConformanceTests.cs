@@ -98,12 +98,9 @@ public sealed class KeptColumnMigrationConformanceTests
     {
         await using var database = await AppliedDatabase.CreateAsync();
 
-        string[] texts =
-        [
-            Table,
-            "sql { INSERT INTO shop.payment " + Rows + " }",
-            .. Steps.Take(3).Select(x => x.Text),
-        ];
+        var texts = new[] { Table, "sql { INSERT INTO shop.payment " + Rows + " }" }
+            .Concat(Steps.Take(3).Select(x => x.Text))
+            .ToArray();
 
         var script = ScriptOf(Directory(texts), texts.Length);
 
@@ -139,12 +136,12 @@ public sealed class KeptColumnMigrationConformanceTests
     {
         await using var database = await KeptColumnDatabase.CreateAsync(provider);
 
-        string[] texts =
-        [
+        var texts = new[]
+        {
             Table,
             Added,
             "alter entity Payment { remove index(name: \"by_top\"); drop top; drop high }",
-        ];
+        };
 
         await database.AppliesAsync(texts);
         await database.IsUpToDateAsync(texts);
@@ -211,6 +208,26 @@ public sealed class KeptColumnMigrationConformanceTests
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM575");
         await Assert.That(report.Refusal?.Message).Contains(difference);
+    }
+
+    // One COALESCE inside another is the chain of '??', as for an index (#409).
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_chain_that_somebody_nested_is_adopted(string provider)
+    {
+        const string chained =
+            "alter entity Payment { adopt top: Int @stored(high ?? high ?? low) }";
+
+        await using var database = await KeptColumnDatabase.CreateAsync(provider);
+        await database.AppliesAsync(Table);
+
+        await database.MakeAgainWithAsync(
+            "GENERATED ALWAYS AS (coalesce(high, coalesce(high, low))) STORED NOT NULL"
+        );
+
+        await database.AppliesAsync(Table, chained);
+        await database.IsUpToDateAsync(Table, chained);
     }
 
     [Test]

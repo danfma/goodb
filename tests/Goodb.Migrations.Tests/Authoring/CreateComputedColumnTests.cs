@@ -233,17 +233,17 @@ public sealed class CreateComputedColumnTests
     [Test]
     public async Task Each_state_leads_to_each_other_one_and_leaves_nothing_for_a_second_create()
     {
-        string[] members =
-        [
+        var members = new[]
+        {
             Members,
             "low: Long; high: Int?",
             "low: Int?; high: Int?",
             "low: Int; high: Int?; next: Int",
             "low: Int; high: Int?; top: Int",
-        ];
+        };
 
-        string[] bodies =
-        [
+        var bodies = new[]
+        {
             "",
             "top { this.high ?? this.id }",
             "top @stored { this.high ?? this.id }",
@@ -251,15 +251,15 @@ public sealed class CreateComputedColumnTests
             "top @stored { this.low + this.id }",
             "top @stored { fold(this.code) }",
             "top @stored { this.code } second @stored { this.code }",
-        ];
+        };
 
-        string[] rules =
-        [
+        var rules = new[]
+        {
             "",
             "index(top)",
             "unique(top)",
             "unique(top, id); index(code, top desc)",
-        ];
+        };
 
         var schemas = members
             .SelectMany(x => bodies.SelectMany(y => rules.Select(z => (x, y, z))))

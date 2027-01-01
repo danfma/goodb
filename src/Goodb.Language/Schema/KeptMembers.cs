@@ -4,6 +4,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Functions;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -199,32 +200,6 @@ internal static class KeptMembers
 
         var function = member.Function;
 
-        var computation = ComputedIndexMembers.ComputationOf(
-            entity,
-            declared,
-            new IndexMember(function.MemberName, Descending: false, function.Location),
-            members,
-            project,
-            RowValueHolder.Column
-        );
-
-        if (computation.Expression is { } expression)
-        {
-            var problem = IndexCallRules.ProblemOfColumn(
-                entity,
-                expression,
-                members,
-                new DeclaredFunctions(declared.Module, project.Functions.Find),
-                project.Settings.Naming,
-                project.Settings.Database
-            );
-
-            if (problem is not null)
-            {
-                computation = IndexComputation.Refused(problem);
-            }
-        }
-
         return new PropertyModel(
             function.MemberName,
             type.Name,
@@ -236,8 +211,42 @@ internal static class KeptMembers
             NameLocation: function.Location
         )
         {
-            Kept = computation,
+            Kept = ComputationOf(function, entity, declared, members, project),
         };
+    }
+
+    private static IndexComputation ComputationOf(
+        WrittenFunction function,
+        EntityModel entity,
+        ProjectEntity declared,
+        IReadOnlyList<PropertyModel> members,
+        ProjectEntities project
+    )
+    {
+        var computation = ComputedIndexMembers.ComputationOf(
+            entity,
+            declared,
+            new IndexMember(function.MemberName, Descending: false, function.Location),
+            members,
+            project,
+            RowValueHolder.Column
+        );
+
+        if (computation.Expression is not { } expression)
+        {
+            return computation;
+        }
+
+        var problem = IndexCallRules.ProblemOfColumn(
+            entity,
+            expression,
+            members,
+            new DeclaredFunctions(declared.Module, project.Functions.Find),
+            project.Settings.Naming,
+            project.Settings.Database
+        );
+
+        return problem is null ? computation : IndexComputation.Refused(problem);
     }
 
     private static bool HasMemberOf(this EntityModel entity, string name) =>

@@ -8,7 +8,9 @@ using Goodb.Migrations.Authoring.Planning;
 using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.Providers.ConformanceTests;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
@@ -131,7 +133,7 @@ public class SchemaEqualityTests
 
         // What a reference of another module reaches is known once the files are linked.
         var meant = new SchemaState(
-            SchemaLinker.Link(project.Modules, Convention),
+            [.. SchemaLinker.Link(project.Modules, Convention).Select(WithTheirColumns)],
             [],
             [],
             [],
@@ -148,6 +150,15 @@ public class SchemaEqualityTests
             ? null
             : $"create writes nothing, and the outline says:\n{string.Join('\n', differences)}";
     }
+
+    // As a replay has them: a computed member that the table keeps (116) is a member with a column.
+    private static SchemaModel WithTheirColumns(SchemaModel module) =>
+        module with
+        {
+            Entities = new EquatableArray<EntityModel>([
+                .. module.Entities.Select(x => x.WithKeptColumns()),
+            ]),
+        };
 
     private static string Shown(List<string> problems) =>
         string.Join("\n\n", problems.Take(ProblemsShown));

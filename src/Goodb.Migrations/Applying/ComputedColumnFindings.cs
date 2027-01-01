@@ -11,15 +11,15 @@ internal sealed record ComputedColumnFindings(string Table, string Column)
     /// <summary>Why its expression was not compared, or null.</summary>
     public string? Unread { get; init; }
 
-    /// <summary>What is said of an expression that was not compared.</summary>
-    public string SaidOfExpression(string reason) =>
-        $"What the column {Column} of {Table} is computed from was not compared: {reason}";
-
     /// <summary>What is said of a column that is another.</summary>
     public string SaidOfDifferences =>
         $"The column {Column} of {Table} is not as the migrations have it: {string.Join("; ", Differences)}.";
 
     public static string NotKept => "it is no column that the database computes and keeps (STORED)";
+
+    /// <summary>What is said of an expression that was not compared.</summary>
+    public string SaidOfExpression(string reason) =>
+        $"What the column {Column} of {Table} is computed from was not compared: {reason}";
 
     public static string OfExpression(string actual, string declared) =>
         $"it is computed as {actual}, and not as {declared}";

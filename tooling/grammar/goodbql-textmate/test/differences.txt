@@ -91,6 +91,7 @@ tests/Goodb.Providers.ConformanceTests/schema/guarded_decimals.goql:row:variable
 tests/Goodb.Providers.ConformanceTests/schema/matched_by.goql:row:variable:parameter:3
 tests/Goodb.Providers.ConformanceTests/schema/ordered_insert.goql:row:variable:parameter:20
 tests/Goodb.Providers.ConformanceTests/schema/same_null_keys.goql:row:variable:parameter:5
+tests/Goodb.Providers.ConformanceTests/schema/stored_members.goql:row:variable:parameter:1
 tooling/grammar/goodbql-tree-sitter/test/highlight/units.goql:row:variable:parameter:1
 
 # A 'let' alone as what an aggregate of a view selects: the grammar of migrations leaves it without a color (107).

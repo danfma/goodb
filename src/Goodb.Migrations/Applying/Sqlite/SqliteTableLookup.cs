@@ -110,18 +110,9 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
             .Of(sql ?? string.Empty)
             .Columns.FirstOrDefault(x => SqliteNameComparer.Instance.Equals(x.Name, declared.Name));
 
-        IReadOnlyList<string> differences =
-            found?.Computed is null ? [ComputedColumnFindings.NotKept]
-            : found != declared
-                ?
-                [
-                    $"it is {SqliteTableGuard.Described(found)}, and not {SqliteTableGuard.Described(declared)}",
-                ]
-            : [];
-
         return new ComputedColumnFindings(Renderer.Quote(name), Renderer.Quote(column.Name))
         {
-            Differences = differences,
+            Differences = DifferencesBetween(found, declared),
         };
     }
 
@@ -171,4 +162,16 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
                     : $"A foreign key without a name is still on the kept column \"{column}\" of {table}: "
                         + "a rebuild of the table by hand removes it."
             );
+
+    private static IReadOnlyList<string> DifferencesBetween(
+        SqliteColumnFacts? found,
+        SqliteColumnFacts declared
+    ) =>
+        found?.Computed is null ? [ComputedColumnFindings.NotKept]
+        : found != declared
+            ?
+            [
+                $"it is {SqliteTableGuard.Described(found)}, and not {SqliteTableGuard.Described(declared)}",
+            ]
+        : [];
 }

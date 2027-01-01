@@ -143,11 +143,16 @@ extension Date {
   quarter: Int { (this.month + 2) / 3 }
 # ^ property
 #          ^ type.builtin
-  late: Bool @stored { this.month > 6 }
+}
+
+extension Offer {
+# <- keyword
+#         ^ type
+  late: Bool @stored { this.ends > 6 }
 # ^ property
 #       ^ type.builtin
 #             ^ attribute
-  label @stored { "a" }
+  label @stored { this.price }
 # ^ property
 #        ^ attribute
 }

@@ -436,7 +436,7 @@ internal sealed class SqliteTableDefinition
 
         return
             element.Take("as") && element.Expression() is { } expression && element.Take("stored")
-            ? expression
+            ? CoalesceText.Joined(expression, DatabaseName.Sqlite)
             : null;
     }
 

@@ -19,7 +19,7 @@ internal static class TableLowering
     /// a migration-rendered table is identical to a from-scratch one (SC-002, parity by construction).
     /// </summary>
     public static CreateTableStatement BuildCreateTable(
-        EntityModel entity,
+        EntityModel declared,
         string schema,
         NamingConvention convention,
         ReferenceTargets targets,
@@ -27,7 +27,7 @@ internal static class TableLowering
         DeclaredFunctions functions
     )
     {
-        entity = entity.WithKeptColumns();
+        var entity = declared.WithKeptColumns();
 
         var tableRef = EntityTables.Of(entity, schema, convention);
         var members = EntityColumns.ConstraintMembers(entity, targets, convention);

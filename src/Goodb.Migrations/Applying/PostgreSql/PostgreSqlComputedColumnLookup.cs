@@ -3,6 +3,7 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
@@ -99,7 +100,8 @@ internal sealed class PostgreSqlComputedColumnLookup(IDbSession session)
             differences.Add($"its collation is {found.Collation}, and not {declared.Collation}");
         }
 
-        // What PostgreSQL writes may be written otherwise once it has read it again, as that of an index may.
+        // What PostgreSQL writes may be written otherwise once it has read it again, as that of an index may. One COALESCE
+        // inside another is one chain.
         var isSame =
             declared.Expression == found.Expression
             || (await ReadAgainAsync(declared).ConfigureAwait(false)).Expression
@@ -118,7 +120,7 @@ internal sealed class PostgreSqlComputedColumnLookup(IDbSession session)
             MadeAsync(
                 copy,
                 x =>
-                    $"{Renderer.Quote(x.Name)} {read.Type} GENERATED ALWAYS AS ({read.Expression}) STORED",
+                    $"{Renderer.Quote(x.Name)} {read.Type} GENERATED ALWAYS AS ({CoalesceText.Joined(read.Expression, DatabaseName.PostgreSql)}) STORED",
                 column
             );
 

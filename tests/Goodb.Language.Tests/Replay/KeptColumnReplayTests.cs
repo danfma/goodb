@@ -76,12 +76,12 @@ public sealed class KeptColumnReplayTests
     [Test]
     public async Task A_renamed_module_is_renamed_in_the_expression()
     {
-        string[] renamed =
-        [
+        var renamed = new[]
+        {
             Created,
             "create module shop; create entity Item { id: Int @primary; code: String; folded: String @stored(app.fold(code)) }",
             "rename module app to base",
-        ];
+        };
 
         await Assert.That(Sql(renamed)).Contains("\"fold\"(");
 

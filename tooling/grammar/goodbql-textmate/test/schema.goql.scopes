@@ -143,13 +143,18 @@ extension Date {
 # ^ variable.other.property
 #          ^ storage.type
 #                 ^ variable.other
-  late: Bool @stored { this.month > 6 }
+}
+
+extension Offer {
+# <- keyword.control
+#         ^ entity.name.type
+  late: Bool @stored { this.ends > 6 }
 # ^ variable.other.property
 #            ^ punctuation.definition.annotation
 #             ^ entity.name.function.decorator
 #                      ^ variable.other
-  label @stored { "a" }
+  label @stored { this.price }
 # ^ variable.other.property
 #        ^ entity.name.function.decorator
-#                 ^ string.quoted.double
+#                 ^ variable.other
 }

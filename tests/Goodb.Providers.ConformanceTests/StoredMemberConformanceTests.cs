@@ -30,7 +30,7 @@ public sealed class StoredMemberConformanceTests
         var kept = new List<object?>();
         var told = new List<object?>();
 
-        (
+        var rows = new (
             int Id,
             string Code,
             DateTime? Paid,
@@ -38,12 +38,12 @@ public sealed class StoredMemberConformanceTests
             decimal? Discount,
             int Amount,
             string? Note
-        )[] rows =
-        [
+        )[]
+        {
             (1, "Ab", null, 10.25m, null, 1, null),
             (2, "aC", later, 10.25m, 0.50m, 11, "a note"),
             (3, "d", Noon.AddDays(-1), 3m, 3m, 40, ""),
-        ];
+        };
 
         foreach (var x in rows)
         {
@@ -79,7 +79,12 @@ public sealed class StoredMemberConformanceTests
         kept.Add(await session.PutPayment(5, "e", Noon, 8.5m, 2));
         told.Add(await session.PutReceipt(5, "e", Noon, 8.5m, 2));
 
-        NewPayment[] list = [new(6, "f", later, 1m, 6), new(7, "d", later, 99m, 7)];
+        var list = new[]
+        {
+            new NewPayment(6, "f", later, 1m, 6),
+            new NewPayment(7, "d", later, 99m, 7),
+        };
+
         await session.PutPayments(list);
         await session.PutReceipts(list);
 
@@ -113,6 +118,7 @@ public sealed class StoredMemberConformanceTests
             .IsTrue();
 
         await Assert.That(whole.Code).IsEqualTo("aC");
+
         await Assert
             .That((await session.GetAsync<Payment>(new PaymentKey(2)))!.Note)
             .IsEqualTo("a note");
