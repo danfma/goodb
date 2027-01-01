@@ -733,7 +733,7 @@ a `Guid` parameter is bound as. A constraint that already had one stays until yo
 that another tool stored in lower case is still another text.
 
 `now()` is an instant: it goes into a `DateTime`, or, assigned alone, into a `String` as the text each database writes
-it. Units also [compare and compute with it](queries.md#stdnow). On any other
+it. Units also [compare and compute with it](queries.md#now). On any other
 member, `Date` and `Time` included, it is a build error (`ORM058`; `ORM049` for a `LocalDateTime`).
 
 A reference takes the literals of the key it points to, and a custom scalar those of its base type.

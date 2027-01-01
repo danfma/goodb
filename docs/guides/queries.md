@@ -200,7 +200,7 @@ refuses a statement whose conditions are more than 1000 levels deep.
 | `x in [1, 2]`, `x not in ids` | Membership in a literal list or in a list parameter. |
 | `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
 | `at in zone "UTC"`, `at in zone tz` | [What the clocks of a time zone show](#the-day-of-an-instant) at a `DateTime`, a `LocalDateTime`. |
-| `now()` | [The instant by the clock of the database](#stdnow), a `DateTime`. |
+| `now()` | [The instant by the clock of the database](#now), a `DateTime`. |
 
 `where` may be repeated, and every clause applies:
 

@@ -53,7 +53,7 @@ const anchors = {
   "several-results-without-from": "shapes-joins-and-subqueries",
   "shape-query": "shapes-joins-and-subqueries",
   "sql-of-your-own": "advanced-units",
-  "stdnow": "queries",
+  "stdnow": "queries#now",
   "text": "queries#text-1",
   "text-1": "queries#text",
   "the-key-of-a-reference": "shapes-joins-and-subqueries",

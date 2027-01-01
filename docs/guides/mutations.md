@@ -259,7 +259,7 @@ command did not write: "Filled by the database: `id`. Filled by the schema: `cre
 - An `insert` assigns at least one member, also when the schema could fill all of them (`ORM059`).
 - A default stands for a member that is **left out**. An optional member that is assigned a
   [missing value](#writing-a-missing-value), `null` or a `Type?` parameter without a value, is stored as missing.
-- Every [`now()`](queries.md#stdnow) of one statement is the same instant.
+- Every [`now()`](queries.md#now) of one statement is the same instant.
 - A plain assignment to a `@generated` or `@concurrency` member is `ORM158`.
 
 ### Writing Over A Filled Value
