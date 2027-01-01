@@ -72,6 +72,7 @@ tests/Goodb.Providers.ConformanceTests/schema/value_casts.goql | g | variable | 
 tooling/grammar/goodbql-tree-sitter/test/highlight/units.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/tallies.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql | g | variable | variable.special
 
 # A 'let' written alone in 'select { ... }' or 'group { ... }': by its syntax it is a member of the row.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | c | variable.special | property
@@ -97,6 +98,8 @@ tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | row
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | sum_of | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | tags | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql | total | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql | large | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql | weight | variable.special | property
 
 # The word 'each' of 'sum(c.orders.each.total)' (#125) stands for each row; by its syntax it is a member.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | each | variable | property

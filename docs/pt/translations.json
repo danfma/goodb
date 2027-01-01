@@ -4,11 +4,11 @@
     "code": "0216dc83ec44c9fbac1ca9b16d37eccb615494d97d849a950fbebd9ea614ae07"
   },
   "guides/advanced-units.md": {
-    "source": "604ee57ac45125e22782fcc456745fa74b649436dc282772cb03d042856afed6",
+    "source": "0b469ca648c9a50f5a29ad976202a3594acc90a6988e57ce51a7340c8f784661",
     "code": "352132590b43bcd26e5a52e741f13de9a27c9cf1273062cfbe7d1c15941b36d8"
   },
   "guides/custom-types-and-database-features.md": {
-    "source": "3a08b69bb1dbcc278b26c1eb6612e0595bd04104fd0246b944bc55e6d0a031d4",
+    "source": "b4c65803cb0a448052bbff0f8eade6ccdc6f090715b33e1ee3d5d8c66dc6230f",
     "code": "0aca40a0e019ec5ed5df33bd24e1a0b1cd422fcf2fff457df2bcd273f1907b98"
   },
   "guides/existing-databases.md": {
@@ -32,7 +32,7 @@
     "code": "1278f220343df990bc17dd13662f3d8b29e258d2fb720d52b601e7b61fa68555"
   },
   "guides/mutations.md": {
-    "source": "c331be2c9f7bffbceda9261697197d08c63c87050c7e22d8ec71badd173b4143",
+    "source": "594ca9303ec4e199ad0a7cd28c64f97cb0041118d1d5095962d810d357ffd6de",
     "code": "a94384912e7ce4075e46818e993170dd0d005daf83a0c11606a834c947d40c13"
   },
   "guides/naming-and-generated-code.md": {
@@ -44,8 +44,8 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "502dab2b17bc05cb53fa39a79cd10ddf22c4c6c03ae918626d24d09adedbb763",
-    "code": "d315138571f8f939919da9eff3735049ecfdecb39effda8bdb25845b883a0db2"
+    "source": "4bf31d99324db4206da9e2f1b8db4999d77652d9f55ff6904fc02bb085239655",
+    "code": "6090f84150c89dcff6ae1b3d141d983391e222512509745b900f0f4353ed7670"
   },
   "guides/references-and-collections.md": {
     "source": "8bad27789a2c6d24478b5d472fc30ac4b95dd9e99e11093c298160e7ba53f710",

@@ -22,6 +22,32 @@ tests/Goodb.Providers.ConformanceTests/schema/library.goql:count:value:variable:
 tests/Goodb.Providers.ConformanceTests/schema/library.goql:pages:value:variable:1
 tests/Goodb.Providers.ConformanceTests/schema/tallies.goql:asked:value:variable:4
 
+# A name after the '?' of a choice whose other branch is 'null' (113), as above.
+tests/Goodb.Providers.ConformanceTests/schema/column_types.goql:wanted:value:variable:2
+tests/Goodb.Providers.ConformanceTests/schema/column_types.goql:email:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:value:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:text:value:variable:3
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:code:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:letter:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:tiny:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:small:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:whole:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:large:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:single:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:real:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:price:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:flag:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:token:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:instant:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:wall:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:day:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:hour:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:document:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:exact:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:keep:value:variable:1
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:wanted:value:variable:2
+tests/Goodb.Providers.ConformanceTests/schema/null_branches.goql:other:value:variable:1
+
 # A name after 'in' that a 'let' gave: TextMate takes it for a member that is a collection of values.
 tests/Goodb.Providers.ConformanceTests/schema/items.goql:written:value:property:1
 
