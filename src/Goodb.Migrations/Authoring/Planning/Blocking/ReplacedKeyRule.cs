@@ -34,19 +34,17 @@ internal static class ReplacedKeyRule
             .Concat(match.LeftBehind)
             .ToDictionary(x => x.QualifiedName);
 
-        return from pair in match.Pairs
+        var replaced =
+            from pair in match.Pairs
             where pair.IsRestored && !pair.IsDeclaredWhole
             from column in pair.Kept!.References
             where column.Target is { Entity: not null }
             let member = pair.Difference.GoneMembers.FirstOrDefault(x => x.Name == column.Member)
-            where
-                member is not null
-                && !ColumnAlteration.Allows(
-                    column,
-                    member,
-                    pair.Source,
-                    given.GetValueOrDefault(QualifiedEntityName.Parse(column.Target!.Entity!))
-                )
+            where member is not null
+            let target = given.GetValueOrDefault(QualifiedEntityName.Parse(column.Target!.Entity!))
+            where !ColumnAlteration.Allows(column, member, pair.Source, target)
             select (pair, column);
+
+        return replaced;
     }
 }
