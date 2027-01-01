@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -174,6 +175,77 @@ public sealed class ModuleReferenceFeatureTests
         await Assert
             .That(Problems(template, "module app\n" + extends).Select(x => x.Id).Distinct())
             .IsEquivalentTo(["ORM356"]);
+    }
+
+    // #417: the base is right, so the module that lacks the value is named, and the place is where the base is extended.
+    [Test]
+    [Arguments(
+        "trait Isolated { tenant_id: Uuid; rules { postgres::policy(tenant_id == session.tenant_id) } }"
+    )]
+    [Arguments("trait Isolated { tenant_id: Uuid @default(session.tenant_id) }")]
+    [Arguments("abstract entity Isolated { tenant_id: Uuid @default(session.tenant_id) }")]
+    [Arguments(
+        "trait Held { tenant_id: Uuid @default(session.tenant_id) }\ntrait Isolated extending Held { }"
+    )]
+    public async Task A_session_value_that_a_module_lacks_is_told_where_it_extends_the_base(
+        string isolated
+    )
+    {
+        var told = Problems(
+            "module platform\nsession tenant_id: Uuid\n" + isolated,
+            "module app\nentity Plain { id: Int @primary }\n"
+                + "entity Note extending platform.Isolated { id: Int @primary }\n"
+                + "entity Task extending\n  platform.Isolated { id: Int @primary }"
+        );
+
+        await Assert
+            .That(told.Select(x => x.GetMessage(CultureInfo.InvariantCulture)).Distinct())
+            .IsEquivalentTo(["'session.tenant_id' is not a session value of module 'app'"]);
+
+        await Assert
+            .That(
+                told.Select(x => x.Location.GetLineSpan())
+                    .Select(x => (x.Path, x.StartLinePosition))
+            )
+            .IsEquivalentTo([
+                ("schema/app1.goql", new LinePosition(2, 22)),
+                ("schema/app1.goql", new LinePosition(4, 2)),
+            ]);
+    }
+
+    // A template of the module itself that extends the other one is what lacks the value, and is told once.
+    [Test]
+    public async Task A_template_between_the_two_modules_is_what_lacks_the_session_value()
+    {
+        var told = Problems(
+            "module platform\nsession tenant_id: Uuid\ntrait Isolated { tenant_id: Uuid @default(session.tenant_id) }",
+            "module app\nabstract entity Held extending platform.Isolated { id: Int @primary }\n"
+                + "entity Note extending Held { }\nentity Task extending Held { }"
+        );
+
+        await Assert.That(told.Select(x => x.Id)).IsEquivalentTo(["ORM356"]);
+
+        await Assert
+            .That(told.Single().Location.GetLineSpan().StartLinePosition)
+            .IsEqualTo(new LinePosition(1, 31));
+    }
+
+    // The module of the base lacks it too, so the base is wrong where it is written.
+    [Test]
+    public async Task A_base_that_reads_a_value_of_no_module_is_told_where_it_is_written()
+    {
+        var told = Problems(
+            "module app\ntrait Isolated { tenant_id: Uuid @default(session.tenant_id) }",
+            "module app\nentity Note extending Isolated { id: Int @primary }"
+        );
+
+        await Assert
+            .That(told.Select(x => x.Location.GetLineSpan().Path).Distinct())
+            .IsEquivalentTo(["schema/app0.goql"]);
+
+        await Assert
+            .That(told[0].GetMessage(CultureInfo.InvariantCulture))
+            .IsEqualTo("'session.tenant_id' is not a session value of module 'app'");
     }
 
     [Test]

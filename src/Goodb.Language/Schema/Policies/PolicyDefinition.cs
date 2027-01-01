@@ -150,13 +150,12 @@ internal static class PolicyDefinition
     /// </summary>
     public static SqlExpr? Condition(
         PolicyModel policy,
-        string entity,
+        EntityModel entity,
         IReadOnlyList<PropertyModel> members,
         NamingConvention convention,
         IReadOnlyList<SessionValueModel> sessions,
         TargetDatabase database,
-        List<DiagnosticInfo> diagnostics,
-        EntityModel? declaring = null
+        List<DiagnosticInfo> diagnostics
     )
     {
         if (!policy.IsOfRoles && !Reads(policy))
@@ -164,7 +163,7 @@ internal static class PolicyDefinition
             diagnostics.Add(
                 Invalid(
                     policy.Location,
-                    $"the policy of '{entity}' reads no session value; a session without values could not be "
+                    $"the policy of '{entity.Name}' reads no session value; a session without values could not be "
                         + "refused, so write it with 'session.name', as a 'check', or for a role with 'to:'"
                 )
             );
@@ -174,13 +173,13 @@ internal static class PolicyDefinition
 
         return CheckDefinition.ConditionOfPolicy(
             policy,
-            entity,
+            entity.Name,
             members,
             convention,
-            value => Read(value, sessions, diagnostics),
+            value => Read(value, entity, sessions, diagnostics),
             database,
             diagnostics,
-            declaring
+            entity
         );
     }
 
@@ -202,7 +201,7 @@ internal static class PolicyDefinition
         NamingConvention convention,
         IReadOnlyList<SessionValueModel> sessions
     ) =>
-        Condition(policy, entity.Name, members, convention, sessions, TargetDatabase.PostgreSql, [])
+        Condition(policy, entity, members, convention, sessions, TargetDatabase.PostgreSql, [])
         ?? (SqlExpr?)NoRow(sessions)
         ?? throw new System.InvalidOperationException(
             $"A policy of entity '{entity.Name}' reached the emitters without a valid condition."
@@ -210,19 +209,14 @@ internal static class PolicyDefinition
 
     private static Operand? Read(
         SessionExpression value,
+        EntityModel entity,
         IReadOnlyList<SessionValueModel> sessions,
         List<DiagnosticInfo> diagnostics
     )
     {
         if (sessions.FirstOrDefault(x => x.Name == value.Name) is not { } declared)
         {
-            diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.UnknownSessionValue,
-                    value.Location,
-                    new EquatableArray<string>([value.Name, "the module of the schema"])
-                )
-            );
+            diagnostics.Add(UnknownSessionValue.Of(entity, value.Name, value.Location));
 
             return null;
         }

@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -114,11 +115,7 @@ internal static class FilledMemberRules
 
         if (value.Session is { } name && sessions.All(x => x.Name != name))
         {
-            yield return new DiagnosticInfo(
-                DiagnosticDescriptors.UnknownSessionValue,
-                value.Location,
-                new EquatableArray<string>([name, "the module of the schema"])
-            );
+            yield return UnknownSessionValue.Of(entity, name, value.Location);
 
             yield break;
         }

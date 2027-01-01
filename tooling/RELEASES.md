@@ -174,6 +174,12 @@
      `UPDATE` on PostgreSQL. On SQLite a database that ran the file has the smaller `CHECK` already, and a new one the larger, so take away the
      constraint and add it: `ALTER TABLE "app.booking" DROP CONSTRAINT "booking_room_size"`, and then `ADD CONSTRAINT` with the new size.
 
+### Fixed — `ORM356` names the module that lacks the session value (#417)
+
+- A policy or a `@default(session.x)` that comes from a `trait` or an `abstract entity` of another module is told where the entity
+  extends it, with the module that has to declare the `session`. Before, it stood at the base, which is right, and said "module 'the module
+  of the schema'". A replayed migration names the module too.
+
 ### Migrations — every command takes the options of a project (#417)
 
 - `baseline`, `mark`, `script`, `lock` and `rebase` take `--project`, `--no-build`, `--configuration` and `--framework`, as `create`, `apply`

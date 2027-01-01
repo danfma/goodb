@@ -496,6 +496,7 @@ internal sealed class SchemaLinker
             // The table of a collection is of its owner's file alone.
             Collections = new([]),
             NameLocation = null,
+            InheritedSessionReads = new([]),
             Properties = new EquatableArray<PropertyModel>([
                 .. entity.Properties.Select(x =>
                     x with

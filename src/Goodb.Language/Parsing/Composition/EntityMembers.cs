@@ -25,6 +25,9 @@ internal sealed class EntityMembers
 
     public List<IndexModel> Indexes { get; } = [];
 
+    /// <summary>What it reads of the session by the bases of other modules (041).</summary>
+    public List<InheritedSessionReads> InheritedSessionReads { get; } = [];
+
     /// <summary>The reports of its old forms, which wait for the entity to be whole.</summary>
     public List<System.Action<System.Func<ConstraintModel, bool>>> Reports { get; } = [];
 

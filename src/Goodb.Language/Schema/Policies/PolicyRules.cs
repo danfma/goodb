@@ -46,13 +46,12 @@ internal static class PolicyRules
         {
             PolicyDefinition.Condition(
                 policy,
-                entity.Name,
+                entity,
                 members,
                 convention,
                 sessions,
                 database,
-                problems,
-                entity
+                problems
             );
         }
 

@@ -49,11 +49,7 @@ internal static class SessionRules
             .Properties.Where(x =>
                 x.Default?.Session is { } read && sessions.All(y => y.Name != read)
             )
-            .Select(x => new DiagnosticInfo(
-                DiagnosticDescriptors.UnknownSessionValue,
-                x.Default!.Location,
-                new EquatableArray<string>([x.Default.Session!, "the module at this statement"])
-            ));
+            .Select(x => UnknownSessionValue.Of(entity, x.Default!.Session!, x.Default.Location));
 
         return
         [

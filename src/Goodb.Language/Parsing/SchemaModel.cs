@@ -275,6 +275,9 @@ internal sealed record EntityModel(
     /// <summary>The policies it declares and inherits (041), which are one policy in the database.</summary>
     public EquatableArray<PolicyModel> Policies { get; init; } = new([]);
 
+    /// <summary>What it reads of the session by extending the bases of other modules (041).</summary>
+    public EquatableArray<InheritedSessionReads> InheritedSessionReads { get; init; } = new([]);
+
     /// <summary>The module that declares it (049); null where the entities of one module stand alone.</summary>
     public string? Module { get; init; }
 
