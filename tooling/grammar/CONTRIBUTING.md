@@ -35,6 +35,12 @@ Where the `;` before a `sql` block is missing, the tree-sitter grammar goes on w
 still read as SQL. The compiler reports it. A block written where no statement can stand, as inside the braces of an
 entity, or one that names an unknown database, is an error here, and its body may be read as GoodbQL.
 
+## Line ends
+
+Where an item ends is decided by the compiler (`ItemEnd`), and by `src/scanner.c` of each grammar. The examples are listed once, in
+`tests/Goodb.Language.Tests/LineEnds/line-end-cases.json`: `validate-grammar.sh` holds each text to the tree of what it means, and each
+refused one to an error. A new continuation is added as [the page of the language](../../contributing/language.md) says.
+
 ## When to Update the Grammar
 
 Update the grammar whenever new syntax is added to GoodbQL (new keywords, constructs, expression forms, etc.).

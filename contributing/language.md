@@ -31,6 +31,24 @@ front end reaches the generator, the tool and the language server is in [the arc
 - The text in quotes keeps the line ends of its file. What compares or hashes texts reads CRLF as LF
   (`LineEnds.AsLineFeeds`).
 
+## Where an item ends
+
+- `ItemEnd` owns it, in schemas and in migrations. `ItemEnd.After` says what stands after an item (a `;`, its end, a comma, the
+  cursor, or something on the same line), and a parser acts on the answer: `TokenStream.EndsItem` for declarations, members, rules and
+  changes, and the `End…` methods of `UnitParser` and `ReadEntityChanges` of `MigrationParser` for what has an answer of its own to
+  the same line. No parser compares lines: it asks `ItemEnd` or `TokenStream.StartsNewLine`
+  ([090](../specs/090-line-ends/spec.md)).
+- A word that begins a declaration is a line of `DeclarationWords`, and one that begins a statement or a change of a migration a
+  line of `MigrationWords`. Recovery from an error, the words after `module` and `scalar`, and the missing `;` go by them.
+- **A new continuation**, which is what goes on with an item from the next line, is read by the parser of that item before it asks for
+  the end: an operator in `ExpressionParser`, an annotation or `by (` in the reader of members, a clause in `UnitParser`. The grammars cannot
+  do that, as their scanner decides at the new line: add it to `is_operator_continuation`, `starts_word_operator_continuation` or
+  `starts_command_continuation`, or to the marks under `MEMBER_LINE_END`, in the `src/scanner.c` of **both** grammars.
+- Each form is a case of `tests/Goodb.Language.Tests/LineEnds/line-end-cases.json`: a text with another that means the same, or with the code
+  that refuses it. The tests of the compiler and `tooling/grammar/validate-grammar.sh` read the one list. `"grammars": "take"`
+  is for what the grammars read on purpose and the compiler refuses.
+- After a clause of a query and after a command of a mutation more than one `;` is taken. Anywhere else the second is an error.
+
 ## Words and forms
 
 - A new word is contextual: it is a word only where the grammar expects it, and stays free as the name of a member, a

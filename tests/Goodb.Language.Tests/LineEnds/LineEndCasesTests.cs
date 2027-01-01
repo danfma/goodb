@@ -48,6 +48,20 @@ public sealed class LineEndCasesTests
         await Assert.That(cases.GroupBy(x => x.Name).Where(x => x.Count() > 1)).IsEmpty();
     }
 
+    // The names of a file are read before its declarations, by the same words: 'entity' is no name of the scalar.
+    [Test]
+    public async Task A_scalar_without_a_name_takes_no_declaration_below_it()
+    {
+        var read = ReadSchema("module app\nalias X = A\nscalar\nentity A { id: Int @primary }");
+        var names = FileDeclarations.Read(
+            "app.goql",
+            "module app\nscalar\nentity A { id: Int @primary }"
+        );
+
+        await Assert.That(read.Codes).IsEquivalentTo(["ORM001"]);
+        await Assert.That(names.Named.Select(x => x.Name)).IsEquivalentTo(["A"]);
+    }
+
     public static IEnumerable<LineEndCase> Taken() => Cases().Where(x => x.Means is not null);
 
     public static IEnumerable<LineEndCase> Refused() => Cases().Where(x => x.Refused is not null);

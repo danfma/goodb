@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed — the editors read each end of an item that the build takes (090, #114)
+
+- The Tree-sitter grammars showed an error on three texts that build: a `;` after a clause of a query, as in `from i in Item; where …`;
+  `postgres` and `::policy(…)` on two lines; and a field named `true` or `false`, as in `select w { a = w.id; true = w.set }`. Two `;`
+  after a command of a mutation are read too. The TextMate grammars color such a field as a field.
+- What the compiler takes, its SQL and its C# are the same. A `scalar` without a name above an `entity` no longer says that the entity
+  does not exist where an `alias` names it.
+
 ### Language — a `unique` with and one without `distinct_nulls: false` over the same members is a warning (#373)
 
 - `unique(hall, code)` beside `unique(hall, code, distinct_nulls: false)` is `ORM705`, at the one without the argument, and names the
