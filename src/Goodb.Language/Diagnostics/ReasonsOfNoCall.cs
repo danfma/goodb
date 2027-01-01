@@ -40,6 +40,16 @@ internal static class ReasonsOfNoCall
     /// <summary>Of a function alone in a query (110).</summary>
     public const string QueryOnlyReads = "a query only reads; call it in a mutation";
 
+    /// <summary>
+    /// Of <c>datetime</c> in a rule of the schema, whose result would change with the rules of a time zone (109).
+    /// </summary>
+    /// <param name="written">The function as it is written.</param>
+    public static string RulesOfZonesChange(string written) =>
+        $"'{written}' is not taken in a rule of the schema, as a check, a policy or an index; {StoreTheInstant}";
+
+    /// <summary>What to write where <c>datetime</c> is not taken (109).</summary>
+    public const string StoreTheInstant = "store the instant in a member";
+
     /// <summary>Of a view, for a function that is written in GoodbQL (103).</summary>
     public const string ViewKeepsNoBody =
         "its body is written in GoodbQL, and a change of it would change the view with no migration that says so; write the expression in the view";

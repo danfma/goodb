@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
@@ -115,6 +116,11 @@ internal sealed record IndexCall(IndexExpression? Expression, string? Problem)
         if (LanguageFunctions.Find(call.Name) is not { } function)
         {
             return Refused(LanguageFunctions.Unknown(call.Name));
+        }
+
+        if (function == LanguageFunctions.InstantOfPlace)
+        {
+            return Refused(ReasonsOfNoCall.RulesOfZonesChange(call.Written));
         }
 
         if (function is not { MayBeIndexKey: true, Text: { } text })

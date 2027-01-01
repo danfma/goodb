@@ -62,17 +62,93 @@ internal sealed class MomentTranslator(PredicateScope scope, PredicateTranslator
             return null;
         }
 
-        // A constant is already held to the names of IANA.
-        var isJudged = scope.ConstantText(zone) is not null || scope.TryJudgeZoneBeforeSend(zone);
-
         return new Operand(
-            new InZoneExpr(instant.Sql, zone.Sql, isJudged),
+            new InZoneExpr(instant.Sql, zone.Sql, IsJudged(zone)),
             GoodbType.From("LocalDateTime")
         )
         {
             Absence = instant.Absence | zone.Absence,
         };
     }
+
+    /// <summary>The instant at which the clocks of a zone show a date and a time; missing where any of them is (109).</summary>
+    public Operand? InstantOfPlace(FunctionExpression call)
+    {
+        var day = Part(call, 0, MethodCatalog.MomentMember("date")!);
+        var time = Part(call, 1, MethodCatalog.MomentMember("time")!);
+        var zone = Zone(call.Arguments[2]);
+
+        if (day is null || time is null || zone is null)
+        {
+            return null;
+        }
+
+        return new Operand(
+            new InstantOfPlaceExpr(day.Sql, time.Sql, zone.Sql, IsJudged(zone)),
+            LanguageFunctions.InstantOfPlace.Result
+        )
+        {
+            Absence = day.Absence | time.Absence | zone.Absence,
+        };
+    }
+
+    // The day or the time, which has the type of the member of a LocalDateTime that gives it.
+    private Operand? Part(FunctionExpression call, int place, MethodShape member)
+    {
+        var written = call.Arguments[place];
+        var type = GoodbType.From(member.Result!);
+
+        // It stays in the SQL, which then says its type.
+        if (InText(written, type) is { } sql)
+        {
+            return new Operand(sql, type) { IsLiteral = true };
+        }
+
+        if (expressions.Translate(written, type) is not { } value)
+        {
+            return null;
+        }
+
+        if (value.Type == type)
+        {
+            return value;
+        }
+
+        var advice = value.Type.Name switch
+        {
+            "DateTime" => $"; write '({PathOf(written)} in zone tz).{member.Name}', with the zone that is meant",
+            "LocalDateTime" => $"; write '.{member.Name}' after it",
+            _ => string.Empty,
+        };
+
+        scope.Invalid(
+            written.Location,
+            $"'{call.Written}' takes a {type} as its {(place == 0 ? "first" : "second")} argument, not a {value.TypeName}{advice}"
+        );
+
+        return null;
+    }
+
+    private static SqlExpr? InText(Expression written, GoodbType type) =>
+        written.Unwrapped is not LiteralExpression { Kind: LiteralKind.Text } literal ? null
+        : type.Name == "Date"
+            ? DateLiteral.TryParse(literal.Text, out var date)
+                ? new DateExpr(date)
+                : null
+        : TimeLiteral.TryParse(literal.Text, out var ticks) ? new TimeExpr(ticks)
+        : null;
+
+    private static string PathOf(Expression written) =>
+        written.Unwrapped switch
+        {
+            NameExpression name => name.Path,
+            ParameterExpression parameter => parameter.Name,
+            _ => "…",
+        };
+
+    // A constant is already held to the names of IANA.
+    private bool IsJudged(Operand zone) =>
+        scope.ConstantText(zone) is not null || scope.TryJudgeZoneBeforeSend(zone);
 
     private Operand? Zone(Expression written)
     {

@@ -36,6 +36,21 @@ internal static class WallClockFunctions
                 );
             }
         );
+
+        Create(
+            connection,
+            "goodb_instant",
+            arguments: 3,
+            static texts =>
+            {
+                var day = StoredText.ReadDay(texts[0]);
+                var time = StoredText.ReadTime(texts[1]);
+
+                return StoredText.Moment(
+                    UtcInstant.FromStored(PlaceInstant.Of(day, time, ZoneNames.Find(texts[2])))
+                );
+            }
+        );
     }
 
     private static void Create(

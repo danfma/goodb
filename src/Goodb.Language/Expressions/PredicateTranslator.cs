@@ -595,6 +595,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             {
                 Input = call.Written + "()",
             },
+            _ when function == LanguageFunctions.InstantOfPlace => Moments.InstantOfPlace(call),
             _ => throw new System.InvalidOperationException(
                 $"'{function.Name}' is a function of the language that is not translated."
             ),
@@ -614,7 +615,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             0 => "no argument",
             1 => "one argument",
-            _ => "two arguments",
+            2 => "two arguments",
+            _ => "three arguments",
         };
 
         scope.Invalid(

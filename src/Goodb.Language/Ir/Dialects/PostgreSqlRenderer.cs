@@ -955,6 +955,27 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + (inZone.IsZoneJudged ? zone : ReadOnce(inZone.Zone, zone, NameOrRefused))
         + ")";
 
+    // PostgreSQL takes the later of the two instants where the clocks skip the time or show it twice, and keeps 'infinity'.
+    protected override string RenderInstantOfPlace(
+        InstantOfPlaceExpr instant,
+        string day,
+        string time,
+        string zone
+    ) =>
+        "(("
+        + OfKnownType(day, instant.Day, "date")
+        + " + "
+        + OfKnownType(time, instant.Time, "time")
+        + ") AT TIME ZONE "
+        + (instant.IsZoneJudged ? zone : NameOrRefused(zone))
+        + ")";
+
+    // PostgreSQL picks '+' by the types of its sides, and a parameter, or what is computed of some, may have none.
+    private static string OfKnownType(string sql, SqlExpr value, string type) =>
+        value is ColumnExpr or DateExpr or TimeExpr or MomentPartExpr
+            ? sql
+            : "CAST(" + sql + " AS " + type + ")";
+
     // A date and a whole number of days are a date, and 'infinity' stays what it is.
     protected override string RenderUtcMidnight(string day, int days)
     {

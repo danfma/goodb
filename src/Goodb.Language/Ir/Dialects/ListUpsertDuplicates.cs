@@ -166,6 +166,9 @@ internal static class ListUpsertDuplicates
                 || (t.Argument is not null && HasCallOrScalar(t.Argument)),
             MomentPartExpr m => HasCallOrScalar(m.Moment),
             InZoneExpr z => HasCallOrScalar(z.Instant) || HasCallOrScalar(z.Zone),
+            InstantOfPlaceExpr i => HasCallOrScalar(i.Day)
+                || HasCallOrScalar(i.Time)
+                || HasCallOrScalar(i.Zone),
             UtcMidnightExpr m => HasCallOrScalar(m.Day),
             LikeExpr l => HasCallOrScalar(l.Text),
             CaseExpr c => HasCallOrScalar(c.Condition)

@@ -717,6 +717,13 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string RenderInZone(InZoneExpr inZone, string instant, string zone) =>
         "goodb_in_zone(" + instant + ", " + zone + ")";
 
+    protected override string RenderInstantOfPlace(
+        InstantOfPlaceExpr instant,
+        string day,
+        string time,
+        string zone
+    ) => "goodb_instant(" + day + ", " + time + ", " + zone + ")";
+
     // A day is the start of the texts of its instants, so it comes before all of them. SQLite counts no day after the
     // last of the calendar and gives NULL, for which the last instant stands; before the first there is one.
     protected override string RenderUtcMidnight(string day, int days) =>

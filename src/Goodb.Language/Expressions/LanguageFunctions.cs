@@ -87,6 +87,15 @@ internal static class LanguageFunctions
             MayBeIndexKey = true,
         };
 
+    /// <summary>The instant at which the clocks of a place show a date and a time (109).</summary>
+    public static LanguageFunction InstantOfPlace { get; } =
+        new(
+            "datetime",
+            [new("day", "Date"), new("time", "Time"), new("zone", "String")],
+            GoodbType.DateTime,
+            "The instant at which the clocks of a time zone show a date and a time. One that they skip, or show twice, is the later of the two instants."
+        );
+
     public static IReadOnlyList<LanguageFunction> All { get; } =
     [
         OfText(
@@ -122,6 +131,7 @@ internal static class LanguageFunctions
         ),
         HasKey,
         Now,
+        InstantOfPlace,
     ];
 
     /// <summary>The function that took the place of a method, or null; that of <c>Contains</c> depends on the type.</summary>

@@ -411,6 +411,12 @@ internal static class StatementTables
                 VisitExpr(z.Zone, tables);
                 break;
 
+            case InstantOfPlaceExpr i:
+                VisitExpr(i.Day, tables);
+                VisitExpr(i.Time, tables);
+                VisitExpr(i.Zone, tables);
+                break;
+
             case UtcMidnightExpr m:
                 VisitExpr(m.Day, tables);
                 break;

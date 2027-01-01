@@ -88,6 +88,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>The literal that stands for a constant where nothing is bound.</summary>
     protected abstract string WrittenLiteral(SqlBind bind);
 
+    private string WrittenLiteral(ConstantInput constant, string type) =>
+        WrittenLiteral(new SqlBind(constant, GoodbType.From(type), Guards: []));
+
     public string CreateView(
         TableRef view,
         IReadOnlyList<string> columns,
@@ -2050,6 +2053,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 RenderExpr(z.Instant, numbered),
                 RenderExpr(z.Zone, numbered)
             ),
+            InstantOfPlaceExpr i => RenderInstantOfPlace(
+                i,
+                RenderExpr(i.Day, numbered),
+                RenderExpr(i.Time, numbered),
+                RenderExpr(i.Zone, numbered)
+            ),
+            DateExpr d => WrittenLiteral(new DateConstant(d.Date), "Date"),
+            TimeExpr t => WrittenLiteral(new TimeConstant(t.Ticks), "Time"),
             UtcMidnightExpr m => RenderUtcMidnight(RenderExpr(m.Day, numbered), m.Days),
             NotTrueExpr n => "(" + RenderExpr(n.Condition, numbered) + ") IS NOT TRUE",
             RowNumberExpr r => "row_number() OVER ("
@@ -2175,6 +2186,18 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <param name="instant">The instant.</param>
     /// <param name="zone">The name of the zone.</param>
     protected abstract string RenderInZone(InZoneExpr inZone, string instant, string zone);
+
+    /// <summary>Writes the instant at which the clocks of a zone show a date and a time, all already written (109).</summary>
+    /// <param name="instant">What is written, which says of what kind each part is.</param>
+    /// <param name="day">The date.</param>
+    /// <param name="time">The time of day.</param>
+    /// <param name="zone">The name of the zone.</param>
+    protected abstract string RenderInstantOfPlace(
+        InstantOfPlaceExpr instant,
+        string day,
+        string time,
+        string zone
+    );
 
     /// <summary>Writes the instant at which a day begins in UTC, as a column of instants holds it (093).</summary>
     /// <param name="day">The day that it is counted from, already written.</param>

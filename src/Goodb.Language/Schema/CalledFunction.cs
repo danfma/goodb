@@ -40,6 +40,12 @@ internal sealed record CalledFunction(DatabaseFunction? Function, string? Proble
             );
         }
 
+        // An index has told a call of the language from one of the module before, so that this is of a default.
+        if (declared is null && !call.UsesColons && call.Name == LanguageFunctions.InstantOfPlace.Name)
+        {
+            return Refused($"'{call.Name}' gives no default; {ReasonsOfNoCall.StoreTheInstant}");
+        }
+
         // 'postgres' and 'sqlite' name a database, which no module is.
         if (call.UsesColons && DatabaseName.Named(call.Library!) is not null)
         {

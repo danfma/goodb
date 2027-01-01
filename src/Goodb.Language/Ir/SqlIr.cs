@@ -709,10 +709,10 @@ internal sealed record PolicyDef(string Name, SqlExpr Condition, bool HoldsEvery
 /// <summary>The number one, as a value of <paramref name="Type"/>.</summary>
 internal sealed record OneExpr(GoodbType Type) : SqlExpr;
 
-/// <summary>A date written in a check.</summary>
+/// <summary>A date written in a check, or as the day of an <see cref="InstantOfPlaceExpr"/>.</summary>
 internal sealed record DateExpr(System.DateTime Date) : SqlExpr;
 
-/// <summary>A time of day written in a check.</summary>
+/// <summary>A time of day written in a check, or as the time of an <see cref="InstantOfPlaceExpr"/>.</summary>
 internal sealed record TimeExpr(long Ticks) : SqlExpr;
 
 /// <summary>A comparison of two operands of type <paramref name="Type"/>.</summary>
@@ -963,6 +963,21 @@ internal sealed record MomentPartExpr(SqlExpr Moment, MomentPart Part) : SqlExpr
 /// column, is guarded in the SQL where the database would read another text than a name.
 /// </param>
 internal sealed record InZoneExpr(SqlExpr Instant, SqlExpr Zone, bool IsZoneJudged) : SqlExpr;
+
+/// <summary>
+/// The instant at which the clocks of a time zone show a date and a time (109). One that they never show, or show twice,
+/// is the later of the two instants that the offsets before and after the change give.
+/// </summary>
+/// <param name="Day">The date.</param>
+/// <param name="Time">The time of day.</param>
+/// <param name="Zone">The name of the zone.</param>
+/// <param name="IsZoneJudged">As that of an <see cref="InZoneExpr"/>.</param>
+internal sealed record InstantOfPlaceExpr(
+    SqlExpr Day,
+    SqlExpr Time,
+    SqlExpr Zone,
+    bool IsZoneJudged
+) : SqlExpr;
 
 /// <summary>
 /// The instant at which the day <paramref name="Days"/> after <paramref name="Day"/> begins in UTC (093), in the form
