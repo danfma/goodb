@@ -199,6 +199,7 @@ recusa uma instrução cujas condições passem de 1000 níveis de profundidade.
 | `x in [1, 2]`, `x not in ids` | Pertinência em uma lista literal ou em um parâmetro de lista. |
 | `"text"`, `42`, `1.5`, `true` | Literais. Texto aceita `\"`, `\\`, `\n`, `\r` e `\t`. |
 | `at in zone "UTC"`, `at in zone tz` | [O que os relógios de um fuso horário mostram](#o-dia-de-um-instante) em um `DateTime`, um `LocalDateTime`. |
+| `datetime(day, "00:00", tz)` | [O instante de uma data e de uma hora de um lugar](#o-instante-de-uma-data-e-de-uma-hora), um `DateTime`. |
 | `std::now()` | [O instante pelo relógio do banco](#stdnow), um `DateTime`. |
 
 `where` pode ser repetido, e toda cláusula se aplica:
@@ -402,52 +403,75 @@ coluna, como `s.shop.tz ?? tz`, não tem.
 Um fuso que o banco não conhece é recusado mesmo que nenhuma linha esteja perto do dia, quando o fuso é o mesmo em todas as linhas. Um
 nome errado em uma coluna (`in zone s.zone`) só é recusado se a linha dele estiver entre as que os limites deixam.
 
-Para não ler mais do que o dia, calcule em C# os dois instantes em que ele começa e termina, e compare a coluna com eles:
+Para não ler mais do que o dia, compare a coluna com [os dois instantes em que ele começa e termina](#o-instante-de-uma-data-e-de-uma-hora).
+
+### O instante de uma data e de uma hora
+
+`datetime(day, time, zone)` faz o caminho de volta: de uma data e uma hora de um lugar para o instante, um `DateTime`. O dia é um
+`Date`, a hora um `Time` e o fuso um `String`, cada um um literal, um parâmetro, um valor da sessão, um membro ou o que é
+calculado a partir deles. O começo de um dia é a sua meia-noite:
 
 <!-- example:goql
-entity Sale {
+entity Tenant {
   id: Uuid @primary;
-  sold_at: DateTime;
-  amount: Decimal;
+  tz: String;
 }
--->
-```goql
-query sales_between(begins: DateTime, ends: DateTime) {
-  from s in Sale
-  where s.sold_at >= begins && s.sold_at < ends
-  select s
-}
-```
 
-```csharp
-var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
-var day = new DateTime(2026, 1, 15);
-
-var sales = await session.SalesBetween(
-    TimeZoneInfo.ConvertTimeToUtc(day, zone),
-    TimeZoneInfo.ConvertTimeToUtc(day.AddDays(1), zone));
-```
-
-`ConvertTimeToUtc` lança uma exceção onde os relógios pulam a meia-noite, como acontecia em São Paulo no primeiro dia do horário de verão.
-
-**Um fim exclusivo não se filtra pelo dia.** Quando uma linha diz até quando vale, e o fim do dia 10 é guardado como a
-meia-noite do dia 11, esse instante tem a data do dia 11. `(s.until in zone tz).date >= day` devolve então a linha também no
-dia 11, quando ela já não vale. Compare o fim com o instante em que o dia começa, calculado como acima:
-
-<!-- example:goql
-entity Stay {
+entity Pass {
   id: Uuid @primary;
-  since: DateTime;
+  tenant: Tenant;
   until: DateTime;
+
+  rules {
+    index(tenant, until);
+  }
 }
 -->
 ```goql
-query stays_of_day(begins: DateTime, ends: DateTime) {
-  from s in Stay
-  where s.since < ends && s.until > begins
-  select s
+query valid_passes(tenant: Tenant, day: Date) {
+  from p in Pass
+  where p.tenant == tenant && p.until > datetime(day, "00:00", p.tenant.tz)
+  select p
+}
+
+query passes_that_end(begins: Date, ends: Date, tz: String) {
+  from p in Pass
+  where p.until >= datetime(begins, "00:00", tz) && p.until < datetime(ends, "00:00", tz)
+  select p
 }
 ```
+
+**Um fim exclusivo se compara assim, e não pelo dia.** Quando uma linha diz até quando vale, e o fim do dia 10 é guardado como a
+meia-noite do dia 11, esse instante tem a data do dia 11. `(p.until in zone tz).date >= day` devolve então a linha também no
+dia 11, quando ela já não vale.
+
+- O filtro usa o índice do instante, quando os argumentos não vêm da linha desse índice: um parâmetro, um literal, um valor da
+  sessão ou um membro de outra linha, como `p.tenant.tz` aqui.
+- **Onde os relógios mudam, é o mais tarde de dois instantes**, nos dois bancos. Uma hora que eles pulam é lida como se ainda não
+  tivessem mudado: em Nova York, `02:30` de 2026-03-08 é `03:30` lá, 07:30 UTC. Uma hora que eles mostram duas vezes é a segunda:
+  `01:30` de 2026-11-01 é 06:30 UTC, e não 05:30.
+- **Uma meia-noite que acontece duas vezes também é a segunda.** Onde os relógios voltam por cima da meia-noite, como nos Açores a
+  cada outubro, a primeira hora desse dia fica antes de `datetime(day, "00:00", tz)`. Onde eles pulam a meia-noite, como em São
+  Paulo até 2018, o dia começa à 01:00, e `datetime` dá esse instante.
+- O fuso é [o de `in zone`](#o-dia-de-um-instante): um nome da IANA, `ORM677` para uma constante que não é um, e uma exceção ou
+  um comando que falha para um valor que não é um. As regras dos fusos vêm do mesmo lugar.
+- Quando falta o dia, a hora ou o fuso, falta o resultado.
+- `DateOnly.MinValue` dá `DateTime.MinValue` e `DateOnly.MaxValue` dá `DateTime.MaxValue`, em qualquer hora e em qualquer fuso.
+- Um `LocalDateTime` é dado por suas partes, `datetime(v.at.date, v.at.time, tz)`.
+- Um `check`, uma policy, um índice, uma chave e um `@default` não o aceitam, porque as regras de um fuso mudam: o valor seria o
+  das regras antigas. Guarde o instante em um membro, com `s.until = datetime(day, time, tz)` em uma mutation.
+
+**Antes da 0.1.0-alpha.7**, só no PostgreSQL, duas funções do banco dão o mesmo instante:
+
+```goql
+module dates
+
+function local_at(day: Date, time: Time): LocalDateTime = postgres::"pg_catalog.datetime_pl"
+function instant_of(zone: String, local: LocalDateTime): DateTime = postgres::"pg_catalog.timezone"
+```
+
+Outro módulo chama `dates.instant_of(t.tz, dates.local_at(day, time))`. Nada julga o fuso ali: o PostgreSQL lê `-03:00` como três
+horas a *leste*, e dá um instante errado sem erro. Escreva `datetime` no lugar.
 
 ## Aritmética
 
@@ -563,7 +587,7 @@ Todo o resto é `ORM668`, que diz o que escrever no lugar:
   não comportam todos os valores.
 - **`Decimal`, `Float` e `Double` para `String`**: os dois bancos não escrevem os mesmos dígitos. Selecione o número, e escreva-o em C#.
 - **`DateTime` para `Date`**: o dia depende do fuso horário. Escreva `(s.sold_at in zone tz).date`
-  ([o dia de um instante](#o-dia-de-um-instante)).
+  ([o dia de um instante](#o-dia-de-um-instante)), e `datetime(day, "00:00", tz)` para o caminho de volta.
 - **Um scalar para um tipo que não é a sua base**: passe pela base, como em `(p.quantity as Int) as String`.
 
 Um cast para o tipo que o valor já tem é `ORM669`. `as` não é aceito em um `check`, uma policy, um índice, um `@default` ou uma

@@ -596,7 +596,8 @@ entity Appointment {
   de um binding `with`).
 - **Conversão.** `s.sold_at in zone "America/Sao_Paulo"` lê um `DateTime` como o `LocalDateTime` de um lugar, e [os
   membros dele](queries.md#o-dia-de-um-instante) são `date`, `time`, `year`, `month`, `day` e `hour`. O fuso é um nome
-  da IANA: um offset ou uma abreviação são recusados.
+  da IANA: um offset ou uma abreviação são recusados. O caminho de volta é
+  [`datetime(v.at.date, v.at.time, tz)`](queries.md#o-instante-de-uma-data-e-de-uma-hora).
 - **Precisão.** Microssegundos, como em `DateTime`. No SQLite, o texto é `yyyy-MM-dd HH:mm:ss.ffffff`, então ele se
   ordena pelo tempo.
 - **Mudar** um membro de um tipo para o outro é uma mudança que o `migration create` deixa para você, como um `declare`

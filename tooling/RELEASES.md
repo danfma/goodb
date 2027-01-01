@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Language — `datetime(day, time, zone)`, the instant of a date and a time of a place (109, #294)
+
+- `p.until > datetime(day, "00:00", p.tenant.tz)` compares a stored instant with the start of a day of a place, by the index of
+  `until`, and with nothing computed in C#. It takes a `Date`, a `Time` and a zone as that of `in zone`, and gives a `DateTime`.
+- **Where the clocks skip that time or show it twice, it is the later of the two instants**, on both databases, also for a midnight.
+- It is read where `in zone` is: in queries, views, mutations, the body of a function and the data statements of a migration. A
+  `check`, a policy, an index, a key and a `@default` refuse it, and say to store the instant in a member.
+- It is a function of the language, as `now()`: a `function datetime` of a module comes first there, and `std.datetime(…)` is always
+  this one.
+- The editor offers a `DateTime` and a `LocalDateTime` where a function takes a `Date` or a `Time`, which their members give.
+- The Tree-sitter and TextMate grammars color `datetime(` as they color the other functions.
+
 ### Language — a project on PostgreSQL alone is not told of SQLite in the body of a function (#368)
 
 - `ORM066`, that SQLite changes the case of ASCII letters alone, was told of `lower(…)` and `upper(…)` in the body of a `function`, also with

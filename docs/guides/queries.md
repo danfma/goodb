@@ -200,6 +200,7 @@ refuses a statement whose conditions are more than 1000 levels deep.
 | `x in [1, 2]`, `x not in ids` | Membership in a literal list or in a list parameter. |
 | `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
 | `at in zone "UTC"`, `at in zone tz` | [What the clocks of a time zone show](#the-day-of-an-instant) at a `DateTime`, a `LocalDateTime`. |
+| `datetime(day, "00:00", tz)` | [The instant of a date and a time of a place](#the-instant-of-a-date-and-a-time), a `DateTime`. |
 | `now()` | [The instant by the clock of the database](#now), a `DateTime`. |
 
 `where` may be repeated, and every clause applies:
@@ -403,52 +404,75 @@ column, as `s.shop.tz ?? tz`, has none.
 A zone that the database does not know is refused although no row is near the day, where the zone is the same for every row. A
 wrong name in a column (`in zone s.zone`) is refused only if its row is among those that the bounds leave.
 
-To read no more than the day, compute in C# the two instants where it begins and ends, and compare the column with them:
+To read no more than the day, compare the column with [the two instants where it begins and ends](#the-instant-of-a-date-and-a-time).
+
+### The Instant Of A Date And A Time
+
+`datetime(day, time, zone)` goes the other way: from a date and a time of a place to the instant, a `DateTime`. The day is a
+`Date`, the time a `Time` and the zone a `String`, each a literal, a parameter, a value of the session, a member or what is
+computed from them. The start of a day is its midnight:
 
 <!-- example:goql
-entity Sale {
+entity Tenant {
   id: Uuid @primary;
-  sold_at: DateTime;
-  amount: Decimal;
+  tz: String;
 }
--->
-```goql
-query sales_between(begins: DateTime, ends: DateTime) {
-  from s in Sale
-  where s.sold_at >= begins && s.sold_at < ends
-  select s
-}
-```
 
-```csharp
-var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
-var day = new DateTime(2026, 1, 15);
-
-var sales = await session.SalesBetween(
-    TimeZoneInfo.ConvertTimeToUtc(day, zone),
-    TimeZoneInfo.ConvertTimeToUtc(day.AddDays(1), zone));
-```
-
-`ConvertTimeToUtc` throws where the clocks skip midnight, as they did in São Paulo on the first day of daylight saving time.
-
-**An end that is exclusive is not filtered by its day.** Where a row says until when it holds, and the end of the 10th is
-kept as midnight of the 11th, that instant has the date of the 11th. `(s.until in zone tz).date >= day` then gives the row on
-the 11th too, when it no longer holds. Compare the end with the instant at which the day begins, computed as above:
-
-<!-- example:goql
-entity Stay {
+entity Pass {
   id: Uuid @primary;
-  since: DateTime;
+  tenant: Tenant;
   until: DateTime;
+
+  rules {
+    index(tenant, until);
+  }
 }
 -->
 ```goql
-query stays_of_day(begins: DateTime, ends: DateTime) {
-  from s in Stay
-  where s.since < ends && s.until > begins
-  select s
+query valid_passes(tenant: Tenant, day: Date) {
+  from p in Pass
+  where p.tenant == tenant && p.until > datetime(day, "00:00", p.tenant.tz)
+  select p
+}
+
+query passes_that_end(begins: Date, ends: Date, tz: String) {
+  from p in Pass
+  where p.until >= datetime(begins, "00:00", tz) && p.until < datetime(ends, "00:00", tz)
+  select p
 }
 ```
+
+**An end that is exclusive is compared so, and not by its day.** Where a row says until when it holds, and the end of the 10th
+is kept as midnight of the 11th, that instant has the date of the 11th. `(p.until in zone tz).date >= day` then gives the row
+on the 11th too, when it no longer holds.
+
+- The filter uses the index of the instant, where the arguments do not come from the row of that index: a parameter, a literal,
+  a value of the session, or a member of another row, as `p.tenant.tz` here.
+- **Where the clocks change, it is the later of two instants**, on both databases. A time that they skip is read as if they had not
+  changed yet: in New York, `02:30` of 2026-03-08 is `03:30` there, 07:30 UTC. A time that they show twice is the second one: `01:30`
+  of 2026-11-01 is 06:30 UTC, and not 05:30.
+- **A midnight that happens twice is the second too.** Where the clocks go back over midnight, as in the Azores each October, the
+  first hour of that day is before `datetime(day, "00:00", tz)`. Where they skip midnight, as São Paulo did until 2018, the day
+  begins at 01:00 and `datetime` gives that instant.
+- The zone is [that of `in zone`](#the-day-of-an-instant): a name of IANA, `ORM677` for a constant that is none, and an exception
+  or a statement that fails for a value that is none. The rules of the zones come from the same place.
+- Where the day, the time or the zone is missing, so is the result.
+- `DateOnly.MinValue` gives `DateTime.MinValue` and `DateOnly.MaxValue` gives `DateTime.MaxValue`, at any time and in any zone.
+- A `LocalDateTime` is given by its parts, `datetime(v.at.date, v.at.time, tz)`.
+- A `check`, a policy, an index, a key and a `@default` do not take it, because the rules of a zone change: the value would be that
+  of the old ones. Store the instant in a member, with `s.until = datetime(day, time, tz)` in a mutation.
+
+**Before 0.1.0-alpha.7**, on PostgreSQL alone, two functions of the database give the same instant:
+
+```goql
+module dates
+
+function local_at(day: Date, time: Time): LocalDateTime = postgres::"pg_catalog.datetime_pl"
+function instant_of(zone: String, local: LocalDateTime): DateTime = postgres::"pg_catalog.timezone"
+```
+
+Another module calls `dates.instant_of(t.tz, dates.local_at(day, time))`. Nothing judges the zone there: PostgreSQL reads `-03:00` as
+three hours *east*, and gives a wrong instant with no error. Write `datetime` in its place.
 
 ## Arithmetic
 
@@ -564,7 +588,7 @@ Everything else is `ORM668`, which says what to write instead:
   do not hold every value.
 - **`Decimal`, `Float` and `Double` to `String`**: the two databases do not write the same digits. Select the number, and write it in C#.
 - **`DateTime` to `Date`**: the day depends on the time zone. Write `(s.sold_at in zone tz).date`
-  ([the day of an instant](#the-day-of-an-instant)).
+  ([the day of an instant](#the-day-of-an-instant)), and `datetime(day, "00:00", tz)` for the way back.
 - **A scalar to a type that is not its base**: go through the base, as in `(p.quantity as Int) as String`.
 
 A cast to the type that the value has already is `ORM669`. `as` is not taken in a `check`, a policy, an index, a `@default` or a
@@ -607,8 +631,8 @@ Concatenation follows SQL: if **either side is missing, the result is missing**.
 
 ## The Functions Of The Language
 
-`upper`, `lower`, `trim`, `length`, `starts_with`, `ends_with`, `contains`, `has_key` and `now` are called by name, with no
-declaration, and a value has no methods.
+`upper`, `lower`, `trim`, `length`, `starts_with`, `ends_with`, `contains`, `has_key`, `now` and `datetime` are called by name, with
+no declaration, and a value has no methods.
 
 | Function | Takes | Gives |
 | --- | --- | --- |
@@ -617,6 +641,7 @@ declaration, and a value has no methods.
 | `length(value)` | a `String` or a `Bytes` | `Int` |
 | `has_key(map, key)` | a `Map` and a key of it | `Bool` |
 | `now()` | nothing | `DateTime` |
+| `datetime(day, time, zone)` | a `Date`, a `Time` and a `String` | `DateTime`, [the instant of a place](#the-instant-of-a-date-and-a-time) |
 
 - **Your own function comes first.** In a module that declares `function lower(value: String): String = "lower"`, `lower(x)` is
   that one, and `std.lower(x)` is the one of the language. `std.` may be written everywhere.

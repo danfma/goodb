@@ -89,6 +89,9 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   session is not guarded there: generated code judges it (`SqlBind.NamesTimeZone`, `TimeZoneName.Require`). A `with`
   binding keeps its guard, and is judged too where `CallerValues` turns it into what the caller gave. Both read
   `TimeZoneShape.Pattern` ([093](../specs/093-time-zones/spec.md)).
+- `datetime(day, time, zone)` is `(day + time) AT TIME ZONE zone` on PostgreSQL and `goodb_instant` on SQLite, which has to find
+  by itself what PostgreSQL gives for a time that the clocks skip or show twice: the later of the two instants. `PlaceInstant`
+  tries the offsets of a day before and of a day after ([109](../specs/109-datetime-of-a-place/spec.md)).
 
 - `InstantRanges` bounds a stored instant beside a condition over its day, for the index. It is asked where a `WHERE` is
   written, before the block is lowered, so that on SQLite the bounds go in the materialized step. A bound that is `NULL`

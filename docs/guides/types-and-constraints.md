@@ -577,7 +577,8 @@ entity Appointment {
 - **Mixing** the two types in a filter, an assignment or a `check` is a build error (`ORM048`; `ORM044` through a `with` binding).
 - **Converting.** `s.sold_at in zone "America/Sao_Paulo"` reads a `DateTime` as the `LocalDateTime` of a place, and
   [its members](queries.md#the-day-of-an-instant) are `date`, `time`, `year`, `month`, `day` and `hour`. The zone is a
-  name of IANA: an offset or an abbreviation is refused.
+  name of IANA: an offset or an abbreviation is refused. The way back is
+  [`datetime(v.at.date, v.at.time, tz)`](queries.md#the-instant-of-a-date-and-a-time).
 - **Precision.** Microseconds, as for `DateTime`. On SQLite the text is `yyyy-MM-dd HH:mm:ss.ffffff`, so it sorts by time.
 - **Changing** a member from one type to the other is a change that `migration create` leaves to you, as a `declare` with a
   `todo`. The values are not converted for you: only the application knows which zone they are in.
