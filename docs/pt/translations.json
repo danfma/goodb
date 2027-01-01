@@ -8,8 +8,8 @@
     "code": "352132590b43bcd26e5a52e741f13de9a27c9cf1273062cfbe7d1c15941b36d8"
   },
   "guides/custom-types-and-database-features.md": {
-    "source": "a63f0c56e9a38197e2d469819d2170b358369e74a24a0cb8532fa9d98fea348a",
-    "code": "fece5a6ef9a644bebec8c41c0aedd7024133786a1ffb3ae14b148900b6f2fd7e"
+    "source": "649bfc18436806e98b2f5f4b65939ce79fe66240e4dc335a1960b77dc371298f",
+    "code": "0aca40a0e019ec5ed5df33bd24e1a0b1cd422fcf2fff457df2bcd273f1907b98"
   },
   "guides/existing-databases.md": {
     "source": "dc66825468b5e95bedf07961d5c813b48caf280a095cf1235ff68c5cdff58a0f",
@@ -24,8 +24,8 @@
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
   "guides/migrations.md": {
-    "source": "0e0ec5c126eaec97c946dbbfba3c582cf414c9967cccfc88238da1cdb47cdbc6",
-    "code": "f392b38abe9d03e4abc6a105b4d8246b10662fd1925c7be8731b8198bc43846c"
+    "source": "c2117042f046f8319177e6a0c5f3ffc74e31779ad77050524a52c087ed3b4389",
+    "code": "c3359432302f00673d4640465b79c88ebe9a237312a40c1bec7c1c8e6411a7bf"
   },
   "guides/multi-tenancy.md": {
     "source": "0a629e45d4fb713921b22f7e2c6563739f9a07d9c906d8051033fc6e6f725ac2",
@@ -44,8 +44,8 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "eced182664c7e7bae30d5627bc83ad009a323a009fe4d7a7f5396df6efb30652",
-    "code": "9a2998b05862140d5dbfe4957d6e7306f59d1efd14ba0d9710683029f3d631d3"
+    "source": "cd03cec50e729681e6761f96f3d20a83ffe37884cc8b6806b19a88b7c983f7c3",
+    "code": "c50aafbb1b237c82cf6457f0b8ef1523caa562a7a91cb72fcabf9b399d7c6da8"
   },
   "guides/references-and-collections.md": {
     "source": "8bad27789a2c6d24478b5d472fc30ac4b95dd9e99e11093c298160e7ba53f710",
@@ -60,7 +60,7 @@
     "code": "3b580aa04007ed1265f04633ae72e12e4eab7d2086934d5763d29bbac56886a5"
   },
   "guides/shapes-joins-and-subqueries.md": {
-    "source": "9a108bb80edd94a93b507c90a129d76170b0b4b1cf9f1ac9749c6812de726d5b",
+    "source": "2bf421221bd46800196ff95a34541a18eed843e7702d2b3316b4adaf5ce56d5e",
     "code": "ab00a1556f1b01bde38960e6d6c88a6752999cb42cb3650064ad2470882a3a36"
   },
   "guides/testing.md": {
