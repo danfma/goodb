@@ -44,6 +44,7 @@ public sealed class PageAfterRowConformanceTests
         ["decimal, mixed"] = (s, x, n) => s.ByPriceMixed(x?.Price, x?.Id, n),
         ["string"] = (s, x, n) => s.ByName(x?.Name, x?.Id, n),
         ["scalar"] = (s, x, n) => s.ByLabel(x?.Label, x?.Id, n),
+        ["computed"] = (s, x, n) => s.ByLength(x?.Name.Length, x?.Id, n),
         ["bool"] = (s, x, n) => s.ByDone(x?.Done, x?.Id, n),
         ["optional"] = (s, x, n) => s.Seen(x?.SeenAt, x?.Id, n),
         ["first of writers"] = (s, x, n) => s.FirstOfWriters(x?.At, x?.Id, n),
@@ -63,33 +64,27 @@ public sealed class PageAfterRowConformanceTests
     {
         var walk = Walks[order];
 
-        await OnBothAsync(
-            async session =>
+        await OnBothAsync(async session =>
+        {
+            var whole = Ids(await walk(session, null, Everything));
+
+            await Assert.That(whole.Distinct().Count()).IsEqualTo(whole.Count);
+            await Assert.That(whole.Count).IsEqualTo(Counts.GetValueOrDefault(order, Posts));
+
+            // Pages that end inside rows that tie, and between them.
+            foreach (var size in (int[])[1, 4, 7])
             {
-                var whole = Ids(await walk(session, null, Everything));
+                var joined = Ids(await WalkAsync(session, walk, size));
 
-                await Assert.That(whole.Distinct().Count()).IsEqualTo(whole.Count);
-                await Assert.That(whole.Count).IsEqualTo(Counts.GetValueOrDefault(order, Posts));
-
-                // Pages that end inside rows that tie, and between them.
-                foreach (var size in (int[])[1, 4, 7])
-                {
-                    var joined = Ids(await WalkAsync(session, walk, size));
-
-                    await Assert.That(joined).IsEquivalentTo(whole, CollectionOrdering.Matching);
-                }
+                await Assert.That(joined).IsEquivalentTo(whole, CollectionOrdering.Matching);
             }
-        );
+        });
     }
 
     [Test]
     public async Task The_order_itself_is_that_of_each_key()
     {
-        var expected = Enumerable
-            .Range(1, Posts)
-            .OrderByDescending(AtOf)
-            .ThenBy(x => x)
-            .ToList();
+        var expected = Enumerable.Range(1, Posts).OrderByDescending(AtOf).ThenBy(x => x).ToList();
 
         await OnBothAsync(async session =>
         {
@@ -150,9 +145,7 @@ public sealed class PageAfterRowConformanceTests
             );
 
             await Assert.That(whole.Count).IsEqualTo(Posts);
-            await Assert
-                .That(Ids(walked))
-                .IsEquivalentTo(Ids(whole), CollectionOrdering.Matching);
+            await Assert.That(Ids(walked)).IsEquivalentTo(Ids(whole), CollectionOrdering.Matching);
         });
 
     [Test]
@@ -191,6 +184,18 @@ public sealed class PageAfterRowConformanceTests
             }
 
             await Assert.That(writers.Count).IsEqualTo(3);
+        });
+
+    [Test]
+    public async Task The_rows_of_a_page_keep_their_collections() =>
+        await OnBothAsync(async session =>
+        {
+            var first = await session.WritersPage(null, null, 1);
+            var rest = await session.WritersPage(first[0].Name, first[0].Id, 5);
+
+            await Assert
+                .That(first.Concat(rest).Select(x => $"{x.Id} {x.Posts.Count}"))
+                .IsEquivalentTo(["1 20", "3 20", "2 20"], CollectionOrdering.Matching);
         });
 
     [Test]

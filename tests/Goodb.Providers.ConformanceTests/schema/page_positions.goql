@@ -23,6 +23,7 @@ entity Post {
     index(at desc, size)
     index(price, id)
     index(day, code)
+    index(length(name), id)
   }
 }
 
@@ -210,4 +211,19 @@ query page_by_price(price: Decimal, last: Int) {
 
 query page_by_day(day: Date, last: Uuid) {
   from p in Post order by p.day after day, p.code after last take 20 select { p.id }
+}
+
+query page_by_length(length: Int, last: Int) {
+  from p in Post order by length(p.name) after length, p.id after last take 20 select { p.id }
+}
+
+query by_length(length: Int?, last: Int?, count: Int) {
+  from p in Post order by length(p.name) after length, p.id after last when length && last take count select p
+}
+
+query writers_page(name: String?, last: Int?, count: Int) {
+  from w in Writer
+  order by w.name after name, w.id after last when name && last
+  take count
+  select w { id; name; posts: { id } }
 }

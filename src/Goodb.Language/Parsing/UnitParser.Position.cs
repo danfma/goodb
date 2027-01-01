@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -25,6 +27,21 @@ internal sealed partial class UnitParser
         }
 
         _pos++;
+
+        CursorHere?.Takes(
+            new ExpectedValue(
+                new CursorScope(
+                    [],
+                    [.. _cursor!.CurrentScope.Parameters.Where(x => !x.IsList)],
+                    []
+                ),
+                OpensQuery: false
+            )
+            {
+                IsParameterOnly = true,
+            }
+        );
+
         value = ParseExpression();
 
         if (value is null)
@@ -70,17 +87,13 @@ internal sealed partial class UnitParser
         var end = word + 1;
 
         while (
-            _tokens[end].Kind == TokenKind.Identifier
-            && _tokens[end + 1].Kind == TokenKind.AmpAmp
+            _tokens[end].Kind == TokenKind.Identifier && _tokens[end + 1].Kind == TokenKind.AmpAmp
         )
         {
             end += 2;
         }
 
-        if (
-            _tokens[end].Kind != TokenKind.Identifier
-            || _tokens[end + 1].Kind != TokenKind.Comma
-        )
+        if (_tokens[end].Kind != TokenKind.Identifier || _tokens[end + 1].Kind != TokenKind.Comma)
         {
             return false;
         }

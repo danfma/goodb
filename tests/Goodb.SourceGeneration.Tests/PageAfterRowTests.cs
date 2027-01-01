@@ -74,15 +74,29 @@ public sealed class PageAfterRowTests
     }
 
     [Test]
-    [Arguments("from a in Article where a.rating is not null order by a.rating after rate, a.id after last")]
-    [Arguments("from a in Article where a.rating >= rate order by a.rating after rate, a.id after last")]
-    [Arguments("from a in Article order by a.rating after rate, a.id after last where a.rating is not null")]
+    [Arguments(
+        "from a in Article where a.rating is not null order by a.rating after rate, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article where a.rating >= rate order by a.rating after rate, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article order by a.rating after rate, a.id after last where a.rating is not null"
+    )]
     [Arguments("from a in Article where a.id == last order by a.created after at")]
-    [Arguments("from a in Article where a.words > n order by a.writer.id after last, a.id after last")]
-    [Arguments("from a in Article join w in Author on w.id == a.writer.id order by w.name after text, a.id after last")]
+    [Arguments(
+        "from a in Article where a.words > n order by a.writer.id after last, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article join w in Author on w.id == a.writer.id order by w.name after text, a.id after last"
+    )]
     [Arguments("from a in Article order by length(a.title) after n, a.id after last")]
-    [Arguments("from a in Article order by a.title pick 1 per a.writer order by a.created after at, a.id after last")]
-    [Arguments("from a in Article order by a.title, a.id take 50 order by a.created after at, a.id after last")]
+    [Arguments(
+        "from a in Article order by a.title pick 1 per a.writer order by a.created after at, a.id after last"
+    )]
+    [Arguments(
+        "from a in Article order by a.title, a.id take 50 order by a.created after at, a.id after last"
+    )]
     [Arguments("let t = at from a in Article order by a.created after t, a.id after last")]
     [Arguments(
         "let t = max(from b in Article where b.id == last select b.created) ?? now() from a in Article order by a.created after t, a.id after last"
@@ -102,12 +116,20 @@ public sealed class PageAfterRowTests
     [Arguments("order by a.created, a.id after last", "a.created", "a.created after …")]
     [Arguments("order by a.created after at", "a.created", "a.id after …")]
     [Arguments("order by a.created after at, a.title after text", "a.title", "a.id after …")]
-    [Arguments("order by a.rating after rate, a.id after last", "a.rating", "where a.rating is not null")]
+    [Arguments(
+        "order by a.rating after rate, a.id after last",
+        "a.rating",
+        "where a.rating is not null"
+    )]
     [Arguments("order by a.writer after last, a.id after last", "a.writer", "a.writer.id")]
     [Arguments("order by a.words after 3, a.id after last", "3", "a parameter")]
     [Arguments("order by a.words after n + 1, a.id after last", "+", "a parameter")]
     [Arguments("order by a.words after wide, a.id after last", "wide", "as a Long")]
-    [Arguments("let t = a.created order by a.created after t, a.id after last", "t", "before the 'from'")]
+    [Arguments(
+        "let t = a.created order by a.created after t, a.id after last",
+        "t",
+        "before the 'from'"
+    )]
     [Arguments(Position + " skip n", "skip", "take one of the two away")]
     [Arguments(Position + " pick 1 per a.writer", "pick", "after the 'pick'")]
     [Arguments(Position + " order by a.title", "a.title", "one 'order by'")]
@@ -129,9 +151,7 @@ public sealed class PageAfterRowTests
     {
         var select = clauses.Contains("into g", StringComparison.Ordinal) ? "g.words" : "a.id";
 
-        var said = UnitRun.Diagnostics(
-            Unit($"from a in Article {clauses} select {{ {select} }}")
-        );
+        var said = UnitRun.Diagnostics(Unit($"from a in Article {clauses} select {{ {select} }}"));
 
         await Assert.That(said.Length).IsEqualTo(1).Because(string.Join('\n', said));
         await Assert.That(said[0]).StartsWith($"ORM712 '{place}").And.Contains(correction);

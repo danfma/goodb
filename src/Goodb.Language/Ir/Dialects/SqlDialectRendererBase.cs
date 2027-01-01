@@ -169,11 +169,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return left + " " + SqlOperator.Of(comparison.Operator) + " " + right;
     }
 
-    private string RenderRows(RowComparisonExpr rows, bool numbered)
+    /// <summary>Writes the comparison of two rows of values (122).</summary>
+    protected virtual string RenderRows(RowComparisonExpr rows, bool numbered)
     {
-        var sides = rows
-            .Pairs.Select(x => RenderSides(x.Left, x.Right, x.Type, numbered))
-            .ToList();
+        var sides = rows.Pairs.Select(x => RenderSides(x.Left, x.Right, x.Type, numbered)).ToList();
 
         return "("
             + string.Join(", ", sides.Select(x => x.Left))

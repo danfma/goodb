@@ -44,6 +44,7 @@ public sealed class PageAfterRowPlanConformanceTests
         ["forward"] = async x => await x.PageByTime(Middle, Posts / 2),
         ["backward"] = async x => await x.PageBackInTime(Middle, Posts / 2),
         ["mixed"] = async x => await x.PageMixed(Middle, 1, Posts / 2),
+        ["computed"] = async x => await x.PageByLength(3, Posts / 2),
         ["uuid"] = async x => await x.PageByDay(new DateOnly(2026, 1, 1), Guid.Empty),
         ["decimal"] = async x => await x.PageByPrice(Posts / 8, Posts / 2),
     };
@@ -74,17 +75,21 @@ public sealed class PageAfterRowPlanConformanceTests
             await harness.RowsAsync("EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) " + bound)
         );
 
-        var index = plan.Split('\n').Single(x => x.Contains("Index Cond:", StringComparison.Ordinal));
+        var index = plan.Split('\n')
+            .Single(x => x.Contains("Index Cond:", StringComparison.Ordinal));
 
         using var all = Assert.Multiple();
         await Assert.That(index).Contains(condition).Because(plan);
         await Assert.That(plan).DoesNotContain("Seq Scan");
 
         // The rows that tie in the first key are looked at, and no more.
-        var removed = plan.Split('\n').SingleOrDefault(x => x.Contains("Removed by Filter", StringComparison.Ordinal));
+        var removed = plan.Split('\n')
+            .SingleOrDefault(x => x.Contains("Removed by Filter", StringComparison.Ordinal));
 
         await Assert
-            .That(removed is null ? 0 : int.Parse(removed.Split(':')[1], CultureInfo.InvariantCulture))
+            .That(
+                removed is null ? 0 : int.Parse(removed.Split(':')[1], CultureInfo.InvariantCulture)
+            )
             .IsLessThanOrEqualTo(4)
             .Because(plan);
     }
@@ -95,6 +100,7 @@ public sealed class PageAfterRowPlanConformanceTests
     [Arguments("backward", "(at<?)")]
     [Arguments("mixed", "(at<?)")]
     [Arguments("decimal", "(price>?)")]
+    [Arguments("computed", "(<expr>>?)")]
     [Arguments("uuid", "((day,code)>(?,?))")]
     public async Task Sqlite_begins_at_the_position(string page, string condition)
     {

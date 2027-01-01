@@ -526,6 +526,29 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string RenderComparedWhole(string sql, ComparedWholeExpr whole) =>
         RenderCast(sql, whole.From, whole.To);
 
+    // SQLite seeks a row of values in an index by its columns alone, and by none where the first one has a collation or is
+    // computed. That value is bounded by itself there, which the index serves (122).
+    protected override string RenderRows(RowComparisonExpr rows, bool numbered)
+    {
+        var exact = base.RenderRows(rows, numbered);
+        var first = rows.Pairs[0];
+
+        if (first.Left is ColumnExpr && first.Type != GoodbType.Decimal)
+        {
+            return exact;
+        }
+
+        var bound = first with
+        {
+            Operator =
+                rows.Operator == ComparisonOperator.Less
+                    ? ComparisonOperator.LessOrEqual
+                    : ComparisonOperator.GreaterOrEqual,
+        };
+
+        return "(" + RenderComparison(bound, numbered) + " AND " + exact + ")";
+    }
+
     // As a text, an integer column is out of reach of its index, so an equality first narrows the rows to the one
     // whole number the other side can be equal to.
     protected override string RenderComparison(ComparisonExpr comparison, bool numbered)

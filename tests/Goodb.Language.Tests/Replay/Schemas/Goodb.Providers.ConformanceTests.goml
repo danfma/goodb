@@ -3347,5 +3347,6 @@ create entity Post {
     index(at desc, size)
     index(price, id)
     index(day, code)
+    index(length(name), id)
   }
 }
