@@ -370,7 +370,9 @@ module.exports = grammar({
 
     computed_member: $ => seq(
       field('name', $.identifier),
-      optional($._function_result),
+      optional(seq(':', $.type_expression, optional('?'))),
+      // `@stored`, of one that the database keeps (116).
+      optional($._annotations),
       $.function_body,
       optional(';'),
     ),

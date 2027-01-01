@@ -1227,6 +1227,35 @@ entity Studio { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; t
 create
 entity Rehearsal { tenant_id: Uuid @default(session.tenant_id); id: Int @primary; studio: Studio by (tenant_id shared, id); starts: DateTime; rules { index(studio, starts); postgres::policy(tenant_id == session.tenant_id, force: true) } }
 create
+entity KeptPayment {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int
+  created_at: LocalDateTime
+  paid_at: LocalDateTime?
+  moment: LocalDateTime @stored(paid_at ?? created_at)
+
+  rules {
+    index(tenant_id, moment)
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+
+create
+entity ToldPayment {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int
+  created_at: LocalDateTime
+  paid_at: LocalDateTime?
+
+  rules {
+    index(tenant_id, (paid_at ?? created_at), name: "told_payment_tenant_id_moment_idx")
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+
+create
 entity Subscriber {
   tenant_id: Uuid @default(session.tenant_id)
   id: Int
@@ -3261,6 +3290,27 @@ create entity Sale {
 create entity Price {
   id: Int @primary; value: Decimal; rate: Decimal
   rules { unique((value * rate), name: "price_charged_key") }
+}
+create module stored_members
+create function fold(value: String): String = "lower"
+create entity Payment {
+  id: Int @primary; code: String @unique; created_at: LocalDateTime; paid_at: LocalDateTime?; total: Decimal
+  discount: Decimal?; amount: Int; note: String?
+  moment: LocalDateTime @stored(paid_at ?? created_at)
+  net: Decimal @stored(total - (discount ?? 0)) @column("net_total")
+  folded: String @stored(fold(code))
+  size: String @stored(amount > 10 ? "big" : "small")
+  label: String? @stored(note)
+  rules {
+    index(moment, id)
+    postgres::index(amount, include: (net))
+    unique(folded, amount)
+    postgres::index(size, where: amount > 0)
+  }
+}
+create entity Receipt {
+  id: Int @primary; code: String @unique; created_at: LocalDateTime; paid_at: LocalDateTime?; total: Decimal
+  discount: Decimal?; amount: Int; note: String?
 }
 create module row_members
 create entity Client { first: String; last: String; id: Int @primary; city: String? }

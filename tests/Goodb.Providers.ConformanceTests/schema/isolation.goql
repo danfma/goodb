@@ -815,6 +815,58 @@ query isolated_studios_in_use(day: Date) {
   }
 }
 
+# An index over a computed member that the table keeps (116), and over the same one that it does not, under a policy.
+entity KeptPayment {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int
+  created_at: LocalDateTime
+  paid_at: LocalDateTime?
+
+  rules {
+    index(tenant_id, moment)
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+
+entity ToldPayment {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int
+  created_at: LocalDateTime
+  paid_at: LocalDateTime?
+
+  rules {
+    index(tenant_id, moment)
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+
+extension KeptPayment {
+  moment @stored { this.paid_at ?? this.created_at }
+}
+
+extension ToldPayment {
+  moment { this.paid_at ?? this.created_at }
+}
+
+mutation isolated_add_payment(id: Int, created_at: LocalDateTime, paid_at: LocalDateTime?) {
+  insert KeptPayment k { k.id = id; k.created_at = created_at; k.paid_at = paid_at }
+  insert ToldPayment t { t.id = id; t.created_at = created_at; t.paid_at = paid_at }
+}
+
+query isolated_kept_payments(moment: LocalDateTime) {
+  from p in KeptPayment
+  where p.moment == moment
+  select { p.id; p.moment }
+}
+
+query isolated_told_payments(moment: LocalDateTime) {
+  from p in ToldPayment
+  where p.moment == moment
+  select { p.id; p.moment }
+}
+
 # Feature 055 meets 062 and 041: each row of a list takes the tenant of the session.
 record NewOperation {
   id: Int

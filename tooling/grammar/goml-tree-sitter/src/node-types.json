@@ -27,6 +27,10 @@
       "required": true,
       "types": [
         {
+          "type": "member_declaration",
+          "named": true
+        },
+        {
           "type": "rule_statement",
           "named": true
         }

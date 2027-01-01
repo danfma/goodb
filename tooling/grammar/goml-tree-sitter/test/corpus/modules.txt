@@ -254,3 +254,72 @@ alter entity Leave {
           (argument
             (identifier)
             (boolean_literal)))))))
+
+==================
+A column that the database computes (116)
+==================
+
+alter entity Payment {
+  add moment: DateTime @stored(paid_at ?? created_at)
+  adopt net: Decimal @stored(total) @column("net_total")
+  alter size: Int @stored(amount + 1);
+  drop label
+}
+
+---
+
+(source_file
+  (alter_entity
+    (entity_name
+      (identifier))
+    (add_change
+      (member_declaration
+        (identifier)
+        (type_expression
+          (primitive_type))
+        (annotation
+          (identifier)
+          (argument_list
+            (argument
+              (expression
+                (binary_expression
+                  (expression
+                    (identifier))
+                  (binary_operator)
+                  (expression
+                    (identifier)))))))))
+    (adopt_change
+      (member_declaration
+        (identifier)
+        (type_expression
+          (primitive_type))
+        (annotation
+          (identifier)
+          (argument_list
+            (argument
+              (expression
+                (identifier)))))
+        (annotation
+          (identifier)
+          (argument_list
+            (argument
+              (expression
+                (string_literal)))))))
+    (alter_change
+      (member_declaration
+        (identifier)
+        (type_expression
+          (primitive_type))
+        (annotation
+          (identifier)
+          (argument_list
+            (argument
+              (expression
+                (binary_expression
+                  (expression
+                    (identifier))
+                  (binary_operator)
+                  (expression
+                    (number_literal)))))))))
+    (ending_change
+      (identifier))))

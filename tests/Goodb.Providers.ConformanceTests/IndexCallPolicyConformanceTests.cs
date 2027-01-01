@@ -1,7 +1,4 @@
-using Goodb.Abstractions.Sessions;
-using Goodb.Provider.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.Isolation;
-using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -24,8 +21,7 @@ public sealed class IndexCallPolicyConformanceTests
     {
         await using var school = await SeededAsync();
 
-        var plan = await PlanAsync(
-            school,
+        var plan = await school.PlanAsync(
             school.ApplicationConnection,
             async x => await x.IsolatedSubscribersByCall("ADA@x.org"),
             "ADA@x.org"
@@ -40,8 +36,7 @@ public sealed class IndexCallPolicyConformanceTests
     {
         await using var school = await SeededAsync();
 
-        var plan = await PlanAsync(
-            school,
+        var plan = await school.PlanAsync(
             school.OwnerConnection,
             async x => await x.IsolatedSubscribersByCall("ADA@x.org"),
             "ADA@x.org"
@@ -55,8 +50,7 @@ public sealed class IndexCallPolicyConformanceTests
     {
         await using var school = await SeededAsync();
 
-        var plan = await PlanAsync(
-            school,
+        var plan = await school.PlanAsync(
             school.ApplicationConnection,
             async x => await x.IsolatedSubscribersByMember("ADA@x.org"),
             "ADA@x.org"
@@ -74,8 +68,7 @@ public sealed class IndexCallPolicyConformanceTests
         string[] names = ["Ada@x.org"];
 
         async Task<string> PlanOfAsync(string connectionString) =>
-            await PlanAsync(
-                school,
+            await school.PlanAsync(
                 connectionString,
                 async x => await x.IsolatedSubscribersByFallback(names),
                 (object)names
@@ -94,8 +87,7 @@ public sealed class IndexCallPolicyConformanceTests
     {
         await using var school = await SeededAsync();
 
-        var plan = await PlanAsync(
-            school,
+        var plan = await school.PlanAsync(
             school.ApplicationConnection,
             async x => await x.IsolatedSubscribersInOrder()
         );
@@ -129,58 +121,6 @@ public sealed class IndexCallPolicyConformanceTests
         }
 
         return school;
-    }
-
-    // The plan of the statement that the unit sends, for the role of 'connectionString' and the tenant of the north.
-    private static async Task<string> PlanAsync(
-        IsolatedSchool school,
-        string connectionString,
-        Func<ISession, Task> unit,
-        params object[] values
-    )
-    {
-        using var log = new RecordedLog();
-
-        await using var sessions = GoodbPostgres.CreateSessionFactory(
-            school.ApplicationConnection,
-            log.ForPostgreSql()
-        );
-
-        await using (var session = await sessions.OpenSessionAsync(IsolatedSchool.ValuesOf(North)))
-        {
-            await unit(session);
-        }
-
-        var sql = log.Entries.Last(x => x.Properties.ContainsKey("Sql")).Sql;
-
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
-
-        await using (var settings = connection.CreateCommand())
-        {
-            settings.CommandText =
-                $"SELECT set_config('{TenantApplication.Tenant}', '{North}', false), set_config('enable_seqscan', 'off', false)";
-
-            await settings.ExecuteNonQueryAsync();
-        }
-
-        await using var command = connection.CreateCommand();
-        command.CommandText = "EXPLAIN (COSTS OFF) " + sql;
-
-        foreach (var value in values)
-        {
-            command.Parameters.Add(new NpgsqlParameter { Value = value });
-        }
-
-        await using var reader = await command.ExecuteReaderAsync();
-        var lines = new List<string>();
-
-        while (await reader.ReadAsync())
-        {
-            lines.Add(reader.GetString(0));
-        }
-
-        return string.Join('\n', lines);
     }
 
     private static string ConditionOfIndex(string plan) =>

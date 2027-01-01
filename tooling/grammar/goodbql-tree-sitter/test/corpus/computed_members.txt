@@ -98,3 +98,50 @@ extension Int { }
         (primitive_type))))
   (type_extension_definition
     (primitive_type)))
+
+==================
+Members that the database keeps (116)
+==================
+
+extension Payment {
+  moment @stored { true }
+  net: Decimal? @stored @column("net_total") { null }
+  label
+    @stored { 1 }
+}
+
+---
+
+(source_file
+  (type_extension_definition
+    (type_identifier
+      (identifier))
+    (computed_member
+      (identifier)
+      (annotation
+        (identifier))
+      (function_body
+        (expression
+          (boolean_literal))))
+    (computed_member
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal)))))
+      (function_body
+        (expression
+          (identifier))))
+    (computed_member
+      (identifier)
+      (annotation
+        (identifier))
+      (function_body
+        (expression
+          (number_literal))))))

@@ -123,6 +123,60 @@ internal sealed class IsolatedSchool : IAsyncDisposable
         throw new InvalidOperationException("The query returned no row.");
     }
 
+    /// <summary>
+    /// The plan of the statement that the unit sends, with the values of its parameters, for the role of
+    /// <paramref name="connectionString"/> and the tenant of the north.
+    /// </summary>
+    public async Task<string> PlanAsync(
+        string connectionString,
+        Func<ISession, Task> unit,
+        params object[] values
+    )
+    {
+        using var log = new RecordedLog();
+
+        await using var sessions = GoodbPostgres.CreateSessionFactory(
+            ApplicationConnection,
+            log.ForPostgreSql()
+        );
+
+        await using (var session = await sessions.OpenSessionAsync(ValuesOf(North)))
+        {
+            await unit(session);
+        }
+
+        var sql = log.Entries.Last(x => x.Properties.ContainsKey("Sql")).Sql;
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+
+        await using (var settings = connection.CreateCommand())
+        {
+            settings.CommandText =
+                $"SELECT set_config('{TenantApplication.Tenant}', '{North}', false), set_config('enable_seqscan', 'off', false)";
+
+            await settings.ExecuteNonQueryAsync();
+        }
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "EXPLAIN (COSTS OFF) " + sql;
+
+        foreach (var value in values)
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = value });
+        }
+
+        await using var reader = await command.ExecuteReaderAsync();
+        var lines = new List<string>();
+
+        while (await reader.ReadAsync())
+        {
+            lines.Add(reader.GetString(0));
+        }
+
+        return string.Join('\n', lines);
+    }
+
     public async ValueTask DisposeAsync()
     {
         await Sessions.DisposeAsync();

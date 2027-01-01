@@ -143,4 +143,13 @@ extension Date {
 # ^ variable.other.property
 #          ^ storage.type
 #                 ^ variable.other
+  late: Bool @stored { this.month > 6 }
+# ^ variable.other.property
+#            ^ punctuation.definition.annotation
+#             ^ entity.name.function.decorator
+#                      ^ variable.other
+  label @stored { "a" }
+# ^ variable.other.property
+#        ^ entity.name.function.decorator
+#                 ^ string.quoted.double
 }

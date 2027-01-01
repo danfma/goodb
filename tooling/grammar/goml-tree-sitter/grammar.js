@@ -248,8 +248,8 @@ module.exports = grammar(goodbql, {
     ),
 
     add_change: $ => seq('add', choice($.member_declaration, seq($.rule_statement, $._end))),
-    // An index that the database has already (063).
-    adopt_change: $ => seq('adopt', $.rule_statement, $._end),
+    // An index that the database has already (063), or a column that it computes (116).
+    adopt_change: $ => seq('adopt', choice($.member_declaration, seq($.rule_statement, $._end))),
     alter_change: $ => seq('alter', $.member_declaration),
     restore_change: $ => seq('restore', $.member_declaration),
     rename_change: $ => seq(

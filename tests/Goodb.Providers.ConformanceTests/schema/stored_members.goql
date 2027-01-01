@@ -1,0 +1,188 @@
+# Feature 116: computed members that the database keeps, beside the same ones that it does not.
+module stored_members
+
+function fold(value: String): String = "lower"
+
+entity Payment {
+  id: Int @primary
+  code: String @unique
+  created_at: LocalDateTime
+  paid_at: LocalDateTime?
+  total: Decimal
+  discount: Decimal?
+  amount: Int
+  note: String?
+
+  rules {
+    index(moment, id)
+    postgres::index(amount, include: (net))
+    unique(folded, amount)
+    postgres::index(size, where: amount > 0)
+  }
+}
+
+# The same table without its columns.
+entity Receipt {
+  id: Int @primary
+  code: String @unique
+  created_at: LocalDateTime
+  paid_at: LocalDateTime?
+  total: Decimal
+  discount: Decimal?
+  amount: Int
+  note: String?
+}
+
+record NewPayment {
+  id: Int
+  code: String
+  created_at: LocalDateTime
+  total: Decimal
+  amount: Int
+}
+
+extension Payment {
+  moment @stored { this.paid_at ?? this.created_at }
+  net: Decimal @stored @column("net_total") { this.total - (this.discount ?? 0) }
+  folded @stored { fold(this.code) }
+  size @stored { this.amount > 10 ? "big" : "small" }
+  label @stored { this.note }
+  net_label { this.net > 5 ? this.size : "little" }
+}
+
+extension Receipt {
+  moment { this.paid_at ?? this.created_at }
+  net: Decimal { this.total - (this.discount ?? 0) }
+  folded { fold(this.code) }
+  size { this.amount > 10 ? "big" : "small" }
+  label { this.note }
+  net_label { this.net > 5 ? this.size : "little" }
+}
+
+mutation add_payment(id: Int, code: String, created_at: LocalDateTime, paid_at: LocalDateTime?, total: Decimal, discount: Decimal?, amount: Int, note: String?) {
+  insert Payment p {
+    p.id = id
+    p.code = code
+    p.created_at = created_at
+    p.paid_at = paid_at
+    p.total = total
+    p.discount = discount
+    p.amount = amount
+    p.note = note
+  }
+  returning p
+}
+
+mutation put_payment(id: Int, code: String, created_at: LocalDateTime, total: Decimal, amount: Int) {
+  insert Payment p matched by p.code { p.id = id; p.code = code; p.created_at = created_at; p.total = total; p.amount = amount }
+  else update { p.total = total; p.amount = amount }
+  returning p
+}
+
+mutation put_payments(rows: List<NewPayment>) {
+  insert Payment p from row in rows matched by p.code { p.id = row.id; p.code = row.code; p.created_at = row.created_at; p.total = row.total; p.amount = row.amount }
+  else update { p.total = row.total }
+}
+
+mutation pay_payment(id: Int, paid_at: LocalDateTime) {
+  update Payment p
+  where p.id == id
+  set { p.paid_at = paid_at }
+  returning p
+}
+
+mutation raise_payments(least: Decimal) {
+  update Payment p
+  where p.net >= least
+  set { p.amount = p.amount + 1; p.total = p.net + 1 }
+}
+
+query every_payment() {
+  from p in Payment
+  order by p.moment descending, p.net, p.id
+  select { p.id; p.moment; p.net; p.folded; p.size; p.label; p.net_label }
+}
+
+query payments_since(moment: LocalDateTime, size: String) {
+  from p in Payment
+  where p.moment >= moment && p.size == size
+  order by p.id
+  select { p.id }
+}
+
+query payment_totals() {
+  from p in Payment
+  group p by p.size into g
+  order by g.size
+  select { g.size; net = sum(g.each.net); last = max(g.each.moment) }
+}
+
+query whole_payment(id: Int) {
+  from p in Payment
+  where p.id == id
+  select p
+}
+
+mutation add_receipt(id: Int, code: String, created_at: LocalDateTime, paid_at: LocalDateTime?, total: Decimal, discount: Decimal?, amount: Int, note: String?) {
+  insert Receipt p {
+    p.id = id
+    p.code = code
+    p.created_at = created_at
+    p.paid_at = paid_at
+    p.total = total
+    p.discount = discount
+    p.amount = amount
+    p.note = note
+  }
+  returning p
+}
+
+mutation put_receipt(id: Int, code: String, created_at: LocalDateTime, total: Decimal, amount: Int) {
+  insert Receipt p matched by p.code { p.id = id; p.code = code; p.created_at = created_at; p.total = total; p.amount = amount }
+  else update { p.total = total; p.amount = amount }
+  returning p
+}
+
+mutation put_receipts(rows: List<NewPayment>) {
+  insert Receipt p from row in rows matched by p.code { p.id = row.id; p.code = row.code; p.created_at = row.created_at; p.total = row.total; p.amount = row.amount }
+  else update { p.total = row.total }
+}
+
+mutation pay_receipt(id: Int, paid_at: LocalDateTime) {
+  update Receipt p
+  where p.id == id
+  set { p.paid_at = paid_at }
+  returning p
+}
+
+mutation raise_receipts(least: Decimal) {
+  update Receipt p
+  where p.net >= least
+  set { p.amount = p.amount + 1; p.total = p.net + 1 }
+}
+
+query every_receipt() {
+  from p in Receipt
+  order by p.moment descending, p.net, p.id
+  select { p.id; p.moment; p.net; p.folded; p.size; p.label; p.net_label }
+}
+
+query receipts_since(moment: LocalDateTime, size: String) {
+  from p in Receipt
+  where p.moment >= moment && p.size == size
+  order by p.id
+  select { p.id }
+}
+
+query receipt_totals() {
+  from p in Receipt
+  group p by p.size into g
+  order by g.size
+  select { g.size; net = sum(g.each.net); last = max(g.each.moment) }
+}
+
+query whole_receipt(id: Int) {
+  from p in Receipt
+  where p.id == id
+  select p
+}
