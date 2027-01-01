@@ -24,8 +24,8 @@ entity Student extending TenantOwned {
 ```
 
 - `session tenant_id: Uuid` declara um valor que uma sessão guarda. A setting do banco é `school.tenant_id`; `@setting("app.tenant_id")` depois do tipo nomeia outra, para um banco que já tem policies desse tipo. O tipo é um tipo de valor, sem `?`.
-- `session::tenant_id` o lê, em `policy`, `@default` e units.
-- `postgres::policy(condition)` vale apenas no PostgreSQL. `policy(condition)` precisa valer em todos os bancos. A condição é o que `check` aceita, mais `session::`, e lê pelo menos um valor de sessão. `name:` fixa o nome da policy.
+- `session.tenant_id` o lê, em `policy`, `@default` e units.
+- `postgres::policy(condition)` vale apenas no PostgreSQL. `policy(condition)` precisa valer em todos os bancos. A condição é o que `check` aceita, mais `session.name`, e lê pelo menos um valor de sessão. `name:` fixa o nome da policy.
 - Uma policy fica no bloco `rules` de uma `entity`, de uma `abstract entity` ou de um `trait`. Ela rege leituras e escritas.
 - Todas as policies sem [`to:`](#uma-role-que-atende-todos-os-tenants) que uma entidade declara ou herda formam **uma** única policy, unidas com `AND`: uma segunda restringe.
 
@@ -78,15 +78,15 @@ Obtenha o tenant a partir do que você autenticou, nunca do que a requisição d
 
 Módulos de um mesmo banco podem ler a mesma setting: declare `session tenant_id: Uuid @setting("app.tenant_id")` em cada um, com o mesmo tipo. O `OpenSessionAsync` então recusa dois records que deem a ela valores diferentes.
 
-Uma sessão sem valores **lança**, antes de enviar qualquer coisa, em uma unit que toca uma entidade com policy ou usa `session::`, e no `GetAsync` de uma entidade dessas. Ela não dá um resultado vazio.
+Uma sessão sem valores **lança**, antes de enviar qualquer coisa, em uma unit que toca uma entidade com policy ou usa `session.`, e no `GetAsync` de uma entidade dessas. Ela não dá um resultado vazio.
 
 Os valores são enviados como `set_config(name, value, true)` antes de cada instrução, no mesmo lote. Eles duram apenas essa transação, então nada fica em uma conexão do pool, inclusive atrás do PgBouncer em modo de transação.
 
 Uma aplicação que mantém a própria conexão, e já define esses valores por conta própria, os entrega à [sessão sobre essa conexão](#sobre-uma-conexão-que-define-os-valores-por-conta-própria).
 
-Um tenant pode ser guardado em uma coluna de [outro tipo](custom-types-and-database-features.md#tipos-de-coluna), como `tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id)`: o valor de sessão continua sendo um `Uuid`, e o Goodb faz o cast onde ele encontra a coluna.
+Um tenant pode ser guardado em uma coluna de [outro tipo](custom-types-and-database-features.md#tipos-de-coluna), como `tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session.tenant_id)`: o valor de sessão continua sendo um `Uuid`, e o Goodb faz o cast onde ele encontra a coluna.
 
-Um `insert` que omite um membro com `@default(session::name)` grava o valor da sessão. Uma chave de outro tenant, dada a uma referência que compartilha o tenant, lança `SharedPartMismatchException` antes de enviar qualquer coisa. O mesmo faz um `update` cujo `where` diz o tenant (`where p.tenant_id == session::tenant_id && p.id == id`). Uma policy não conta: um `update` que não diz o tenant só pode comparar a chave com a linha, então a instrução lança a mesma exceção, e [a transação dela acabou](shapes-joins-and-subqueries.md#uma-chave-de-outro-dono).
+Um `insert` que omite um membro com `@default(session.name)` grava o valor da sessão. Uma chave de outro tenant, dada a uma referência que compartilha o tenant, lança `SharedPartMismatchException` antes de enviar qualquer coisa. O mesmo faz um `update` cujo `where` diz o tenant (`where p.tenant_id == session.tenant_id && p.id == id`). Uma policy não conta: um `update` que não diz o tenant só pode comparar a chave com a linha, então a instrução lança a mesma exceção, e [a transação dela acabou](shapes-joins-and-subqueries.md#uma-chave-de-outro-dono).
 
 ### O tenant na chave
 
@@ -120,7 +120,7 @@ await using var session = GoodbPostgres.CreateSession(
     connection, transaction, new SchoolSessionValues { TenantId = tenant });
 ```
 
-O Goodb **não grava nenhum deles**. Antes de cada instrução que depende deles, uma sobre uma tabela com policy ou de uma unit que lê `session::`, ele lê `current_setting(name, true)` de **todo** valor da sessão e compara com o que você deu. Um que esteja ausente, vazio ou diferente lança `InvalidOperationException` antes de a instrução ser enviada. A mensagem cita a setting e não mostra nenhum valor, e a sua transação continua.
+O Goodb **não grava nenhum deles**. Antes de cada instrução que depende deles, uma sobre uma tabela com policy ou de uma unit que lê `session.`, ele lê `current_setting(name, true)` de **todo** valor da sessão e compara com o que você deu. Um que esteja ausente, vazio ou diferente lança `InvalidOperationException` antes de a instrução ser enviada. A mensagem cita a setting e não mostra nenhum valor, e a sua transação continua.
 
 - **Cada instrução dessas custa uma ida ao banco a mais.** Nada é lembrado entre chamadas: você pode mudar uma setting, ou fazer rollback de um savepoint que restaura a anterior, a qualquer momento. As instruções de uma mutation que viajam juntas são comparadas uma vez, antes da primeira, e nenhuma é enviada quando os valores são recusados.
 - Uma transação é obrigatória (`ArgumentException` sem uma), já que um valor definido para ela some fora dela. Um valor definido para a conexão inteira (`set_config(…, false)`) é aceito quando é igual, como a sua policy o lê.
@@ -252,7 +252,7 @@ foreach (var message in await session.PendingMessages(20))
 
 - `to:` nomeia uma role ou várias (`to: ("relay", "dispatcher")`), somente com `postgres::policy`. Uma entidade com uma policy dessas também precisa de uma sem `to:`, ou as outras roles não leriam nada.
 - **Uma policy com `to:` acrescenta linhas, e nunca tira nenhuma.** O PostgreSQL une policies permissivas com `OR`, e a policy sem `to:` vale para toda role. Um dispatcher com `to:` `level > 2` e uma sessão de um tenant lê as linhas de nível 3 para cima, e as do tenant.
-- Uma sessão sem valores passa para uma role cuja policy de `to:` não lê nenhum `session::`. Uma role cuja policy de `to:` lê um informa os seus valores, como a aplicação faz. O que uma unit lê por si mesma como `session::x`, incluindo um `@default(session::x)`, continua precisando deles.
+- Uma sessão sem valores passa para uma role cuja policy de `to:` não lê nenhum `session.`. Uma role cuja policy de `to:` lê um informa os seus valores, como a aplicação faz. O que uma unit lê por si mesma como `session.x`, incluindo um `@default(session.x)`, continua precisando deles.
 - Uma role tem a policy quando **tem os privilégios** da role de `to:`: a própria role, uma role que herda dela, ou um membro depois de `SET ROLE`. **Nunca conceda a role do dispatcher à role da aplicação**: a aplicação leria todos os tenants.
 - Onde o tenant é uma referência a uma entidade com policy própria, o dispatcher lê a chave dela (`j.tenant.id`) sem uma policy com `to:` nessa entidade: a chave está na linha. Para o nome, ou qualquer outro membro, essa entidade também precisa da policy.
 - A role é consultada com cada instrução que uma sessão dessas envia, no mesmo lote, então `SET ROLE` e `RESET ROLE` em uma conexão do pool são acompanhados. Uma tabela já verificada não custa nenhuma ida ao banco a mais. As outras verificações de uma tabela são feitas uma vez por data source, então dê a cada role o seu.
@@ -350,7 +350,7 @@ entity Shelf {
 }
 ```
 
-O build emite um warning sobre uma referência sem elas (`ORM360`). Ele avisa sobre uma constraint `unique` sem as colunas que a policy compara (`ORM361`): um insert recusado revelaria que o valor existe em outro tenant. Uma referência que compartilha o tenant contém a coluna dele, então um `unique` sobre essa referência a tem. Apenas `member == session::name`, sozinho ou unido por `&&`, conta como comparação de um membro.
+O build emite um warning sobre uma referência sem elas (`ORM360`). Ele avisa sobre uma constraint `unique` sem as colunas que a policy compara (`ORM361`): um insert recusado revelaria que o valor existe em outro tenant. Uma referência que compartilha o tenant contém a coluna dele, então um `unique` sobre essa referência a tem. O mesmo vale para o `per:` de um [`postgres::no_overlap`](types-and-constraints.md#períodos-que-não-se-sobrepõem). Apenas `member == session.name`, sozinho ou unido por `&&`, conta como comparação de um membro.
 
 ## Migrations
 
@@ -374,7 +374,7 @@ O comando `goodb migration` escreve e aplica valores de sessão e policies:
 
 Um projeto cujo `GoodbDatabases` é só `Sqlite` é avisado de uma `policy` pelo build (`ORM696`), no lugar em que está escrita. Um projeto desses não tem isolamento pelo banco: compare o valor de sessão no `where` de cada unit.
 
-`session::name` funciona em units e em `@default`: o valor da sessão é vinculado como parâmetro, e uma sessão sem valores lança. Uma coluna não tem default do banco para ele.
+`session.name` funciona em units e em `@default`: o valor da sessão é vinculado como parâmetro, e uma sessão sem valores lança. Uma coluna não tem default do banco para ele.
 
 Testes que rodam no SQLite não provam nada sobre isolamento. Teste no PostgreSQL, com a role da aplicação e dois tenants.
 

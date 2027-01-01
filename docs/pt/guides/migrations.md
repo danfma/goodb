@@ -607,8 +607,8 @@ sqlite::sql { CREATE INDEX "audit_at" ON "app.audit" (at); }
 ```
 
 `sql { … }` roda em todos os bancos, `postgres::sql { … }` só no PostgreSQL e `sqlite::sql { … }` só no SQLite:
-`database::thing` existe só naquele banco, como `std::now()` pertence a `std`. Não há forma para uma lista de bancos:
-escreva um bloco para cada um. Nem `postgres` nem `sqlite` é uma palavra reservada.
+`database::thing` existe só naquele banco, e é escrito com `::`. Não há forma para uma lista de bancos: escreva um bloco
+para cada um. Nem `postgres` nem `sqlite` é uma palavra reservada.
 
 Versões anteriores escreviam `sql(postgres) { … }` e `sql(sqlite) { … }`. Cada um agora é `ORM105` com o texto novo, e o
 conversor os reescreve, deixando cada corpo byte por byte:
@@ -666,7 +666,7 @@ daquela, deixa-a rodar. Um banco novo, ou um check acrescentado de novo mais tar
 ## Instruções de dados
 
 Uma migration grava linhas com o `insert`, o `update` e o `delete` de uma
-[mutation](mutations.md), com literais e `std::now()`; `set` aceita `+=`, `-=` e
+[mutation](mutations.md), com literais e `now()`; `set` aceita `+=`, `-=` e
 [`??=`](mutations.md#atribuindo-só-o-que-está-faltando):
 
 <!-- example:goml
@@ -707,8 +707,8 @@ para comparar uma com um literal, cite a parte da chave (`t.boss.id == 1`).
 Um `insert` que omite um membro cujo `@default` chama uma função a chama, como o de uma mutation: a função como as
 migrations a declaram naquela linha. Uma função sem nome para um banco, como uma só de `postgres::` no SQLite, deixa a
 migration sem SQL ali: o `apply` não executa nenhuma migration pendente e o `script` não grava nada, então atribua o
-membro. Uma migration não tem sessão: um `session::x` escrito em uma instrução é `ORM239`, e um membro cujo `@default` é
-`session::x` precisa ser atribuído.
+membro. Uma migration não tem sessão: um `session.x` escrito em uma instrução é `ORM239`, e um membro cujo `@default` é
+`session.x` precisa ser atribuído.
 
 O `apply` executa as instruções na transação da migration delas, na ordem escrita, e diz quantas linhas cada uma afetou
 (sem contar as de um cascade ou de um trigger). Uma migration `without transaction` não tem nenhuma. Quando o banco recusa
@@ -932,6 +932,55 @@ No PostgreSQL, `adopt unique(shop, code, distinct_nulls: false, name: "…")` ac
 Goodb cria: `(shop, ifnull(code, ''), code IS NULL)`.
 
 A mensagem cita a tabela, o índice, o que difere e o comando que cria o índice das migrations.
+
+### Períodos que não se sobrepõem
+
+[`postgres::no_overlap`](types-and-constraints.md#períodos-que-não-se-sobrepõem) é acrescentado, adotado e removido como um
+índice, e é uma constraint do PostgreSQL:
+
+<!-- example:property GoodbDatabases=PostgreSql -->
+<!-- example:goml
+create module app;
+
+create postgres::extension btree_gist;
+
+create entity Booking {
+  id: Long @primary;
+  room: Int;
+  starts: DateTime;
+  ends: DateTime;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
+alter entity Booking {
+  add check(starts < ends)
+  add postgres::no_overlap(starts, ends, per: room)
+}
+```
+
+- **Escreva o `add check` antes do `add postgres::no_overlap`**, como o `create` faz. Na outra ordem, uma linha que termina
+  antes de começar falha com o `22000` do PostgreSQL, que não cita nem a tabela nem o check.
+- `remove postgres::no_overlap(name: "…")` a retira. O check é acrescentado e removido por si, e no fim de um arquivo uma
+  regra tem o seu check, como em um schema.
+- **Linhas que já se sobrepõem** fazem o `apply` falhar (`ORM244`), com a query que lista os pares, e nada fica para trás. O
+  `create` avisa disso. O PostgreSQL não aceita `NOT VALID` aqui.
+- **O `add` bloqueia a tabela para leituras e escritas** enquanto cria o índice. Esse tempo cresce com as linhas da tabela, e
+  é dezenas de vezes o de um `unique` sobre a mesma quantidade: experimente antes em uma cópia de uma tabela grande.
+- Um membro, uma referência ou uma entidade que muda de nome mantém a regra, e um nome derivado acompanha. Antes que um
+  membro dela seja removido ou mantido só no banco, o `create` escreve o `remove`.
+- Outro tipo para o início e o fim exige um `declare`, como qualquer tipo, e o `create` escreve o `remove` da regra antes dele
+  e o `add` depois.
+- O `status` diz `ORM645`, e o `apply` e o `baseline` avisam, de uma regra que falta no banco ou que lá é outra, com o SQL que a
+  cria. As partes dela são comparadas em qualquer ordem, com o `where:` dela e com o fato de não ser `DEFERRABLE`; os limites
+  `'[)'` escritos por extenso são a mesma regra. O que não pôde ser comparado é um aviso.
+- `adopt postgres::no_overlap(…, name: "…")` assume uma que um bloco `sql` criou, e recusa outra, com as duas definições
+  (`ORM575`): com `'[]'`, outro `where:`, `DEFERRABLE`, ou sobre uma coluna gerada de um range, que fica no seu bloco `sql`. Ele
+  trata só da regra: onde o banco não tem um check assim, o `create` escreve `add check(starts < ends)` ao lado dele.
 
 ## Valores de sessão e policies
 
@@ -1192,7 +1241,8 @@ declaradas pelas migrations aplicadas (inclusive tabelas de coleção; entidades
 delas, via `ORM436`). Chaves primárias e constraints `@unique` são casadas pelas colunas em ordem, e chaves estrangeiras
 pelas colunas locais, pela tabela alvo e pelas colunas alvo, então uma constraint que coincide com outro nome não é
 relatada como faltando. No PostgreSQL, uma chave primária ou `@unique` que o banco tem como `DEFERRABLE`, não importa o que
-o `INITIALLY` dela diga, é outra e é relatada junto. Checks (`@check`, `@one_of`, `@length`, `@min`, …, e os específicos de
+o `INITIALLY` dela diga, é outra e é relatada junto, e assim também um
+[`postgres::no_overlap`](#períodos-que-não-se-sobrepõem). Checks (`@check`, `@one_of`, `@length`, `@min`, …, e os específicos de
 banco `@postgres::check` / `@sqlite::check`) são casados só pelo nome — o texto da expressão nunca é comparado, e um check
 faltando vem com a nota de como fixar um existente com `name:`, ou no PostgreSQL
 [como renomeá-lo](existing-databases.md#um-check-que-tem-outro-nome). Cada constraint faltando é relatada como `Diverged`

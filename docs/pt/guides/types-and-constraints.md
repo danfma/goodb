@@ -89,7 +89,7 @@ Erros: `ORM036` uma annotation onde ela não tem sentido (inclusive uma depois d
 
 ### Um banco só
 
-`database::thing` existe só naquele banco, como `std::now()` pertence a `std`; os bancos são `postgres` e `sqlite`, e
+`database::thing` existe só naquele banco, e é escrito com `::`; os bancos são `postgres` e `sqlite`, e
 nenhuma das duas palavras é reservada. Uma annotation pode ser escrita como `@postgres::name(…)` só quando muda o banco
 sem mudar o C# nem o significado do modelo, por isso `@primary`, `@generated`, `@default`, `@concurrency` e `@unique`
 nunca podem. Quatro nomes aceitam um banco: [`@check`](#checks-escritos-em-sql), como `@postgres::check` ou
@@ -283,7 +283,7 @@ entity Ticket {
 - `where:` indexa só as linhas que cumprem uma condição, escrita como a de um [`@check`](#check-constraints) sem aspas.
   Ela lê os membros da entidade, e uma parte da chave de uma referência que a entidade guarda, como um
   [check](#check-constraints) faz: `index(room.id, day, where: room.id is not null)`. Qualquer outro caminho através de
-  uma referência, uma subquery, um parâmetro, `std::now()` e `session::` são recusados (`ORM509`), como os bancos os
+  uma referência, uma subquery, um parâmetro, `now()` e `session.` são recusados (`ORM509`), como os bancos os
   recusam.
 - O que o GoodbQL não consegue dizer é escrito em SQL, como em um [check](#checks-escritos-em-sql):
   `index(at, where: "deleted_at IS NULL", language: "sql", name: "ix_live")` em `rules`, e o mesmo em
@@ -421,9 +421,111 @@ que o índice carrega sem ordenar por eles. O SQLite não cria nada para um `pos
 `index` ou um `unique` sem o prefixo `postgres::`, e `sqlite::index`. Se o método consegue indexar o tipo de uma coluna
 fica a cargo do PostgreSQL: `gin` sobre um `String`, por exemplo, precisa de uma extensão.
 
+### Períodos que não se sobrepõem
+
+Duas reservas de uma sala não podem ocupá-la ao mesmo tempo. Um `unique` recusa só horários iguais; `postgres::no_overlap`
+recusa dois períodos que têm um momento em comum:
+
+<!-- example:name booking -->
+<!-- example:property GoodbDatabases=PostgreSql -->
+```goql
+postgres::extension btree_gist
+
+entity Room { id: Uuid @primary; name: String }
+
+entity Booking {
+  id: Uuid @primary
+  room: Room
+  starts: DateTime
+  ends: DateTime
+  cancelled_at: DateTime?
+
+  rules {
+    check(starts < ends)
+    postgres::no_overlap(starts, ends, per: room, where: cancelled_at is null)
+  }
+}
+```
+
+```sql
+CONSTRAINT "booking_room_id_starts_ends_excl"
+  EXCLUDE USING gist ("room_id" WITH =, tstzrange("starts", "ends") WITH &&) WHERE ("cancelled_at" IS NULL)
+```
+
+- **Só no PostgreSQL.** O SQLite não consegue recusar períodos que se sobrepõem, e um teste nele passaria com uma sala
+  reservada duas vezes. Por isso, um projeto cujo `GoodbDatabases` tem `Sqlite`, sozinho ou não, não compila com a regra
+  (`ORM036`).
+- O início e o fim são dois membros do mesmo tipo: `DateTime`, `LocalDateTime` ou `Date`, ou um `scalar` sobre ele.
+- **O fim é exclusivo**, para todos os tipos: uma reserva começa quando a outra termina. Um `Date` não é exceção: quem sai no
+  dia 12 libera o dia 12. Onde o último dia pertence ao período, como em férias ou em um aluguel por dia, **guarde o dia
+  seguinte ao último**: com o próprio último dia, 10 a 12 e 12 a 14 seriam ambos aceitos.
+- **Ela precisa de `check(starts < ends)`** nas `rules` da entidade, ou trazido por um trait ou por uma entidade abstrata
+  (`ORM036`). Um período sem duração não se sobrepõe a nada, então dois deles seriam ambos aceitos. `check(ends > starts)`
+  conta, e também um lado de um `&&`; `<=`, um lado de um `||` e um check em SQL não contam.
+- **Um fim ausente é não ter fim**: a linha vale do início em diante. Um início ausente valeria desde sempre, então o início é
+  obrigatório, a não ser que a regra deixe essas linhas de fora: `where: starts is not null`.
+- `per:` diz o que dois períodos têm em comum para serem comparados: um membro, ou vários entre parênteses,
+  `per: (hall, seat)`. Uma referência vale por todas as colunas dela, e uma parte só dela não é aceita. Uma coleção, um `Json`
+  e uma coluna `citext` são recusados (`ORM508`). Uma linha sem valor ali não se sobrepõe a nenhuma. Sem `per:`, nenhum par de
+  períodos da tabela pode se sobrepor.
+- `per:` precisa da extensão [`btree_gist`](custom-types-and-database-features.md#extensões-do-postgresql), em qualquer
+  schema: `postgres::extension btree_gist`. Sem `per:`, nenhuma é necessária.
+- `where:` é o de um índice, inclusive em SQL: `where: "…", language: "sql", name: "…"`. O check vale para todas as linhas,
+  também para uma reserva cancelada.
+- O nome é `{table}_{per}_{start}_{end}_excl`, ou o de `name:`.
+- `EnsureCreatedAsync` cria a regra com a tabela, e não a acrescenta a uma tabela que já existe: uma
+  [migration](migrations.md#períodos-que-não-se-sobrepõem) faz isso.
+
+`UNIQUE (room_id, period WITHOUT OVERLAPS)` do PostgreSQL 18 é outra coisa: é sobre uma única coluna de um tipo range.
+
+**Escrevendo.** Uma linha recusada é a exceção do driver, como em um `unique`: `PostgresException` com `SqlState` `23P01`
+(`PostgresErrorCodes.ExclusionViolation`) e o nome da constraint. Uma que o check recusa é `23514`. A regra não é uma chave:
+`matched by` não pode citá-la, então `else keep` e `else update` não respondem por ela, e um upsert por outra chave que se
+sobrepõe falha com `23P01`. `else discard` sem `matched by` a cobre, e é como se reserva uma sala se ela estiver livre:
+
+<!-- example:uses booking -->
+<!-- example:property GoodbDatabases=PostgreSql -->
+```goql
+# Null where the room is taken.
+mutation book_if_free(id: Uuid, room: Uuid, starts: DateTime, ends: DateTime) {
+  insert Booking b { b.id = id; b.room.id = room; b.starts = starts; b.ends = ends }
+  else discard
+  returning b
+}
+```
+
+Ele não diz qual regra foi encontrada, e não cobre o check. De uma lista, fica a primeira de duas que se sobrepõem.
+
+**Dois inserts simples que disputam um mesmo período livre podem acabar em um deadlock**: o PostgreSQL responde a um deles com
+`40P01` no lugar de `23P01`, depois de esperar o seu `deadlock_timeout`. Uma linha fica em todos os casos. Há duas formas de
+não ter nenhum. Uma é `else discard`. A outra é bloquear antes a linha do pai, na mesma transação:
+
+<!-- example:uses booking -->
+<!-- example:property GoodbDatabases=PostgreSql -->
+```goql
+query lock_room(id: Uuid) {
+  from r in Room
+  where r.id == id
+  for update
+  select r
+}
+```
+
+Chame `lock_room` e depois o insert. Quem reserva a mesma sala espera um pelo outro, e quem reserva outras salas não espera. A
+regra continua necessária: ela vale onde alguém esquece o bloqueio.
+
+**Movendo.** Cada linha é verificada no momento em que é escrita, então duas reservas não trocam de lugar em dois updates, e um
+`update` que adia em uma hora duas reservas adjacentes é recusado. Em uma transação, mova a primeira para um momento distante,
+depois a segunda para o lugar dela, e então a primeira para onde estava a segunda. Para mover muitas, todas vão para longe e
+voltam.
+
+**Lendo.** `where b.room == room && b.starts < ends && b.ends > starts` encontra o que ocupa uma sala, e **não usa o período do
+índice**: o índice encontra a sala, e todas as reservas dela são lidas. Isso é pouco para as reservas de uma sala, e é a tabela
+inteira onde nenhuma sala é informada.
+
 ## DateTime
 
-Um `DateTime` é um **instante, em UTC**, nos dois bancos e em todos os caminhos: parâmetros, literais, `std::now()`,
+Um `DateTime` é um **instante, em UTC**, nos dois bancos e em todos os caminhos: parâmetros, literais, `now()`,
 entidades, shapes e coleções.
 
 - **Escrita.** Um valor `Utc` é gravado como está e um valor `Local` é convertido para UTC. Um valor `Unspecified` não
@@ -436,7 +538,7 @@ entidades, shapes e coleções.
 - **Literais** dizem o offset, como `"2024-01-31T13:45:00Z"` ou `"2024-01-31T10:45:00-03:00"`, em uma atribuição e em
   uma constraint. Qualquer outra coisa é um erro de build (`ORM046`).
 - **Armazenamento.** `timestamptz` no PostgreSQL. No SQLite, `TEXT` no formato fixo `yyyy-MM-dd HH:mm:ss.ffffff` (UTC,
-  sem offset), de modo que a ordem dos textos é a ordem dos instantes. `std::now()` produz o mesmo formato, com a
+  sem offset), de modo que a ordem dos textos é a ordem dos instantes. `now()` produz o mesmo formato, com a
   precisão de milissegundo do relógio do SQLite.
 
 Para uma data e hora do dia sem fuso, como um compromisso ou um horário de funcionamento, use `LocalDateTime`.
@@ -483,7 +585,7 @@ entity Appointment {
 | Coluna no SQLite | `TEXT`, em UTC | `TEXT`, como escrito |
 | `Kind` para escrever | `Utc` ou `Local` | `Unspecified` |
 | `Kind` lido de volta | `Utc` | `Unspecified` |
-| `std::now()` | Sim | Não (`ORM049` atribuído, `ORM048` comparado) |
+| `now()` | Sim | Não (`ORM049` atribuído, `ORM048` comparado) |
 | Literal | `"2024-01-31T13:45:00Z"` (`ORM046`) | `"2024-01-31T13:45:00"` (`ORM050`) |
 
 - **Escrita.** Um valor `Utc` ou `Local` lança `ArgumentException` antes de qualquer coisa ser enviada, já que gravá-lo
@@ -610,9 +712,9 @@ entity Attachment {
 }
 ```
 
-- `==` e `!=` comparam o conteúdo no banco, e `x in list` recebe um parâmetro `List<Bytes>`. `Length` conta bytes,
-  escrito `a.content.Length` ou `a.content.Length()`; um `@check` não tem `Length`, então limite o tamanho com
-  `@max_length`, `@min_length` ou `@length`, que também contam bytes.
+- `==` e `!=` comparam o conteúdo no banco, e `x in list` recebe um parâmetro `List<Bytes>`. `length(a.content)`
+  conta bytes; um `@check` não chama `length`, então limite o tamanho com `@max_length`, `@min_length` ou `@length`, que
+  também contam bytes.
 - Um valor vazio não é um valor ausente.
 - Não há literal, portanto não há `@default`: passe um parâmetro. Para uma coluna `Bytes` obrigatória, o
   `migration create` escreve três passos: a coluna como opcional, um `todo` a ser substituído pelo SQL que a preenche, e
@@ -763,10 +865,10 @@ entity Company extending Party {
 | --- | --- |
 | `ORM030` | Um token de concorrência que não é um número |
 | `ORM155` | `@generated` em qualquer coisa que não seja um membro `Short`, `Int` ou `Long` que sozinho é a chave primária |
-| `ORM156` | `@default` em um membro `@generated` ou `@concurrency`, em uma chave (a não ser o de um valor de sessão em uma chave de vários membros), ou `std::now()` em um membro que não é `DateTime`. Um valor que o membro não consegue guardar é `ORM058` |
+| `ORM156` | `@default` em um membro `@generated` ou `@concurrency`, em uma chave (a não ser o de um valor de sessão em uma chave de vários membros), ou `now()` em um membro que não é `DateTime`. Um valor que o membro não consegue guardar é `ORM058` |
 | `ORM157` | `@concurrency` em um membro opcional ou em um membro da chave |
 | `ORM032` | Duas tabelas, constraints ou índices que teriam o mesmo nome no banco, em um arquivo ou em dois. Toda constraint conta nos nomes da tabela dela; tabelas, `unique` e `primary` contam também nos do schema. Os nomes são comparados como o PostgreSQL os corta (63 bytes) e sem considerar maiúsculas e minúsculas, e os schemas de forma exata, que são os que `@schema("…")` e `@table("…", schema: "…")` dão. O SQLite não tem schemas, então o nome de um índice precisa ser o único entre as tabelas e os índices de todos os módulos, também em um projeto só de PostgreSQL; ele não nomeia nenhuma constraint em um schema, e não exige mais nada de uma. Duas referências cujas chaves estão sobre as mesmas colunas e apontam para coisas diferentes derivam um mesmo nome de chave estrangeira, que o PostgreSQL recusa e o SQLite aceita: isso é relatado, a menos que `GoodbDatabases` seja só `Sqlite`. O mesmo vale para duas referências que são a mesma chave estrangeira duas vezes, com o mesmo alvo, a mesma chave dele e as mesmas colunas: remova uma, ou dê a cada uma as próprias colunas |
-| `ORM036` | Mais de uma chave primária (vários membros são uma chave só com `primary(a, b)` em `rules`), um membro opcional em uma chave, uma referência que é o único membro de uma chave (a mensagem diz que membros declarar e compartilhar com ela), um membro citado duas vezes, ou uma quebra de linha em um nome no banco |
+| `ORM036` | Mais de uma chave primária (vários membros são uma chave só com `primary(a, b)` em `rules`), um membro opcional em uma chave, uma referência que é o único membro de uma chave (a mensagem diz que membros declarar e compartilhar com ela), um membro citado duas vezes, uma quebra de linha em um nome no banco, ou um [`postgres::no_overlap`](#períodos-que-não-se-sobrepõem) sem `check(starts < ends)`, sem `btree_gist` ou em um projeto com SQLite |
 | `ORM013` | Uma entidade declarada duas vezes em um módulo, ou duas entidades que seriam a mesma tabela |
 | `ORM131` | Duas entidades de um módulo cujos nomes diferem só em maiúsculas e minúsculas, mesmo com dois nomes de tabela |
 | `ORM133` | Uma entidade sem nenhum valor e sem nenhuma referência para uma entidade |
@@ -782,7 +884,7 @@ Um literal `Uuid` em uma constraint também é conferido, e escrito na forma em 
 maiúsculas), que é como um parâmetro `Guid` é vinculado. Uma constraint que já tinha um permanece até você substituí-la.
 No SQLite, uma chave que outra ferramenta gravou em minúsculas continua sendo outro texto.
 
-`std::now()` é um instante: ele vai para um `DateTime` ou, atribuído sozinho, para um `String`, como o texto que cada
+`now()` é um instante: ele vai para um `DateTime` ou, atribuído sozinho, para um `String`, como o texto que cada
 banco escreve. As units também [o comparam e calculam com ele](queries.md#stdnow). Em qualquer outro membro, `Date` e
 `Time` incluídos, é um erro de build (`ORM058`; `ORM049` para um `LocalDateTime`).
 
