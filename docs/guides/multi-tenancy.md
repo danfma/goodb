@@ -444,6 +444,42 @@ shares the tenant holds its column, so a `unique` over that reference has it. Th
 [`postgres::no_overlap`](types-and-constraints.md#periods-that-do-not-overlap). Only `member == session.name`, alone or
 joined by `&&`, counts as comparing a member.
 
+### An Index Over A Call
+
+For a role that a policy holds, PostgreSQL evaluates the policy before any function that is not `LEAKPROOF`, and `lower`, `upper`,
+`trim`, `length` and most functions are not. So [an index over a call](types-and-constraints.md#an-index-over-a-function), as
+`index(tenant_id, lower(email))`, is not searched by the call: `where lower(a.email) == lower(email)` reads all the rows of
+the tenant and filters them. The result is right, and a `unique` with the call still refuses the second value. The build
+does not warn about it.
+
+Keep the value already normalized in a member of its own, and index that one:
+
+<!-- example:uses tenant_owned -->
+<!-- example:allow-warning ORM066 -->
+```goql
+entity Account extending TenantOwned {
+  id: Uuid @primary
+  email: String
+  email_key: String
+
+  rules {
+    unique(tenant_id, email_key)
+  }
+}
+
+mutation add_account(id: Uuid, email: String) {
+  insert Account a { a.id = id; a.email = email; a.email_key = lower(email) }
+}
+
+query account_by_email(email: String) {
+  from a in Account
+  where a.email_key == lower(email)
+  select a
+}
+```
+
+Every mutation that writes `email` has to write `email_key` too.
+
 ## Migrations
 
 The `goodb migration` command writes and applies session values and policies:

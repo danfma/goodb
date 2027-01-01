@@ -352,6 +352,38 @@ entity Shelf {
 
 O build emite um warning sobre uma referência sem elas (`ORM360`). Ele avisa sobre uma constraint `unique` sem as colunas que a policy compara (`ORM361`): um insert recusado revelaria que o valor existe em outro tenant. Uma referência que compartilha o tenant contém a coluna dele, então um `unique` sobre essa referência a tem. O mesmo vale para o `per:` de um [`postgres::no_overlap`](types-and-constraints.md#períodos-que-não-se-sobrepõem). Apenas `member == session.name`, sozinho ou unido por `&&`, conta como comparação de um membro.
 
+### Um índice sobre uma chamada
+
+Para uma role que uma policy restringe, o PostgreSQL avalia a policy antes de qualquer função que não seja `LEAKPROOF`, e `lower`, `upper`, `trim`, `length` e a maioria das funções não são. Por isso [um índice sobre uma chamada](types-and-constraints.md#um-índice-sobre-uma-função), como `index(tenant_id, lower(email))`, não é pesquisado pela chamada: `where lower(a.email) == lower(email)` lê todas as linhas do tenant e as filtra. O resultado está certo, e um `unique` com a chamada continua recusando o segundo valor. O build não avisa sobre isso.
+
+Guarde o valor já normalizado em um membro próprio, e crie o índice sobre ele:
+
+<!-- example:uses tenant_owned -->
+<!-- example:allow-warning ORM066 -->
+```goql
+entity Account extending TenantOwned {
+  id: Uuid @primary
+  email: String
+  email_key: String
+
+  rules {
+    unique(tenant_id, email_key)
+  }
+}
+
+mutation add_account(id: Uuid, email: String) {
+  insert Account a { a.id = id; a.email = email; a.email_key = lower(email) }
+}
+
+query account_by_email(email: String) {
+  from a in Account
+  where a.email_key == lower(email)
+  select a
+}
+```
+
+Toda mutation que escreve `email` precisa escrever também `email_key`.
+
 ## Migrations
 
 O comando `goodb migration` escreve e aplica valores de sessão e policies:

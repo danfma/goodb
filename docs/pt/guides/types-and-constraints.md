@@ -337,7 +337,8 @@ entity Account {
 ```
 
 Isso cria `CREATE UNIQUE INDEX … ON "account" (lower(email)) WHERE …`: `Ada@x.org` e `ada@x.org` são um endereço só. Uma
-query usa o índice quando escreve a mesma chamada, `where lower(a.email) == lower(email)`.
+query usa o índice quando escreve a mesma chamada, `where lower(a.email) == lower(email)`. Sob uma policy o PostgreSQL não o usa:
+veja [um índice sobre uma chamada e uma policy](multi-tenancy.md#um-índice-sobre-uma-chamada).
 
 - Os argumentos são membros de valor da entidade e literais. Uma operação, outra chamada, um valor da sessão e uma parte
   de uma referência são recusados (`ORM692`): declare uma única função do banco que faça tudo. `sent_at ?? created_at`

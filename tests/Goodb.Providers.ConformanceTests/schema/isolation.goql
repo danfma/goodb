@@ -708,6 +708,37 @@ mutation isolated_plant_guest(tenant: Uuid, id: Int, email: String, name: String
   else update { g.name = name } returning g
 }
 
+# An index over a call and one over a member that holds what the call gives, under a policy (#370).
+entity Subscriber {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int
+  email: String
+  email_key: String
+
+  rules {
+    index(tenant_id, lower(email), name: "subscriber_by_call")
+    index(tenant_id, email_key, name: "subscriber_by_member")
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
+
+mutation isolated_add_subscriber(id: Int, email: String) {
+  insert Subscriber s { s.id = id; s.email = email; s.email_key = lower(email) }
+}
+
+query isolated_subscribers_by_call(email: String) {
+  from s in Subscriber
+  where lower(s.email) == lower(email)
+  select { s.id; s.email }
+}
+
+query isolated_subscribers_by_member(email: String) {
+  from s in Subscriber
+  where s.email_key == lower(email)
+  select { s.id; s.email }
+}
+
 # Feature 055 meets 062 and 041: each row of a list takes the tenant of the session.
 record NewOperation {
   id: Int

@@ -1198,6 +1198,20 @@ entity Guest {
     postgres::policy(tenant_id == session.tenant_id)
   }
 }
+create
+entity Subscriber {
+  tenant_id: Uuid @default(session.tenant_id)
+  id: Int
+  email: String
+  email_key: String
+
+  rules {
+    index(tenant_id, lower(email), name: "subscriber_by_call")
+    index(tenant_id, email_key, name: "subscriber_by_member")
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session.tenant_id)
+  }
+}
 create module stalls
 create session branch: String
 create

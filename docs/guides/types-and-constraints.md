@@ -326,7 +326,8 @@ entity Account {
 ```
 
 It creates `CREATE UNIQUE INDEX … ON "account" (lower(email)) WHERE …`: `Ada@x.org` and `ada@x.org` are one address. A
-query uses the index when it writes the same call, `where lower(a.email) == lower(email)`.
+query uses the index when it writes the same call, `where lower(a.email) == lower(email)`. Under a policy PostgreSQL does not: see
+[an index over a call and a policy](multi-tenancy.md#an-index-over-a-call).
 
 - The arguments are value members of the entity and literals. An operation, another call, a value of the session and a part
   of a reference are refused (`ORM692`): declare one function of the database that does it all. `sent_at ?? created_at` is
