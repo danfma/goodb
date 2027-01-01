@@ -104,6 +104,20 @@ test('passes when every descriptor has either an example or a missing entry', ()
   }
 });
 
+test('reads a descriptor of a partial file that uses a constant of the first file', () => {
+  const fixture = makeFixtureRepo(SAMPLE_DESCRIPTORS, {}, '');
+  try {
+    writeFileSync(
+      join(fixture.root, 'src/Goodb.Language/Diagnostics/DiagnosticDescriptors.Other.cs'),
+      SAMPLE_DESCRIPTORS.replace('private const string Category = "GoodbQL";', '').replaceAll('ORM00', 'ORM10'),
+    );
+    const result = checkDiagnostics(fixture.root, fixture.docsDir);
+    assert.equal(result.errors.length, 4);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('fails when an ID is in both examples and missing-examples.txt', () => {
   const fixture = makeFixtureRepo(SAMPLE_DESCRIPTORS, { ORM001: GOOD_EXAMPLE }, 'ORM001\nORM002\n');
   try {

@@ -89,6 +89,14 @@ function readSharedConstants(repositoryRoot, diagnosticsDir) {
     constants.set(`DiagnosticDescriptor.${name}`, value);
   }
 
+  // The partial files of the list use the constants that its first file declares.
+  const listFile = join(diagnosticsDir, 'DiagnosticDescriptors.cs');
+  const listSource = readFileSync(listFile, 'utf8').replaceAll('\r\n', '\n');
+
+  for (const [name, value] of readStringConstants(listSource)) {
+    constants.set(name, value);
+  }
+
   return constants;
 }
 
