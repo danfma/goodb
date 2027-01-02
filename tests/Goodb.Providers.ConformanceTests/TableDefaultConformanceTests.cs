@@ -1,8 +1,10 @@
+using System.Data.Common;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.TableDefaults;
 using Npgsql;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -65,7 +67,10 @@ public sealed class TableDefaultConformanceTests
 
         var memos = await session.AddMemos([new(3, "c"), new(1, "a"), new(2, "b")]);
 
-        await Assert.That(memos.Select(x => x.Id)).IsEquivalentTo([3, 1, 2]);
+        await Assert
+            .That(memos.Select(x => x.Id))
+            .IsEquivalentTo([3, 1, 2], CollectionOrdering.Matching);
+
         await Assert.That(memos.Select(Text).Distinct()).IsEquivalentTo([OfTheTable]);
     }
 
@@ -116,7 +121,10 @@ public sealed class TableDefaultConformanceTests
 
         var listed = await session.KeepMemos([new(3, "b"), new(4, "a")]);
 
-        await Assert.That(listed.Select(x => x.Id)).IsEquivalentTo([3, 1]);
+        await Assert
+            .That(listed.Select(x => x.Id))
+            .IsEquivalentTo([3, 1], CollectionOrdering.Matching);
+
         await Assert.That(Text(listed[0])).IsEqualTo("plain/warm/8/x/y");
     }
 
@@ -136,7 +144,10 @@ public sealed class TableDefaultConformanceTests
             new(3, "c"),
         ]);
 
-        await Assert.That(memos.Select(x => x.Id)).IsEquivalentTo([4, 3]);
+        await Assert
+            .That(memos.Select(x => x.Id))
+            .IsEquivalentTo([4, 3], CollectionOrdering.Matching);
+
         await Assert.That(memos.Select(Text).Distinct()).IsEquivalentTo([OfTheTable]);
     }
 
@@ -276,9 +287,11 @@ public sealed class TableDefaultConformanceTests
         await Assert.That(Text(await session.AddMemo(1, "a"))).IsEqualTo(OfTheSchema);
         await Assert.That((await session.AddMemos([new(2, "b")])).Count).IsEqualTo(1);
 
-        await Assert
+        var refused = await Assert
             .That(async () => await session.AddMemoOfKind(3, "c", "own", []))
-            .Throws<Exception>();
+            .Throws<DbException>();
+
+        await Assert.That(refused!.SqlState).IsEqualTo("42501");
     }
 
     private static string Text(Memo memo) =>

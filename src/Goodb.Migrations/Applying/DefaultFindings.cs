@@ -25,6 +25,9 @@ internal sealed record DefaultReview(
 /// <param name="Sql">What follows <c>DEFAULT</c>.</param>
 internal sealed record ExpectedDefault(TableRef Table, ColumnDef Column, string Sql)
 {
+    /// <summary>Whether the table is that of an external entity, which the migrations neither make nor change.</summary>
+    public bool IsExternal { get; init; }
+
     /// <summary>Whether it calls a function of the database, which nothing but an insert runs.</summary>
     public bool IsCall => Column.CallDefault is not null;
 
@@ -44,7 +47,10 @@ internal sealed record ExpectedDefault(TableRef Table, ColumnDef Column, string 
                 && !kept.Contains((table.Declared.Entity ?? string.Empty, column.Name))
             let sql = defaultOf(column)
             where sql is not null
-            select new ExpectedDefault(table.Table, column, sql),
+            select new ExpectedDefault(table.Table, column, sql)
+            {
+                IsExternal = table.External is not null,
+            },
         ];
 }
 
@@ -94,10 +100,15 @@ internal sealed class DefaultFindings
         var table = renderer.QualifyTable(declared.Table);
         var column = renderer.Quote(declared.Column.Name);
 
+        // What is said of a table that is not ours is a warning, and 'ORM436' says that it has no default.
+        var said = declared.IsExternal ? _warnings : _differing;
+
         if (found.IsComputed)
         {
-            _differing.Add(
-                $"{table} gives {column} a value of its own, generated or numbered, and the migrations have DEFAULT {declared.Sql}."
+            said.Add(
+                $"{table} gives {column} a value of its own, generated or numbered, and {WhoHas(declared)} DEFAULT {declared.Sql}. "
+                    + "Declare the member '@generated' in place of '@default', or take the identity or the expression away from the column "
+                    + "and give it that DEFAULT."
             );
 
             return;
@@ -105,6 +116,11 @@ internal sealed class DefaultFindings
 
         if (found.Sql.Length == 0)
         {
+            if (declared.IsExternal)
+            {
+                return;
+            }
+
             _differing.Add(
                 $"{table} has no DEFAULT for {column}, and an insert that leaves the column out expects {declared.Sql} there. {remedyFor(table, column)}"
             );
@@ -117,14 +133,22 @@ internal sealed class DefaultFindings
         if (comparison.Unread is { } why)
         {
             _warnings.Add(
-                $"The DEFAULT of {column} of {table} was not compared with that of the migrations: {why}"
+                $"The DEFAULT of {column} of {table} was not compared with that of {(declared.IsExternal ? "the external entity" : "the migrations")}: {why}"
             );
         }
         else if (!comparison.IsSame)
         {
-            _differing.Add(
-                $"{table} has another DEFAULT for {column}: {found.Sql}, and the migrations have {declared.Sql}. {remedyFor(table, column)}"
+            var remedy = declared.IsExternal
+                ? "The table is not one of the migrations, and an insert that leaves the column out gets its value: change the "
+                    + "'@default' of the external entity, have the table changed by who owns it, or assign the member."
+                : remedyFor(table, column);
+
+            said.Add(
+                $"{table} has another DEFAULT for {column}: {found.Sql}, and {WhoHas(declared)} {declared.Sql}. {remedy}"
             );
         }
     }
+
+    private static string WhoHas(ExpectedDefault declared) =>
+        declared.IsExternal ? "the external entity has" : "the migrations have";
 }

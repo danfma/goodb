@@ -12,13 +12,13 @@ internal sealed class PostgreSqlDefaultLookup(IDbSession session) : IDefaultLook
     // A domain has a default of its own, which fills a column of it that has none.
     private const string DefaultsOfColumns =
         "SELECT t.ord::integer, "
-        + "coalesce(pg_catalog.pg_get_expr(d.adbin, d.adrelid), y.typdefault, ''), "
+        + "coalesce(pg_catalog.pg_get_expr(d.adbin, d.adrelid), pg_catalog.pg_get_expr(y.typdefaultbin, 0), y.typdefault, ''), "
         + "a.attgenerated <> '' OR a.attidentity <> '', "
         + "CASE WHEN b.typnamespace = 'pg_catalog'::regnamespace THEN pg_catalog.format_type(b.oid, -1) ELSE '' END "
         + "FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY "
         + "AS t(schema_name, table_name, column_name, ord) "
         + "JOIN pg_catalog.pg_namespace n "
-        + "ON n.nspname = coalesce(nullif(t.schema_name, '')::name, current_schema()) "
+        + "ON n.nspname = coalesce(nullif(t.schema_name, '')::name, $4::name) "
         + "JOIN pg_catalog.pg_class c "
         + "ON c.relnamespace = n.oid AND c.relname = t.table_name::name AND c.relkind IN ('r', 'p', 'f') "
         + "JOIN pg_catalog.pg_attribute a "
@@ -79,6 +79,10 @@ internal sealed class PostgreSqlDefaultLookup(IDbSession session) : IDefaultLook
         CancellationToken cancellationToken
     )
     {
+        var currentSchema = expected.Any(x => string.IsNullOrEmpty(x.Table.Schema))
+            ? await CurrentSchemaAsync(cancellationToken).ConfigureAwait(false)
+            : string.Empty;
+
         var schemas = expected.Select(x => x.Table.Schema ?? string.Empty).ToArray();
         var tables = expected.Select(x => x.Table.Name).ToArray();
         var columns = expected.Select(x => x.Column.Name).ToArray();
@@ -90,27 +94,66 @@ internal sealed class PostgreSqlDefaultLookup(IDbSession session) : IDefaultLook
                 writer.WriteArray(1, schemas);
                 writer.WriteArray(2, tables);
                 writer.WriteArray(3, columns);
+                writer.Write(4, currentSchema);
             }
         );
 
-        var rows = session.QueryAsync(
-            new AdmittedStatement(statement),
-            static x => new FoundColumn(
-                x.GetValue<int>(0),
-                new FoundDefault(x.GetValue<string>(1), x.GetValue<bool>(2)),
-                x.GetValue<string>(3)
+        await session.BeginAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await session
+                .ExecuteAsync(
+                    new AdmittedStatement(
+                        new SqlStatement(PostgreSqlDefaultComparison.BuiltInSearchPath)
+                    ),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            var rows = session.QueryAsync(
+                new AdmittedStatement(statement),
+                static x => new FoundColumn(
+                    x.GetValue<int>(0),
+                    new FoundDefault(x.GetValue<string>(1), x.GetValue<bool>(2)),
+                    x.GetValue<string>(3)
+                ),
+                cancellationToken
+            );
+
+            var found = new List<FoundColumn>();
+
+            await foreach (var row in rows.ConfigureAwait(false))
+            {
+                found.Add(row);
+            }
+
+            return found;
+        }
+        finally
+        {
+            await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask<string> CurrentSchemaAsync(CancellationToken cancellationToken)
+    {
+        var answer = session.QueryAsync(
+            new AdmittedStatement(
+                new SqlStatement("SELECT coalesce(pg_catalog.current_schema(), '')")
             ),
+            static x => x.GetValue<string>(0),
             cancellationToken
         );
 
-        var found = new List<FoundColumn>();
+        var schema = string.Empty;
 
-        await foreach (var row in rows.ConfigureAwait(false))
+        await foreach (var row in answer.ConfigureAwait(false))
         {
-            found.Add(row);
+            schema = row;
         }
 
-        return found;
+        return schema;
     }
 
     // The type is that which a domain is over, without a size, and empty for one that PostgreSQL does not bring.

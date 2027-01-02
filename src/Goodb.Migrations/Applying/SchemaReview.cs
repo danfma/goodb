@@ -1,4 +1,5 @@
 using Goodb.Abstractions.Providers;
+using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Applying;
@@ -103,7 +104,11 @@ internal sealed record SchemaReview(
 
         var defaults = await database
             .DefaultsOf(session)
-            .ReviewAsync(tables.Reachable, source.KeptColumnsAfter(applied), cancellationToken)
+            .ReviewAsync(
+                [.. tables.Reachable, .. ExternalTablesOf(source, applied, tables.Reachable)],
+                source.KeptColumnsAfter(applied),
+                cancellationToken
+            )
             .ConfigureAwait(false);
 
         return new SchemaReview(
@@ -122,7 +127,27 @@ internal sealed record SchemaReview(
     {
         var all = source.Sequence.Migrations.Select(x => x.File.Name).ToList();
 
-        // Each table is looked for, whatever else it has.
-        return source.TablesAfter(all).Count > 0;
+        // Each table is looked for, whatever else it has, and the defaults of those of external entities (125).
+        return source.TablesAfter(all).Count > 0
+            || source.Sequence.Externals.Before([]).All.Count > 0;
+    }
+
+    // Those that 'ORM436' asks for, whose defaults an insert leaves to them as well (125).
+    private static IEnumerable<PhysicalTable> ExternalTablesOf(
+        IMigrationSource source,
+        IReadOnlyList<MigrationName> applied,
+        IReadOnlyList<PhysicalTable> reachable
+    )
+    {
+        var pending = source
+            .Sequence.Migrations.Where(x => !applied.Contains(x.File.Name))
+            .ToList();
+
+        var own = reachable.Select(x => x.Table).ToHashSet();
+
+        return source
+            .Sequence.Externals.Before(pending)
+            .All.Select(x => x.Table)
+            .Where(x => !x.External!.IsView && !own.Contains(x.Table));
     }
 }

@@ -261,7 +261,8 @@ external entity platform.Operator {
 
 `apply`, `status` and `baseline` look at the database for every external entity: the table, each
 declared column, its type, and a default where the member has `@default` or `@generated`. A difference is `ORM436`: `apply`
-and `baseline` refuse and name it, and `status` reports it. Nullability and constraints are not compared. A domain is compared
+and `baseline` refuse and name it, and `status` reports it. When the table has another `DEFAULT` (or an identity or generated
+column for a `@default`), they warn without refusing or making `status` `Diverged`. Nullability and constraints are not compared. A domain is compared
 as the type under it. A member with `@postgres::column_type` takes that type alone; another `String` takes `text` and
 `character varying` on PostgreSQL. SQLite is compared by the affinity of the declared type. A table that a
 pending migration of this project makes, and a later one declares external, is not looked for.

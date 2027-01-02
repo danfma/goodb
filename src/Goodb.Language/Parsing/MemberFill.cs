@@ -12,6 +12,9 @@ internal enum MemberFill
     /// <summary>Goodb, which counts it (<c>@concurrency</c>).</summary>
     Version,
 
-    /// <summary>Goodb, with the value of <c>@default</c>, in the insert that leaves it out.</summary>
+    /// <summary>
+    /// The value of <c>@default</c>, for an insert that leaves the member out. The <c>DEFAULT</c> of the table fills it (125),
+    /// and Goodb writes it where the table has none or the statement has to know it first.
+    /// </summary>
     Default,
 }

@@ -12,7 +12,8 @@ namespace Goodb.Migrations.Applying.PostgreSql;
 /// <summary>
 /// Tells whether two defaults of one column give it the same value (125). PostgreSQL writes a default back in words of its
 /// own, so constants and the clock are compared by their value, and anything else by what PostgreSQL writes of both. Nothing that
-/// somebody may have defined, as a function, an operator or a type, is ever run.
+/// somebody may have defined, as a function, an operator or a type, is ever run: values are read and compared with
+/// <c>search_path</c> set to <c>pg_catalog</c> (and <c>pg_temp</c> after it) for that transaction, so user schemas are never searched.
 /// </summary>
 internal sealed class PostgreSqlDefaultComparison(IDbSession session)
 {
@@ -73,6 +74,9 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
         "timestamp",
     };
 
+    /// <summary>Keeps user schemas and temporary objects ahead of built-ins out of resolution for one transaction.</summary>
+    internal const string BuiltInSearchPath = "SET LOCAL search_path = pg_catalog, pg_temp";
+
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
 
     private readonly PostgreSqlTableProbe _probe = new(session);
@@ -93,9 +97,16 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
             return DefaultComparison.Of(true);
         }
 
-        return declared.IsCall || builtInType.Length == 0 || !IsComputable(actual)
-            ? await CompareAsWrittenAsync(declared, actual, cancellationToken).ConfigureAwait(false)
-            : await CompareValuesAsync(declared, actual, builtInType, cancellationToken)
+        var isComputed =
+            !declared.IsCall
+            && builtInType.Length > 0
+            && IsComputable(actual)
+            && IsComputable(declared.Sql);
+
+        return isComputed
+            ? await CompareValuesAsync(declared, actual, builtInType, cancellationToken)
+                .ConfigureAwait(false)
+            : await CompareAsWrittenAsync(declared, actual, cancellationToken)
                 .ConfigureAwait(false);
     }
 
@@ -116,6 +127,22 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
 
         try
         {
+            await session.BeginAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbException failure)
+        {
+            return DefaultComparison.NotCompared(failure.Message);
+        }
+
+        try
+        {
+            await session
+                .ExecuteAsync(
+                    new AdmittedStatement(new SqlStatement(BuiltInSearchPath)),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
             return DefaultComparison.Of(
                 await HoldsAsync(isSame, cancellationToken).ConfigureAwait(false)
             );
@@ -123,6 +150,10 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
         catch (DbException failure)
         {
             return DefaultComparison.NotCompared(failure.Message);
+        }
+        finally
+        {
+            await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -170,6 +201,13 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
         CancellationToken cancellationToken
     )
     {
+        var usesBuiltInOnly = !declared.IsCall && IsComputable(declared.Sql);
+
+        if (usesBuiltInOnly)
+        {
+            await _probe.ExecuteAsync(BuiltInSearchPath, cancellationToken).ConfigureAwait(false);
+        }
+
         await _probe
             .ExecuteAsync(
                 $"ALTER TABLE {Renderer.QualifyTable(copy)} ALTER COLUMN {Renderer.Quote(declared.Column.Name)} "
@@ -177,6 +215,11 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
                 cancellationToken
             )
             .ConfigureAwait(false);
+
+        if (!usesBuiltInOnly)
+        {
+            await _probe.ExecuteAsync(BuiltInSearchPath, cancellationToken).ConfigureAwait(false);
+        }
 
         return await _probe
                 .FirstAsync(

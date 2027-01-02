@@ -60,6 +60,9 @@ public sealed partial class CompletionAcceptanceTests
         // A view calls no function with a body (103), and its query is offered them. It was so before 121, whose schemas
         // only moved the draw to this place.
         "ORM374 [Function store.midnight] tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql 'store.midnight' is not called in view 'Portion': its body is written in GoodbQL, and a change of it would change the view with no migration that says so; write the expression in the view",
+        // In a projection block, an outer row alias written without '.member' gets ORM024 instead of 'is a row'. It was
+        // so before 125, whose schema only moved the draw to this place.
+        "ORM024 [Row i] tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql Member 'i' is read through its alias; write 's.i'",
     ];
 
     private static readonly string[] AboutHowItIsUsed =
@@ -107,6 +110,11 @@ public sealed partial class CompletionAcceptanceTests
             "tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql",
             "select { i.id; total; rest = total - i.id }",
             "store.midnight"
+        ),
+        new(
+            "tests/Goodb.Providers.ConformanceTests/schema/nested_lets_before_from.goql",
+            "spots = (from s in Spot where s.line < n + 100 select { s.line; n })",
+            "i"
         ),
     ];
 

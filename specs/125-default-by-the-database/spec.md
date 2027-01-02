@@ -57,10 +57,14 @@ No table has these, or the one of some database does not use what it has:
   `status` is `Diverged`, and `apply` says it after it ran and does not stop for it.
 - **FR-011**: The two are compared by the value that they give, and not by their text: `'plain'::text`, `CURRENT_TIMESTAMP` for `now()`,
   and `ARRAY[]::text[]` for the empty collection are the same. Only constants of the types that PostgreSQL brings and the clock are
-  computed for it. Nothing that somebody may have defined, as a function, an operator or a domain, is ever run: such a default is compared
-  as PostgreSQL writes it, over a temporary copy of the table. Where that copy cannot be made, a warning says that it was not compared.
+  computed for it. Nothing that somebody may have defined, as a function, an operator or a domain, is ever run: PostgreSQL reads and
+  compares defaults with `search_path` set to `pg_catalog` alone (ahead of `pg_temp`) for that transaction, so a role searching a user
+  schema first neither runs a user function nor mistakes it for a built-in one. Anything else is compared as PostgreSQL writes it, over
+  a temporary copy of the table. Where that copy cannot be made, a warning says that it was not compared.
   The size of the column takes no part, as a cast to it would cut two texts to the same one.
-- **FR-012**: Nothing is said of what FR-005 to FR-007 name, of a kept column, or of an `external entity`, whose table `ORM436` looks at.
+- **FR-012**: Nothing is said of what FR-005 to FR-007 name or of a kept column. For an `external entity`, `ORM436` refuses a missing
+  default, and `status`, `apply` and `baseline` warn when the table has another `DEFAULT` (or a generated or identity column) without
+  making the state `Diverged`.
 
 ## What was looked for
 
@@ -73,4 +77,9 @@ No table has these, or the one of some database does not use what it has:
 
 - It is a break for a table that was adopted without the `DEFAULT`: a required column fails with `23502`, and an optional one stays empty.
   `status` says each, and is to be run before the update.
+- A migration history with a `declare { … } run { … }` block that created or altered a column without its `DEFAULT`, followed by a data
+  `insert` that leaves the member out, now leaves the column to the table: on a new database an optional column gets `NULL` instead of
+  the declared default, and a required column fails with `23502`. For a history not applied yet, add the `DEFAULT` inside `run { … }`
+  (and run `goodb migration lock`). For a history already applied elsewhere, add a new migration with `SET DEFAULT` (or a table rebuild on
+  SQLite) and an `update` of the rows.
 - The SQL of a data statement that was applied has the values of before. `mark --converted` says the difference and asks for `--accept`.

@@ -268,7 +268,8 @@ external entity platform.Operator {
 
 `apply`, `status` e `baseline` olham o banco para cada entidade externa: a tabela,
 cada coluna declarada, o tipo dela, e um default onde o membro tem `@default` ou `@generated`. Uma diferença é `ORM436`:
-`apply` e `baseline` recusam e a citam, e o `status` a relata. Nulabilidade e constraints não são comparadas. Um domain é
+`apply` e `baseline` recusam e a citam, e o `status` a relata. Quando a tabela tem outro `DEFAULT` (ou uma coluna identity ou
+gerada para um `@default`), eles avisam sem recusar nem tornar o `status` `Diverged`. Nulabilidade e constraints não são comparadas. Um domain é
 comparado como o tipo por baixo dele. Um membro com `@postgres::column_type` aceita só aquele tipo; outro `String` aceita
 `text` e `character varying` no PostgreSQL. O SQLite é comparado pela afinidade do tipo declarado. Uma tabela que uma
 migration pendente deste projeto cria, e que uma posterior declara externa, não é procurada.

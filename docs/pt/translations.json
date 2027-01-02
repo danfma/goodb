@@ -12,8 +12,8 @@
     "code": "d5eae65f42736a4ca4123374666d8a191b4c50b86f1cd62485fb542888bed9b1"
   },
   "guides/existing-databases.md": {
-    "source": "44aab91ec8dec394162758bac27c5048061b5b6b35ff5ecef2fe472ea910812b",
-    "code": "85ea2330291934a1b086df6294a8c93bf2f7950cde2d68a8e9b49d5063adccfa"
+    "source": "d77276d1a3548c7e71051d8c1ca850b85d2ec3259aa734c1f494325dfe84fec4",
+    "code": "74cb28a9ab9a9805089ee8772821ca1be57b7621782f746534afe3036b60f811"
   },
   "guides/goodbql-schema.md": {
     "source": "83573120f11348824577c07e06898628d94b350afc30e112b4ba0e7a1118f082",
@@ -24,7 +24,7 @@
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
   "guides/migrations.md": {
-    "source": "c2c892f27d41a5ac13d19b1eeb3896b09d307f89aeb335dda93eb37cbdb67a74",
+    "source": "a60313d0b5596ce2f95a806649abe3a7bd7e106fb01f78d21a510f9cf69d1fc0",
     "code": "94ce63ab63396049c2b49c3cf04cc8c731073c4db634e2c0978980838c0d563e"
   },
   "guides/multi-tenancy.md": {

@@ -487,7 +487,8 @@ ALTER TABLE "app"."notes" ALTER COLUMN "kind" SET DEFAULT 'plain';
   aviso.
 - No SQLite, `CURRENT_TIMESTAMP` é outro default que `now()`: ele grava a hora sem a fração.
 - Nada se pede de um membro cujo valor o próprio Goodb grava: `@default(session.x)`, `@concurrency` e a ordem de uma `List`. Nem
-  de uma entidade `external`, nem de uma chave do SQLite que é o número da linha.
+  de uma chave do SQLite que é o número da linha. Para uma entidade `external`, `ORM436` recusa um default ausente, e outro
+  `DEFAULT` (ou uma coluna identity ou gerada) é um aviso em `status`, `apply` e `baseline`, sem tornar `status` `Diverged`.
 
 ### Um índice único sem constraint
 

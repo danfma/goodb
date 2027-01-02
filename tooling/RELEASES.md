@@ -8,7 +8,7 @@
   out, and the `DEFAULT` of the table fills it. It wrote the value of the schema before. Where the table has no such `DEFAULT`, a required column
   fails (`23502`) and **an optional one stays empty, with no error**. A table that Goodb made has every one of them.
 - **Before you update the packages of the application**, with the new command line:
-  1. run `goodb migration status` against each database. It says each column without the `DEFAULT` of the schema, or with another one (`ORM645`);
+  1. run `goodb migration status` against each database. It says each column of a managed table without the `DEFAULT` of the schema, or with another one (`ORM645`), and warns where the table of an `external entity` has another `DEFAULT` (`ORM436` refuses a missing one);
   2. run the `ALTER TABLE … ALTER COLUMN … SET DEFAULT …` that it prints, which changes no row and may run while the old version writes. On SQLite, write the
      table again as it says. Where the default of the table is the right one, change the schema;
   3. run `status` again, and then update. If you use no migrations, compare the `DEFAULT` of each table by hand, or with `\d` in `psql`.
@@ -20,6 +20,7 @@
 - `apply` and `baseline` say the same differences and do not stop for them, and `status --strict` fails. A default is compared by its value, so `CURRENT_TIMESTAMP` is
   `now()` on PostgreSQL. No function of yours is called for it.
 - The XML documentation of a mutation names these members under "Filled by the database".
+- A history with a `declare { … } run { … }` block that created or altered a column without its `DEFAULT`, followed by an `insert` in a migration that leaves the member out, now leaves the column to the table: on a new database an optional column gets `NULL` instead of the declared default, and a required column fails with `23502`. If the history is not applied yet, add the `DEFAULT` inside `run { … }` and run `goodb migration lock`; if it is already applied elsewhere, add a new migration with `SET DEFAULT` (or a table rebuild on SQLite) and an `update` of the rows.
 - The SQL of a data statement changed with it. `goodb migration mark --converted` says so of a file with such an `insert`, and takes it with `--accept`.
 
 ### Language — a `join` follows a reference or a collection (120, #459)

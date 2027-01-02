@@ -486,7 +486,8 @@ ALTER TABLE "app"."notes" ALTER COLUMN "kind" SET DEFAULT 'plain';
   `ARRAY[]::text[]` is the empty list. Goodb calls no function of yours to compare; what it could not compare is a warning.
 - On SQLite `CURRENT_TIMESTAMP` is another default than `now()`: it writes the time without its fraction.
 - Nothing is asked of a member whose value Goodb writes itself: `@default(session.x)`, `@concurrency` and the order of a `List`. Nor
-  is it of an `external` entity, nor of a key of SQLite that is the number of the row.
+  is it of a key of SQLite that is the number of the row. For an `external` entity, `ORM436` refuses a missing default, and another
+  `DEFAULT` (or an identity or generated column) is a warning in `status`, `apply` and `baseline`, without making `status` `Diverged`.
 
 ### A Unique Index Without A Constraint
 
