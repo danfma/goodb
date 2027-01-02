@@ -78,10 +78,10 @@ public sealed class LanguageNameTests
         await Assert.That(refused.Single()).Contains($"'{name}.' starts a name of the language");
     }
 
-    // A check and a policy call no function (042, 066).
+    // A policy calls no function (042, 066), and a check those of a text alone (124).
     [Test]
-    [Arguments("check(length(title) > 0)")]
-    [Arguments("check(std.length(title) > 0)")]
+    [Arguments("check(in_zone(at, \"UTC\") == in_zone(at, \"UTC\"))")]
+    [Arguments("check(std.in_zone(at, \"UTC\") == std.in_zone(at, \"UTC\"))")]
     [Arguments("postgres::policy(lower(title) == \"a\")")]
     public async Task What_a_rule_does_not_call_is_refused_once(string rule)
     {

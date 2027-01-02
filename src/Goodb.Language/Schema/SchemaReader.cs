@@ -129,6 +129,7 @@ internal static class SchemaReader
                         database
                     )
                 )
+                .Concat(CheckCaseWarnings.Problems(schema.Entities, database))
             : schema.Diagnostics;
 
     /// <summary>

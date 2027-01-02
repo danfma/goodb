@@ -89,7 +89,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
             return Search(call.Arguments[1], call.Written, function, value);
         }
 
-        if (function is TextFunction.ToLower or TextFunction.ToUpper)
+        if (scope.WarnsOfCase && LanguageFunctions.Find(call.Name) is { ChangesCase: true })
         {
             scope.Report(DiagnosticDescriptors.AsciiOnlyCase, call.Location, call.Written);
         }

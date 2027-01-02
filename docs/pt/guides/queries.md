@@ -785,7 +785,8 @@ A concatenação segue o SQL: se **qualquer um dos lados estiver ausente, o resu
 - `std`, `session` e `pg` não dão nome a módulo, linha, `let`, binding de `with`, lambda ou parâmetro (`ORM064`): um `.`
   depois deles começa um nome da linguagem.
 - `upper`, `lower`, `trim` e `length` podem ser chave de um [índice](types-and-constraints.md#um-índice-sobre-uma-função). Um
-  `check` e uma policy não chamam nenhuma delas. Um `check` aceita uma duração ao lado de um instante.
+  [`check`](types-and-constraints.md#check-constraints) chama estas, `contains`, `starts_with` e `ends_with`, e aceita uma
+  duração ao lado de um instante. Uma policy não chama nenhuma.
 - `contains` é de um texto. Em uma coleção de valores se procura com `x in p.tags`.
 
 ## Escolhas

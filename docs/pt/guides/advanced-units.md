@@ -233,7 +233,7 @@ Em uma query sobre linhas, quantas vezes o banco chama uma função é decisão 
 
 Um parâmetro ou um resultado pode nomear o tipo PostgreSQL do seu valor, para que uma coluna desse tipo seja passada como está e todo o resto sofra cast para ele: veja [tipos de coluna de uma função](custom-types-and-database-features.md#tipos-de-coluna-de-uma-função).
 
-Um `@check` não chama uma função (`ORM374`): o banco exige ali que ela dê o mesmo resultado sempre, o que a declaração não diz. Um `@default` pode chamar uma, com literais como argumentos: veja [um default dado por uma função](schema-basics.md#um-default-dado-por-uma-função).
+Um `@check` não chama uma função declarada (`ORM374`): o banco exige ali que ela dê o mesmo resultado sempre, o que a declaração não diz. Ele chama [algumas da linguagem](types-and-constraints.md#check-constraints). Um `@default` pode chamar uma, com literais como argumentos: veja [um default dado por uma função](schema-basics.md#um-default-dado-por-uma-função).
 
 ## Funções com corpo
 

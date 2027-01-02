@@ -76,6 +76,15 @@ internal class PostgreSqlCheckSql : ICheckSqlDialect
     public virtual string AsText(ColumnExpr column, string sql) =>
         PostgreSqlColumnCasts.ReadAsText(sql, column.ColumnType);
 
+    public virtual string TextCall(TextFunctionExpr call, string text, string? sought) =>
+        PostgreSqlRenderer.TextCall(
+            call.Function,
+            PostgreSqlColumnCasts.AsText(text, call.Text),
+            call.Argument is null
+                ? string.Empty
+                : PostgreSqlColumnCasts.AsText(sought!, call.Argument)
+        );
+
     public virtual string ComparedLiteral(ColumnExpr column, string sql) =>
         PostgreSqlColumnCasts.LiteralFor(column.ColumnType, column.Type, sql);
 

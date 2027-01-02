@@ -277,6 +277,7 @@ internal static class GoodbCompletions
             ExpectedFunction function => FunctionItems
                 .Functions(function, subject)
                 .Concat(SessionItems.AfterModuleOfDefault(function, subject)),
+            ExpectedCheckFunction function => FunctionItems.OfACheck(function, subject),
             ExpectedCommandCall => FunctionItems.Commands(subject),
             ExpectedShapeMember shape => UnitItems.ShapeMembers(shape, subject),
             ExpectedRowMember row => RowMemberItems.RowMembers(row, subject),

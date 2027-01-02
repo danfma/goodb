@@ -162,11 +162,31 @@ Um `check` também calcula: `+ - * / %` e `& | ~` sobre números inteiros, e `+ 
 [uma duração](queries.md#horas-minutos-e-segundos-de-um-instante): `check(until >= starts + minutes(5))`. `&` e `|` ligam
 entre a comparação e `+ -`, como os dois bancos os leem, então `n & 1 == 0` é `(n & 1) == 0`. O que os dois bancos
 calculariam de forma diferente é recusado (`ORM132`): aritmética sobre um `Decimal` ou um `Float` (o SQLite calcula os
-dois de outro jeito), `%` de um número com fração, `+` de dois textos, uma expressão que não é uma condição, e outras
-chamadas, `like` e `? :`. Um `check` também não lê as partes de uma data ou de um instante (`at.year`), nem o
+dois de outro jeito), `%` de um número com fração, `+` de dois textos, uma expressão que não é uma condição, e
+`like` e `? :`. Um `check` também não lê as partes de uma data ou de um instante (`at.year`), nem o
 interior de um `Json`: escreva isso em [SQL](#checks-escritos-em-sql). Um texto que não passa no parse é um erro de
 sintaxe (`ORM001`, `ORM020`). Um [schema que roda só no
 PostgreSQL](custom-types-and-database-features.md#um-schema-que-roda-só-no-postgresql) calcula mais.
+
+Um `check` chama `upper`, `lower`, `trim`, `length`, `contains`, `starts_with` e `ends_with`, com
+[o significado que eles têm em uma query](queries.md#texto):
+
+```goql
+entity Member {
+  id: Uuid @primary
+  name: String @check(name == trim(name) && length(name) > 0)
+  email: String @check(contains(email, "@") && !ends_with(email, "@"))
+  code: String @check(starts_with(code, "BR-"))
+}
+```
+
+- **Além destas e das três durações, nenhuma função é chamada ali** (`ORM374`), e `now()` é `ORM132`. Uma do seu módulo também não: uma que tem um destes
+  nomes, como `function lower(…)` ou `function minutes(…)`, [vem primeiro](queries.md#as-funções-da-linguagem), então o build recusa `lower(email)` e
+  pede `std.lower(email)`.
+- **`lower` e `upper` do SQLite mudam só as letras ASCII**, como em uma query e em um índice. `É` passa em
+  `@check(email == lower(email))` no SQLite, e o PostgreSQL, que segue a collation do banco, a recusa. O build avisa disso
+  (`ORM066`), exceto onde só o PostgreSQL tem o check.
+- `%` e `_` no texto procurado são eles mesmos, e maiúsculas e minúsculas são diferentes.
 
 Um check passa quando a condição é desconhecida, que é o que um valor ausente faz de uma comparação: uma linha sem
 `level` passa em `@check(level <= 5)`. `??` diz quanto vale um valor ausente, com a regra do
@@ -200,7 +220,7 @@ entity Invoice {
 
   rules {
     check(issued_at <= due_at, name: "invoice_dates")
-    check("length(code) = 11", language: "sql", name: "code_length")
+    check("replace(code, ' ', '') = code", language: "sql", name: "code_no_spaces")
     postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "code_digits")
   }
 }
@@ -861,8 +881,7 @@ entity Attachment {
 ```
 
 - `==` e `!=` comparam o conteúdo no banco, e `x in list` recebe um parâmetro `List<Bytes>`. `length(a.content)`
-  conta bytes; um `@check` não chama `length`, então limite o tamanho com `@max_length`, `@min_length` ou `@length`, que
-  também contam bytes.
+  conta bytes, também em um `@check`; `@max_length`, `@min_length` e `@length` os limitam.
 - Um valor vazio não é um valor ausente.
 - Não há literal, portanto não há `@default`: passe um parâmetro. Para uma coluna `Bytes` obrigatória, o
   `migration create` escreve três passos: a coluna como opcional, um `todo` a ser substituído pelo SQL que a preenche, e

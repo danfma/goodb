@@ -2508,6 +2508,14 @@ internal sealed class ExpressionParser(
             return new SessionExpression(SessionName.Own(name.Text), location);
         }
 
+        if (TakesFunctionsInCheck && first.Text == LanguageFunctions.Library && AsksAfterPoint())
+        {
+            Position += 2; // 'std' and '.'
+            cursor?.Takes(new ExpectedCheckFunction(IsAfterPrefix: true));
+
+            return Fail(Current, "expected the name of a function of the language after 'std.'");
+        }
+
         if (inCheck && StartsLanguageCallOfCheck())
         {
             return ParseLanguageCallOfCheck();
@@ -2663,6 +2671,19 @@ internal sealed class ExpressionParser(
             if (ReadsSession && Next is not { Kind: TokenKind.Identifier, Text: "is" })
             {
                 cursor?.Expects(new ExpectedSessionValue(IsAfterPrefix: false));
+            }
+
+            // After 'in' stands a list of literals.
+            if (
+                TakesFunctionsInCheck
+                && Next is not { Kind: TokenKind.Identifier, Text: "is" }
+                && !(
+                    Position > 0
+                    && tokens[Position - 1] is { Kind: TokenKind.Identifier, Text: "in" }
+                )
+            )
+            {
+                cursor?.Expects(new ExpectedCheckFunction(IsAfterPrefix: false));
             }
 
             return Fail(Current, "expected a member, a parameter or a literal");

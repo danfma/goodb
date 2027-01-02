@@ -125,6 +125,10 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   `ConstraintDef.IsIn` (in the model, `ConstraintModel.Database`).
 - `@check(…, language: "sql")` is SQL that Goodb does not read. `CheckSql` keeps it inside its parentheses, and nothing
   else is looked for in it ([061](../specs/061-sql-checks/spec.md)).
+- A function of a text has one SQL, `TextCall` of the renderer, for a query and for a check (124). `ends_with` on SQLite is the
+  exception: the subquery that writes its text once is not taken in a `CHECK`, so `SqliteCheckSql` writes the text twice.
+- A warning about a schema is said by `SchemaReader.ProblemsOf`, and never while the model is validated: any diagnostic of the model
+  leaves the entity without code.
 - `SqlPieces` reads the quotes, the comments and the parentheses of SQL for those checks and for the `sql` blocks of
   migrations. The scanner of the migration grammar (`tooling/grammar/goml-tree-sitter/src/scanner.c`) is the same rules
   in C, and both are held by `tests/Goodb.Language.Tests/Migrations/sql-block-cases.json`.

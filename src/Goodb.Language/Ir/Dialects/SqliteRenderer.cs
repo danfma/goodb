@@ -756,26 +756,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         TextFunction function,
         string text,
         string argument
-    ) =>
-        function switch
-        {
-            TextFunction.Contains => "(instr(" + text + ", " + argument + ") > 0)",
-            TextFunction.StartsWith => "(instr(" + text + ", " + argument + ") = 1)",
-            // SQLite cannot read a text backwards. The subquery names the text and the argument, so that each is
-            // written once, however deep they are nested. A start before the text takes less than the argument is
-            // long, so it never matches.
-            TextFunction.EndsWith =>
-                "(SELECT substr(\"v\", length(\"v\") - length(\"s\") + 1) = \"s\" FROM (SELECT "
-                    + text
-                    + " AS \"v\", "
-                    + argument
-                    + " AS \"s\") AS \"__end\")",
-            TextFunction.ByteLength => "length(" + text + ")",
-            TextFunction.ToLower => "lower(" + text + ")",
-            TextFunction.ToUpper => "upper(" + text + ")",
-            TextFunction.Trim => "trim(" + text + ", " + WhiteSpace + ")",
-            _ => "length(" + text + ")",
-        };
+    ) => TextCall(function, text, argument);
 
     // A date and a time are a text of one width, 'yyyy-MM-dd HH:mm:ss.ffffff'. A time alone is stored with another number
     // of digits, which a function of the provider writes.
@@ -1327,4 +1308,26 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         SqlInspect.Any(value, static x => x is NowExpr)
         && !SqlInspect.CallsDatabase(value)
         && !SqlInspect.MayChange(value);
+
+    /// <summary>The call of a function of a text, in a query and in a check (124), over what is already written.</summary>
+    public static string TextCall(TextFunction function, string text, string argument) =>
+        function switch
+        {
+            TextFunction.Contains => "(instr(" + text + ", " + argument + ") > 0)",
+            TextFunction.StartsWith => "(instr(" + text + ", " + argument + ") = 1)",
+            // SQLite cannot read a text backwards. The subquery names the text and the argument, so that each is
+            // written once, however deep they are nested. A start before the text takes less than the argument is
+            // long, so it never matches.
+            TextFunction.EndsWith =>
+                "(SELECT substr(\"v\", length(\"v\") - length(\"s\") + 1) = \"s\" FROM (SELECT "
+                    + text
+                    + " AS \"v\", "
+                    + argument
+                    + " AS \"s\") AS \"__end\")",
+            TextFunction.ByteLength => "length(" + text + ")",
+            TextFunction.ToLower => "lower(" + text + ")",
+            TextFunction.ToUpper => "upper(" + text + ")",
+            TextFunction.Trim => "trim(" + text + ", " + WhiteSpace + ")",
+            _ => "length(" + text + ")",
+        };
 }

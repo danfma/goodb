@@ -499,6 +499,10 @@ internal sealed record ExpectedFunction(string Module) : Expectation
     public bool IsOfDefault { get; init; }
 }
 
+/// <summary>A function of the language that a <c>check</c> calls (124).</summary>
+/// <param name="IsAfterPrefix">Whether <c>std.</c> is already written.</param>
+internal sealed record ExpectedCheckFunction(bool IsAfterPrefix) : Expectation;
+
 /// <summary>The call of a function that gives nothing, where a command of a mutation starts (110).</summary>
 internal sealed record ExpectedCommandCall : Expectation;
 

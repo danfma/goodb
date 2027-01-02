@@ -244,9 +244,50 @@ public sealed class PostgreSqlAloneTests
         await Assert.That(string.Join('|', Diagnostics("PostgreSql", schema))).IsEqualTo("");
     }
 
-    // A rule calls no function of a text on any database, so there is no warning beside the error.
+    // A check calls it (124), and is told what a query is.
     [Test]
-    [Arguments("check(lower(s) == s)")]
+    [Arguments("rules { check(lower(s) == r) }", "")]
+    [Arguments("rules { check(\"upper(s) == r\") }", "")]
+    [Arguments("t: String @check(lower(t) == t)", "")]
+    [Arguments("t: Folded; u: Int", "scalar Folded extending String @check(lower(t) == t)")]
+    public async Task Changing_case_in_a_check_is_told_where_SQLite_may_run(
+        string declaration,
+        string before
+    )
+    {
+        var schema =
+            $"module app\n{before}\nentity A {{ id: Int @primary; r: String; s: String; {declaration} }}";
+
+        foreach (var databases in new[] { null, "Sqlite" })
+        {
+            await Assert
+                .That(Diagnostics(databases, schema).Select(x => x[..6]))
+                .IsEquivalentTo(["ORM066"])
+                .Because($"{databases}: {string.Join('|', Diagnostics(databases, schema))}");
+
+            // A warning leaves the entity to be generated.
+            await Assert
+                .That(
+                    Run(databases, [new TestAdditionalText("app.goql", schema)])
+                        .GeneratedTrees.Select(x => x.ToString())
+                )
+                .Contains(x => x.Contains("class A", System.StringComparison.Ordinal));
+        }
+
+        await Assert.That(string.Join('|', Diagnostics("PostgreSql", schema))).IsEqualTo("");
+    }
+
+    [Test]
+    public async Task Changing_case_in_a_check_of_PostgreSQL_alone_says_nothing_of_SQLite()
+    {
+        const string schema =
+            "module app\nentity A { id: Int @primary; s: String @postgres::check(lower(s) == s) }";
+
+        await Assert.That(string.Join('|', Diagnostics(null, schema))).IsEqualTo("");
+    }
+
+    // No other rule calls a function of a text on any database, so there is no warning beside the error.
+    [Test]
     [Arguments("policy(lower(s) == s)")]
     [Arguments("postgres::policy(lower(s) == s)")]
     [Arguments("index(s, where: lower(s) == s)")]

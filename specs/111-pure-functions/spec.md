@@ -62,7 +62,8 @@ database are all `@pure`.
   | Before a function without a type (110) | It gives nothing, so it is called for its effect: remove `@pure`, or write its type |
   | After the result or a parameter, or on any other declaration | It goes before a `function` of the database |
 
-- **FR-023**: It opens no place where a call is refused today: a `check` and a policy stay `ORM374`. **It promises no index**: one
+- **FR-023**: It opens no place where a call is refused today: a `check` and a policy stay `ORM374` (a `check` calls
+  some functions of the language since [124](../124-functions-in-a-check/spec.md), and still none of the database). **It promises no index**: one
   over a function (101, 106) still needs `IMMUTABLE`, and PostgreSQL refused a `STABLE` one.
 
 ## What the database says of it

@@ -44,6 +44,7 @@ alter entity Customer {
   add primary(id)
   add unique(customer, number)
   add check(issued_at <= due_at, name: "invoice_dates")
+  add check(std.lower(code) == trim(name) || ends_with(name, code), name: "invoice_names")
   adopt index(customer, number)
   add index(customer.id, number desc)
   add index(lower(notes) desc, number)

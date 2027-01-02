@@ -27,6 +27,12 @@ internal interface ICheckSqlDialect
     /// <summary>A column, already written, where a text of it is wanted (044).</summary>
     string AsText(ColumnExpr column, string sql);
 
+    /// <summary>
+    /// A function of a text (124), over a text and what it looks for that are already written: the SQL that the same call
+    /// has in a query, wherever a check takes it.
+    /// </summary>
+    string TextCall(TextFunctionExpr call, string text, string? sought);
+
     /// <summary>A literal, already written, that is compared with the column (044).</summary>
     string ComparedLiteral(ColumnExpr column, string sql);
 

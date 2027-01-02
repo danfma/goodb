@@ -34,6 +34,15 @@ internal static class FunctionItems
             .Where(x => FitsDefault(x, expected.DefaultValueType, expected.IsDefaultNullable))
             .Select(x => Called(x, x.Name, subject));
 
+    /// <summary>The functions of the language that a <c>check</c> calls (124).</summary>
+    public static IEnumerable<Completion> OfACheck(
+        ExpectedCheckFunction expected,
+        CompletionSubject subject
+    ) =>
+        expected.IsAfterPrefix
+            ? LanguageFunctions.All.Where(x => x.IsTakenInCheck).Select(x => Called(x, x.Name))
+            : OfTheLanguage(subject, x => x.IsTakenInCheck);
+
     /// <summary>The functions that give nothing, whose call is a command of a mutation (110).</summary>
     public static IEnumerable<Completion> Commands(CompletionSubject subject) =>
         subject

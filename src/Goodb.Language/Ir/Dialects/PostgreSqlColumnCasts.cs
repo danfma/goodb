@@ -90,6 +90,12 @@ internal static class PostgreSqlColumnCasts
     public static string ReadAsText(string sql, DatabaseColumnType? columnType) =>
         columnType is { IsText: false } ? sql + "::text" : sql;
 
+    /// <summary>A value, already written, as a function of texts takes it: one of a column of another type is cast.</summary>
+    public static string AsText(string sql, SqlExpr expression) =>
+        StoredColumn.Of(expression) is { ColumnType: { IsText: false } }
+            ? Cast(sql, expression, "text")
+            : sql;
+
     /// <summary>A literal that is compared with the column, or stored in it.</summary>
     public static string LiteralFor(
         DatabaseColumnType? columnType,

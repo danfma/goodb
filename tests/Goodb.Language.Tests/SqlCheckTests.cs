@@ -66,11 +66,11 @@ public sealed class SqlCheckTests
 
     [Test]
     [Arguments("length(code) = 11")]
-    [Arguments("length(code) == 11")]
     [Arguments("code ~ '^[0-9]+$'")]
     [Arguments("code LIKE 'a%'")]
     [Arguments("amount = 1")]
-    [Arguments("lower(code) != code")]
+    [Arguments("lower(code) <> code")]
+    [Arguments("octet_length(code) == 11")]
     [Arguments("public::f(code)")]
     [Arguments("")]
     public async Task SQL_that_was_meant_is_told_to_say_so(string sql)
@@ -82,8 +82,8 @@ public sealed class SqlCheckTests
     }
 
     [Test]
-    [Arguments("check(\"length(code) == 11\", language: \"goql\", name: \"c\");")]
-    [Arguments("check(length(code) == 11, name: \"c\");")]
+    [Arguments("check(\"octet_length(code) == 11\", language: \"goql\", name: \"c\");")]
+    [Arguments("check(octet_length(code) == 11, name: \"c\");")]
     public async Task What_is_said_to_be_GoodbQL_is_not_told_of_SQL(string annotation)
     {
         var schema = Read(Entity(annotation));

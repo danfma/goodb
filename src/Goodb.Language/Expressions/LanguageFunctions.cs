@@ -37,6 +37,9 @@ internal sealed record LanguageFunction(
     /// <summary>What a duration counts (126), or null for a function that gives a value.</summary>
     public DurationUnit? Duration { get; init; }
 
+    /// <summary>Whether it changes the case of a text, which SQLite does to the letters of ASCII alone.</summary>
+    public bool ChangesCase => Text is TextFunction.ToLower or TextFunction.ToUpper;
+
     /// <summary>
     /// Whether what it gives changes with the rules of the time zones (109), so that no rule of a schema and no default
     /// takes it.
@@ -96,6 +99,7 @@ internal static class LanguageFunctions
         )
         {
             Text = TextFunction.Length,
+            IsTakenInCheck = true,
             MayBeIndexKey = true,
         };
 
@@ -201,6 +205,7 @@ internal static class LanguageFunctions
         new(name, [new("text", "String")], GoodbType.String, summary)
         {
             Text = function,
+            IsTakenInCheck = true,
             MayBeIndexKey = true,
         };
 
@@ -208,5 +213,6 @@ internal static class LanguageFunctions
         new(name, [new("text", "String"), new("sought", "String")], GoodbType.Bool, summary)
         {
             Text = function,
+            IsTakenInCheck = true,
         };
 }

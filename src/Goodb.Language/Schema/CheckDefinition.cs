@@ -181,6 +181,8 @@ internal static class CheckDefinition
         private string Expression =>
             IsOfAnIndex ? "the condition of an index" : "a check expression";
 
+        public override bool WarnsOfCase => false;
+
         public override bool IsForPostgreSqlAlone => database.IsPostgreSqlAlone();
 
         public override GoodbType? JsonTypeOf(Expression receiver)

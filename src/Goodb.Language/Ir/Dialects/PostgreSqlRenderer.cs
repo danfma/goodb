@@ -961,24 +961,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         TextFunction function,
         string text,
         string argument
-    ) =>
-        function switch
-        {
-            TextFunction.Contains => "(strpos(" + text + ", " + argument + ") > 0)",
-            TextFunction.StartsWith => "starts_with(" + text + ", " + argument + ")",
-            // A suffix is a prefix of the text read backwards. 'right' would write the argument twice, which doubles
-            // the statement with every level it is nested in.
-            TextFunction.EndsWith => "starts_with(reverse("
-                + text
-                + "), reverse("
-                + argument
-                + "))",
-            TextFunction.ByteLength => "octet_length(" + text + ")",
-            TextFunction.ToLower => "lower(" + text + ")",
-            TextFunction.ToUpper => "upper(" + text + ")",
-            TextFunction.Trim => "btrim(" + text + ", " + WhiteSpace + ")",
-            _ => "length(" + text + ")",
-        };
+    ) => TextCall(function, text, argument);
 
     protected override string RenderMomentPart(string moment, MomentPart part) =>
         part switch
@@ -1408,4 +1391,24 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + ", '|') AS boolean) THEN "
         + value
         + " END";
+
+    /// <summary>The call of a function of a text, in a query and in a check (124), over what is already written.</summary>
+    public static string TextCall(TextFunction function, string text, string argument) =>
+        function switch
+        {
+            TextFunction.Contains => "(strpos(" + text + ", " + argument + ") > 0)",
+            TextFunction.StartsWith => "starts_with(" + text + ", " + argument + ")",
+            // A suffix is a prefix of the text read backwards. 'right' would write the argument twice, which doubles
+            // the statement with every level it is nested in.
+            TextFunction.EndsWith => "starts_with(reverse("
+                + text
+                + "), reverse("
+                + argument
+                + "))",
+            TextFunction.ByteLength => "octet_length(" + text + ")",
+            TextFunction.ToLower => "lower(" + text + ")",
+            TextFunction.ToUpper => "upper(" + text + ")",
+            TextFunction.Trim => "btrim(" + text + ", " + WhiteSpace + ")",
+            _ => "length(" + text + ")",
+        };
 }

@@ -6,12 +6,8 @@ the owner in issue #436. It changes FR-023 of [111](../111-pure-functions/spec.m
 ```goql
 entity Member {
   id: Uuid @primary
-  name: String
-  email: String
-  rules {
-    check(name == trim(name) && length(name) > 0)
-    check(email == lower(email))
-  }
+  name: String @check(name == trim(name) && length(name) > 0)
+  email: String @check(email == lower(email))
 }
 ```
 

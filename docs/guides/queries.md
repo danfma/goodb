@@ -783,8 +783,9 @@ Concatenation follows SQL: if **either side is missing, the result is missing**.
 - **The names are free** for everything that is no function: a parameter `now: DateTime` is `now`, and `now()` is the clock.
 - `std`, `session` and `pg` name no module, row, `let`, `with` binding, lambda or parameter (`ORM064`): a `.` after them starts
   a name of the language.
-- `upper`, `lower`, `trim` and `length` may be a key of an [index](types-and-constraints.md#an-index-over-a-function). A `check` and
-  a policy call none of them. A `check` takes a duration beside an instant.
+- `upper`, `lower`, `trim` and `length` may be a key of an [index](types-and-constraints.md#an-index-over-a-function). A
+  [`check`](types-and-constraints.md#check-constraints) calls these, `contains`, `starts_with` and `ends_with`, and takes a
+  duration beside an instant. A policy calls none.
 - `contains` is of a text. A collection of values is searched with `x in p.tags`.
 
 ## Choices

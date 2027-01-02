@@ -88,14 +88,8 @@ internal sealed partial class PostgreSqlRenderer
         return type.Sql == read ? null : PostgreSqlColumnCasts.Cast(sql, expression, read);
     }
 
-    protected override string RenderAsText(SqlExpr expression, bool numbered)
-    {
-        var sql = RenderExpr(expression, numbered);
-
-        return StoredColumn.Of(expression) is { ColumnType: { IsText: false } }
-            ? PostgreSqlColumnCasts.Cast(sql, expression, "text")
-            : sql;
-    }
+    protected override string RenderAsText(SqlExpr expression, bool numbered) =>
+        PostgreSqlColumnCasts.AsText(RenderExpr(expression, numbered), expression);
 
     protected override string RenderBranch(SqlExpr branch, SqlExpr whole, bool numbered)
     {
