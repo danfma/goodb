@@ -265,3 +265,47 @@ stream query step_to_update(id: Int) {
   lock s to update nowait
   select s
 }
+
+stream query chore_matching_worker_name_locked(id: Int, name: String) {
+  from c in Chore
+  where c.id == id && any(from s in c.steps where c.worker.name == name)
+  lock c.worker to update
+  select { chore = c.id; worker = c.worker.name }
+}
+
+stream query chore_without_worker_step_locked(id: Int, name: String) {
+  from c in Chore
+  where c.id == id && !any(from s in c.steps where c.worker.name == name)
+  lock c.worker to update
+  select { chore = c.id; worker = c.worker.name }
+}
+
+stream query chore_all_steps_differ_from_worker_locked(id: Int, name: String) {
+  from c in Chore
+  where c.id == id && all(from s in c.steps select c.worker.name != name)
+  lock c.worker to update
+  select { chore = c.id; worker = c.worker.name }
+}
+
+stream query step_matching_worker_name_locked(id: Int, name: String) {
+  from s in Step
+  where s.id == id && any(from other in Step where other.chore.id == s.chore.id && s.chore.worker.name == name)
+  lock s.chore.worker to update
+  select { step = s.id; worker = s.chore.worker.name }
+}
+
+stream query chores_with_all_steps_matching(note: String) {
+  from c in Chore
+  where all(from s in c.steps select s.note == note)
+  order by c.id
+  lock c to update
+  select c
+}
+
+stream query workers_with_all_chores_taken(by: String) {
+  from w in Worker
+  where all(from c in Chore where c.worker.id == w.id select c.taken_by == by)
+  order by w.id
+  lock w to update
+  select w
+}

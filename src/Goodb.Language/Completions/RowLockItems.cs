@@ -58,19 +58,45 @@ internal static class RowLockItems
         }
 
         var types = new ScopeTypes(scope, subject.Catalog, subject.Module);
+        var pending = new Stack<(Expression Expr, ScopeTypes Types)>();
 
-        var aggregates = clauses
-            .SelectMany(x => x.Expressions)
-            .SelectMany(x => x.DescendantsAndSelf())
-            .OfType<AggregateCallExpression>();
+        foreach (var clause in clauses)
+        {
+            foreach (var expr in clause.Expressions)
+            {
+                pending.Push((expr, types));
+            }
+        }
 
-        // What a column holds is counted in the row itself.
-        return aggregates.All(x =>
-            RowLockRefusals.AsksOtherRows(x, clauses)
-            || AggregateFunctions.ShapeOf(x.Kind).AcceptsColumnValues
-                && types.Of(x.Argument) is ReceiverType.OfValue { Type: var type }
-                && ValueCollectionType.Of(type) is not null
-        );
+        // What a column holds is counted in the row itself, including inside 'any' and 'all'.
+        while (pending.Count > 0)
+        {
+            var (expr, currentTypes) = pending.Pop();
+
+            if (
+                expr is AggregateCallExpression call
+                && !RowLockRefusals.AsksOtherRows(call, clauses)
+                && !(
+                    AggregateFunctions.ShapeOf(call.Kind).AcceptsColumnValues
+                    && currentTypes.Of(call.Argument) is ReceiverType.OfValue { Type: var type }
+                    && ValueCollectionType.Of(type) is not null
+                )
+            )
+            {
+                return false;
+            }
+
+            var childTypes = expr is SubqueryExpression subquery
+                ? currentTypes.Inside(subquery.Query)
+                : currentTypes;
+
+            foreach (var child in expr.Children)
+            {
+                pending.Push((child, childTypes));
+            }
+        }
+
+        return true;
     }
 
     // What an optional reference leads to may be missing, and a view has no row of its own.

@@ -72,30 +72,27 @@ internal sealed class LockedRows(
     private List<(string Column, ColumnExpr Value)> MatchesOf(string alias) =>
         JoinOf(alias) is { } join ? [.. Matches(join)] : [];
 
-    // A reference holds a key of what it leads to, and a row of a 'join' has those of its entity.
+    // A row of 'from' or 'join' has the keys of its entity; a pre-followed or filter reference holds a key of what it
+    // leads to.
     private IEnumerable<IReadOnlyList<string>> KeysOf(string alias)
     {
-        var reference = stages
-            .SelectMany(x => x.FilterJoins)
-            .FirstOrDefault(x => x.Target.Alias == alias);
-
-        if (reference is not null)
+        if (RowOf(alias) is { } row)
         {
-            return
-            [
-                [.. Matches(reference).Select(x => x.Column)],
-            ];
-        }
-
-        return RowOf(alias) is not { } row
-            ? []
-            : KeyOfRows
+            return KeyOfRows
                 .Of(row.Entity, context.Entities, context.Convention)
                 .Where(x => x.Conditions.Count == 0 && x.Parts.All(part => part is ColumnExpr))
                 .Select(x =>
                     (IReadOnlyList<string>)
                         [.. x.Parts.Cast<ColumnExpr>().Select(part => part.Column)]
                 );
+        }
+
+        return JoinOf(alias) is { } reference
+            ?
+            [
+                [.. Matches(reference).Select(x => x.Column)],
+            ]
+            : [];
     }
 
     // The columns of the row that is joined, each with the one that it is equal to.

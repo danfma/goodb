@@ -179,6 +179,49 @@ public sealed class RowLockDiagnosticsTests
         await Assert.That(diagnostics).IsEmpty();
     }
 
+    // Counting the values of a column inside 'any' or 'all' is still read from its row.
+    [Test]
+    [Arguments(
+        "where any(from t in Shelf where t.id == s.id && count(t.words) > 0) lock s to update select s"
+    )]
+    [Arguments(
+        "where all(from t in Shelf where t.id == s.id select count(t.notes) > 0) lock s to update select s"
+    )]
+    [Arguments(
+        "let w = s.words; where any(from t in Shelf where t.id == s.id && count(w) > 0) lock s to update select s"
+    )]
+    public async Task The_number_of_values_of_a_column_inside_any_or_all_is_no_aggregate(
+        string body
+    )
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "entity Shelf { id: Int @primary; words: List<String>; notes: Map<String, Int> }\n"
+                + $"query q() {{ from s in Shelf {body} }}"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Counting_a_table_collection_inside_any_still_refuses_the_lock()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            """
+            entity Item { id: Int @primary; shelf: Shelf }
+            entity Shelf { id: Int @primary; items: Set<Item> }
+            query q() {
+              from s in Shelf
+              where any(from t in Shelf where t.id == s.id && count(t.items) > 0)
+              lock s to update
+              select s
+            }
+            """
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM491 ");
+    }
+
     [Test]
     [Arguments("lock x to update", "'x' is no row")]
     [Arguments("lock writer to update", "'writer' is no row")]

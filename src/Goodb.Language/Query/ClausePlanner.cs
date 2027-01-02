@@ -34,6 +34,9 @@ internal sealed class ClausePlanner(
     /// <summary>What the rows of the source are of; null for a query without rows.</summary>
     public required CatalogEntity? Source { get; init; }
 
+    /// <summary>Called after a <c>join</c> clause is planned and its row is visible.</summary>
+    public System.Action<JoinClause>? AfterJoin { get; init; }
+
     public void Read(IEnumerable<QueryClause> clauses)
     {
         foreach (var clause in clauses)
@@ -91,6 +94,7 @@ internal sealed class ClausePlanner(
                 break;
             case JoinClause x:
                 _joins.Read(x);
+                AfterJoin?.Invoke(x);
                 break;
             case GroupClause x:
                 Group(x);

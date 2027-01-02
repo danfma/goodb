@@ -130,6 +130,27 @@ public sealed class CompletionNewerSyntaxTests
     }
 
     [Test]
+    [Arguments("from b in Book where any(from x in Book where count(x.tags) > 0) | select b")]
+    [Arguments("from b in Book where all(from x in Book select count(x.pages) > 0) | select b")]
+    [Arguments(
+        "from b in Book let t = b.tags; where any(from x in Book where count(t) > 0) | select b"
+    )]
+    public async Task A_row_lock_is_offered_after_counting_a_column_inside_any_or_all(string body)
+    {
+        await Assert.That(Query(body)).Contains("lock");
+    }
+
+    [Test]
+    public async Task A_row_lock_is_not_offered_after_counting_a_table_collection_inside_any()
+    {
+        var labels = Query(
+            "from b in Book where any(from x in Book where count(x.chapters) > 0) | select b"
+        );
+
+        await Assert.That(labels).DoesNotContain("lock");
+    }
+
+    [Test]
     public async Task One_is_offered_where_a_query_or_a_write_may_say_it()
     {
         await Assert.That(Query("from b in Book select |")).Contains("one");

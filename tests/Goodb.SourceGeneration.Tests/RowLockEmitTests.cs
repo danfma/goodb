@@ -59,12 +59,45 @@ public sealed class RowLockEmitTests
     [Arguments(
         "where a.writer.name == \"x\" order by a.writer.name take 1 lock a.writer to keep select a { id; writer: { name }; tags: { id } }"
     )]
+    [Arguments(
+        "where any(from t in a.tags where a.writer.name == \"x\") lock a.writer to keep select a"
+    )]
+    [Arguments(
+        "where !any(from t in a.tags where a.writer.name == \"x\") lock a.writer to keep select a"
+    )]
+    [Arguments(
+        "where all(from t in a.tags select a.writer.name != \"x\") lock a.writer to keep select a"
+    )]
     public async Task What_a_path_locks_is_joined_once(string body)
     {
         var generated = Generated("from a in Article " + body);
 
         await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
         await Assert.That(generated).Contains("FOR KEY SHARE OF \"writer\"");
+    }
+
+    [Test]
+    public async Task A_two_step_locked_path_read_in_any_is_joined_once()
+    {
+        var generated = Generated(
+            "from t in Tag where any(from u in Tag where u.article.id == t.article.id && t.article.writer.name == \"x\") lock t.article.writer to update select t"
+        );
+
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"article\"")).IsEqualTo(1);
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
+        await Assert.That(generated).Contains("FOR NO KEY UPDATE OF \"article.writer\"");
+    }
+
+    [Test]
+    public async Task A_two_step_locked_path_followed_by_chained_joins_is_joined_once()
+    {
+        var generated = Generated(
+            "from t in Tag join a in t.article join w in a.writer where any(from u in Tag where u.article.id == t.article.id && t.article.writer.name == \"x\") lock t.article.writer to update select t"
+        );
+
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"article\"")).IsEqualTo(1);
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
+        await Assert.That(generated).Contains("FOR NO KEY UPDATE OF \"w\"");
     }
 
     // A reference that a 'join' follows leads to the row of that 'join' (120).

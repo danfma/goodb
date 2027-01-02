@@ -298,6 +298,9 @@ internal sealed partial class ScopeTypes(
         Expression value
     ) => Inside(query, source).Of(value) is ReceiverType.OfValue { Type: var type } ? type : null;
 
+    /// <summary>The types of the names that the clauses and <c>select</c> of <paramref name="query"/> see.</summary>
+    public ScopeTypes Inside(QueryBlockModel query) => Inside(query, query.SourceSegments);
+
     // The types of the names that the 'select' of a query sees.
     private ScopeTypes Inside(QueryBlockModel query, EquatableArray<NameSegment> source)
     {
