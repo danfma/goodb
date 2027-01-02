@@ -21,7 +21,7 @@
 // in the `<!-- example:… -->` comments of the guides. With `--explicit-streams` (081), adds `stream` before each query
 // with `from` and `returning <alias>` on each plain `insert` that ends a mutation without one. With `--one-row` (114),
 // adds `one` to the `returning` of each `update` and `delete` that gave one row; run it once, before you write a
-// `returning` that gives every row. With `--join-paths` (120), writes the path of a reference or of a collection for each
+// `returning` that gives every row. Plain SQL in a C# string or a page is left as it is (#471). With `--join-paths` (120), writes the path of a reference or of a collection for each
 // `join` whose `on` says it again, as the entities of the project declare it; migrations keep theirs. What cannot be converted
 // without changing the generated code is left as it is and listed, and the exit code is then 1.
 
@@ -17128,6 +17128,11 @@ internal static class PieceReading
             return PieceKind.Other;
         }
 
+        if (IsPlainSql(code))
+        {
+            return PieceKind.Doubtful;
+        }
+
         if (HasStatement(code))
         {
             return PieceKind.Goodbql;
@@ -17246,6 +17251,34 @@ internal static class PieceReading
                 ) || (code.Is(i, "=") && code.Is(i + 1, ">") && code[i].End == code[i + 1].Start)
             );
 
+    // What GoodbQL never writes: there 'session::text' casts a column, and 'i.Length' is one (#471).
+    private static bool IsPlainSql(GoqlCode code)
+    {
+        var hasSelect = false;
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            hasSelect |= code.Is(i, "select");
+
+            if (
+                (code.Is(i, "insert") && code.Is(i + 1, "into"))
+                || (code.Is(i, "delete") && code.Is(i + 1, "from"))
+                || (code.Is(i, "=") && code.Is(i + 1, "@"))
+                || (hasSelect && IsFromOfSql(code, i))
+                || WriteReading.SetsAsSql(code, i, code.Count)
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // 'select … from item', where GoodbQL has 'from i in Item' before its 'select'.
+    private static bool IsFromOfSql(GoqlCode code, int i) =>
+        code.Is(i, "from") && !code.Is(i - 1, ".") && code.Word(i + 1) && !code.Is(i + 2, "in");
+
     private static bool HasStatement(GoqlCode code)
     {
         for (var i = 0; i < code.Count; i++)
@@ -17274,7 +17307,7 @@ internal static class PieceReading
     }
 
     // The '{Name}' and the '{0}' of the text of a log.
-    private static bool IsPlaceholder(GoqlCode code, int open) =>
+    public static bool IsPlaceholder(GoqlCode code, int open) =>
         code.Is(open + 2, "}")
         && code[open].End == code[open + 1].Start
         && code[open + 1].End == code[open + 2].Start;
@@ -19721,31 +19754,65 @@ internal static class OneRowFile
             IncludesMigrations: false,
             (x, _, _, _) => Written(x),
             (x, _, _, _) => x,
-            (x, _) => Written(x),
-            (x, _) => Written(x),
-            (x, notes, _) => CSharpFile.ConvertCalls(x, notes, (text, _) => Edits(text))
+            (x, notes) => Edit.Apply(x, CertainEdits(x, notes)),
+            (x, notes) => Edit.Apply(x, CertainEdits(x, notes)),
+            (x, notes, _) => CSharpFile.ConvertCalls(x, notes, CertainEdits)
         )
         {
             ReadsProse = true,
         };
 
-    private static string Written(string text) => Edit.Apply(text, Edits(text));
+    private static string Written(string text)
+    {
+        var code = new GoqlCode(SqlBlocks.Blanked(text));
 
-    private static List<Edit> Edits(string text)
+        return Edit.Apply(
+            text,
+            [.. WritesOfOneRow(code).Select(x => WordAfter(code, x.Returning))]
+        );
+    }
+
+    // Of a text that may be no GoodbQL: plain SQL and prose have the same words, and are left (#471).
+    private static List<Edit> CertainEdits(string text, List<Note> notes)
     {
         var code = new GoqlCode(SqlBlocks.Blanked(text));
         var edits = new List<Edit>();
 
-        for (var i = 0; i < code.Count; i++)
+        foreach (var (start, returning) in WritesOfOneRow(code))
         {
-            if (StartsWrite(code, i) && ReturningOf(code, i + 1) is { } returning)
+            var kind = WriteReading.Of(code, start, returning);
+
+            if (kind == PieceKind.Goodbql)
             {
-                edits.Add(new Edit(code[returning].End, code[returning].End, " " + One));
+                edits.Add(WordAfter(code, returning));
+            }
+            else if (kind == PieceKind.Doubtful)
+            {
+                notes.Add(
+                    new Note(
+                        Lines.NumberOf(text, code[start].Start),
+                        $"left as it was: this '{code[start].Value}' may be no GoodbQL: if it is, write 'returning one' by hand"
+                    )
+                );
             }
         }
 
         return edits;
     }
+
+    private static IEnumerable<(int Start, int Returning)> WritesOfOneRow(GoqlCode code)
+    {
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (StartsWrite(code, i) && ReturningOf(code, i + 1) is { } returning)
+            {
+                yield return (i, returning);
+            }
+        }
+    }
+
+    private static Edit WordAfter(GoqlCode code, int returning) =>
+        new(code[returning].End, code[returning].End, " " + One);
 
     // 'update Item i' or 'delete shop.Item i', and not the 'else update' of an insert.
     private static bool StartsWrite(GoqlCode code, int i)
@@ -19808,6 +19875,90 @@ internal static class OneRowFile
     // 'one' before what is returned, and not a row of that name.
     private static bool SaysOne(GoqlCode code, int i) =>
         code.Is(i, One) && (code.Word(i + 1) || code.Is(i + 1, "{"));
+}
+
+/// <summary>Whether an <c>update</c> or a <c>delete</c> is of GoodbQL, where plain SQL and prose may stand too (#471).</summary>
+internal static class WriteReading
+{
+    /// <summary>What the statement is, by the forms that SQL does not have.</summary>
+    /// <param name="code">The text that it stands in.</param>
+    /// <param name="start">Its <c>update</c> or <c>delete</c>.</param>
+    /// <param name="returning">Its <c>returning</c>.</param>
+    public static PieceKind Of(GoqlCode code, int start, int returning)
+    {
+        if (code.Is(start + 1, "from") || SetsAsSql(code, start, returning))
+        {
+            return PieceKind.Other;
+        }
+
+        var type = code.Is(start + 2, ".") ? start + 3 : start + 1;
+        var hasRow = !StartsClause(code, type + 1);
+
+        // 'the update of a row, returning it' has none of the words that go on with a statement.
+        if (!StartsClause(code, hasRow ? type + 2 : type + 1) && !IsHole(code, type + 2))
+        {
+            return PieceKind.Other;
+        }
+
+        var isWhole = code.Is(start, "update")
+            ? SetsInBraces(code, start, returning) && (IsType(code, type) || IsHole(code, type))
+            : IsType(code, type) && StartsClause(code, type + 2);
+
+        return hasRow && isWhole ? PieceKind.Goodbql : PieceKind.Doubtful;
+    }
+
+    /// <summary>Whether the <c>update</c> at <paramref name="start"/> has the <c>set a = 1</c> of SQL.</summary>
+    public static bool SetsAsSql(GoqlCode code, int start, int end) =>
+        code.Is(start, "update")
+        && SetOf(code, start, end) is { } set
+        && !code.Is(set + 1, "{")
+        && !IsHole(code, set + 1);
+
+    // '{0}', '{Name}' and '{{Name}}' are the places of a template, where the text of SQL may come.
+    private static bool SetsInBraces(GoqlCode code, int start, int end) =>
+        SetOf(code, start, end) is { } set
+        && code.Is(set + 1, "{")
+        && !code.Is(set + 2, "{")
+        && !PieceReading.IsPlaceholder(code, set + 1);
+
+    private static int? SetOf(GoqlCode code, int start, int end)
+    {
+        var depth = 0;
+
+        for (var i = start + 1; i < end; i++)
+        {
+            if (code.Is(i, "(") || code.Is(i, "{"))
+            {
+                depth++;
+            }
+            else if (code.Is(i, ")") || code.Is(i, "}"))
+            {
+                // The end of what the statement stands in.
+                if (depth-- == 0)
+                {
+                    return null;
+                }
+            }
+            else if (depth == 0 && code.Is(i, "set") && !code.Is(i - 1, "."))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool StartsClause(GoqlCode code, int i) =>
+        code.Is(i, "where")
+        || code.Is(i, "set")
+        || code.Is(i, "returning")
+        || (code.Is(i, "order") && code.Is(i + 1, "by"));
+
+    private static bool IsType(GoqlCode code, int i) =>
+        code.Word(i) && char.IsUpper(code[i].Value[0]);
+
+    private static bool IsHole(GoqlCode code, int i) =>
+        code.Word(i) && code[i].Value[0] is >= '\uE000' and <= '\uF8FF';
 }
 
 /// <summary>A row lock, <c>lock j.owner to keep skip locked</c> (121).</summary>

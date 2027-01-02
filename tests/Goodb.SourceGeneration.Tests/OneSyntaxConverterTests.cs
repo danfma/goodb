@@ -675,6 +675,16 @@ public sealed class OneSyntaxConverterTests
     [Arguments("\"order value.Trim()\"", "may be no GoodbQL")]
     [Arguments("\"set value.Trim() first\"", "may be no GoodbQL")]
     [Arguments("\"where value.Trim() fails\"", "may be no GoodbQL")]
+    // SQL casts a column of the name with the same two colons (#471).
+    [Arguments("\"select session::text from visit where n = 1\"", "may be no GoodbQL")]
+    [Arguments("\"SELECT session::text FROM visit WHERE n = 1\"", "may be no GoodbQL")]
+    [Arguments("$\"select session::text from {table}\"", "may be no GoodbQL")]
+    [Arguments("\"select v.n from visit v where v.n = session::int\"", "may be no GoodbQL")]
+    [Arguments("\"insert into log (s) select session::uuid\"", "may be no GoodbQL")]
+    [Arguments("\"update Visit v set n = session::int where v.id = 1\"", "may be no GoodbQL")]
+    [Arguments("\"delete from visit where lower(session::text) = name\"", "may be no GoodbQL")]
+    [Arguments("\"where session::uuid = @id\"", "may be no GoodbQL")]
+    [Arguments("\"select i.Length from Item i where i.id = 1\"", "may be no GoodbQL")]
     [Arguments("\"where b.title.Contains(x)\"", "it is not known whether '.Contains'")]
     [Arguments(
         "\"function lower(value: String): String = \\\"f\\\"\", \"from b in Book where b.title.ToLower() == x select b\"",

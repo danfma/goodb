@@ -53,6 +53,19 @@
   `in_hours`, and read that (`t.length.in_hours`). A member of a row, as `extension Task { hours { this.length / 60 } }`, keeps its name.
 - SQLite computes with `goodb_add_seconds`, which the provider registers. Another tool that writes to a table with such a `check` needs it.
 
+### Converter — plain SQL inside C# and Markdown is left as it is (#471)
+
+- `convert-annotations --one-row` wrote `one` in plain SQL too, as in `"delete from item where id = @id returning id"`, and in a sentence
+  with the same words. It said nothing, and the statement failed when it ran: `column "one" does not exist`. If you ran it over C# files,
+  look for `returning one` in their SQL.
+- In a string of C#, a span of code, and a block of a page that names no language, it converts only what SQL does not have:
+  `delete Item i …`, with no `from`, and `update Item i … set { … }`. A type in `PascalCase` and a name of the row are needed in both. `.goql`
+  files, and the blocks of a page that say `goql`, are converted as before.
+- A statement that may be either, as `$"update Item i set {values} returning i"`, is left, listed with its file and line, and the exit
+  code is 1.
+- Without an option, the converter wrote `session::text`, which in SQL casts a column with the name `session`, as `session.text`, and
+  `i.Length` of a `select … from item i` as `length(i)`. Such a text is left and listed now.
+
 ### Language — a computed member that the table keeps (116, #410)
 
 - `@stored` after the name of a computed member, or after its type, makes it a column that the database computes:
