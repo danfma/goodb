@@ -151,7 +151,10 @@ public sealed class RowLockEmitTests
 
     // The one line of the generated code that holds the statement of the query, without what closes its literal.
     private static string StatementOf(string generated) =>
-        generated.Split('\n').Single(x => x.Contains("FROM \"app\".\"article\" \"a\"")).TrimEnd('\r', ';', '"');
+        generated
+            .Split('\n')
+            .Single(x => x.Contains("FROM \"app\".\"article\" \"a\""))
+            .TrimEnd('\r', ';', '"');
 
     private static int Occurrences(string text, string part) => text.Split(part).Length - 1;
 }

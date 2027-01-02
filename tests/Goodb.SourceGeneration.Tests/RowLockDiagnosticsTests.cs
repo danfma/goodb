@@ -69,14 +69,23 @@ public sealed class RowLockDiagnosticsTests
         "'count'"
     )]
     [Arguments("from a in Article order by any(a.tags) lock a to delete select a", "'any'")]
-    [Arguments("from a in Article lock a to delete select { n = all(from t in a.tags select t.label != a.title) }", "'all'")]
+    [Arguments(
+        "from a in Article lock a to delete select { n = all(from t in a.tags select t.label != a.title) }",
+        "'all'"
+    )]
     [Arguments("from a in Article let t = any(a.tags); where t lock a to delete select a", "'any'")]
     [Arguments(
         "from a in Article join w in a.writer on any(a.tags) && w.name != a.title lock a to delete select a",
         "'any'"
     )]
-    [Arguments("from a in Article where any(a.tags) lock a to delete select distinct { a.title }", "distinct")]
-    [Arguments("from a in Article where any(a.tags) group a by a.title into g lock a to delete select { g.title }", "group")]
+    [Arguments(
+        "from a in Article where any(a.tags) lock a to delete select distinct { a.title }",
+        "distinct"
+    )]
+    [Arguments(
+        "from a in Article where any(a.tags) group a by a.title into g lock a to delete select { g.title }",
+        "group"
+    )]
     [Arguments("from a in Article let n = count(a.tags); lock a to read select { n = n }", "count")]
     [Arguments(
         "from a in Article order by a.title take 2 where a.done lock a to delete select a",
@@ -128,7 +137,9 @@ public sealed class RowLockDiagnosticsTests
     [Arguments("where any(from t in Tag where t.label == a.title)")]
     [Arguments("where all(from t in a.tags select t.label != a.title)")]
     [Arguments("where !all(from t in a.tags select t.label != a.title) && a.done")]
-    [Arguments("where a.done || any(from t in a.tags where any(from u in a.tags where u.id != t.id))")]
+    [Arguments(
+        "where a.done || any(from t in a.tags where any(from u in a.tags where u.id != t.id))"
+    )]
     public async Task A_query_that_asks_any_or_all_in_its_where_locks_its_rows(string where)
     {
         var diagnostics = Diagnose($"from a in Article {where} lock a to delete select a");
