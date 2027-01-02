@@ -423,7 +423,7 @@ internal sealed class WithBindingValidator(
     // One row of a key that no binding takes has to give a part of it.
     private string AdvisedValue(CommandModel command, SelectedMember member, CatalogEntity root)
     {
-        var written = member.WrittenOf(command.Alias);
+        var written = member.ValueOf(command.Alias);
 
         if (command.ReturnsRowList)
         {
@@ -431,7 +431,7 @@ internal sealed class WithBindingValidator(
         }
 
         var reference = root.Model.References.FirstOrDefault(x =>
-            member.Path is null && x.Name == member.Name
+            member.Value is null && x.Name == member.Name
         );
 
         return reference is null

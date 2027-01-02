@@ -776,7 +776,7 @@ public sealed class GroupByTests
     }
 
     [Test]
-    public async Task Bare_select_of_post_group_let_reports_neutral_ORM617_message()
+    public async Task A_let_after_the_group_is_selected_alone()
     {
         const string Unit = """
             query q() {
@@ -789,11 +789,7 @@ public sealed class GroupByTests
 
         var diagnostics = Filled.Diagnostics(Schema, Unit);
 
-        await Assert
-            .That(diagnostics.Any(x => x.StartsWith("ORM617", System.StringComparison.Ordinal)))
-            .IsTrue();
-
-        await Assert.That(diagnostics.Any(x => x.Contains("was before 'group'"))).IsFalse();
+        await Assert.That(diagnostics).IsEmpty();
     }
 
     [Test]
@@ -1028,18 +1024,14 @@ public sealed class GroupByTests
     }
 
     [Test]
-    public async Task Reusing_pre_group_alias_as_group_name_reports_value_alone_instead_of_ORM617()
+    public async Task A_key_alone_is_selected_of_a_group_that_reuses_the_name_of_the_row()
     {
         var diagnostics = Filled.Diagnostics(
             Schema,
             "query q() { from o in Order group o by o.status into o select o.status }"
         );
 
-        await Assert.That(diagnostics).IsNotEmpty();
-
-        await Assert
-            .That(diagnostics[0].StartsWith("ORM617", System.StringComparison.Ordinal))
-            .IsFalse();
+        await Assert.That(diagnostics).IsEmpty();
     }
 
     [Test]
@@ -3029,20 +3021,17 @@ public sealed class GroupByTests
     }
 
     [Test]
-    public async Task Select_aggregate_alone_in_grouped_query_reports_record_required_not_pre_group()
+    public async Task An_aggregate_of_the_group_is_selected_alone()
     {
         const string Unit = """
-            query bad_select_count_alone() {
+            query count_alone() {
               from o in Order
               group o by o.shop into g
               select count(g)
             }
             """;
 
-        var diags = string.Join("\n", Filled.Diagnostics(Schema, Unit));
-
-        await Assert.That(diags).Contains("a query selects the row or a record");
-        await Assert.That(diags).DoesNotContain("was before 'group'");
+        await Assert.That(Filled.Diagnostics(Schema, Unit)).IsEmpty();
     }
 
     [Test]

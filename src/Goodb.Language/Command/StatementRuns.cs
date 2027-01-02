@@ -84,8 +84,7 @@ internal static class StatementRuns
     /// <summary>The bindings whose values a statement takes.</summary>
     public static IEnumerable<string> Needed(PlannedCommand step) =>
         step
-            .Binds.Concat(step.Kept?.Binds ?? [])
-            .Concat(step.Checks.SelectMany(x => new[] { x.Claimed, x.Held }))
+            .BindsWithKeptRead.Concat(step.Checks.SelectMany(x => new[] { x.Claimed, x.Held }))
             .Select(x => x.Input)
             .Concat(
                 step.Collections.SelectMany(x => x.Statements)

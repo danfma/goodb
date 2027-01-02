@@ -236,6 +236,12 @@ mutation add_steps_labels_ordered(steps: List<NewStep>) {
   order by row
 }
 
+mutation add_steps_computed_ordered(steps: List<NewStep>, mark: String) {
+  insert Step s from row in steps { s.label = row.label }
+  returning { length = length(s.label); marked = s.label == mark; s.label }
+  order by row
+}
+
 mutation ignore_steps_ordered(steps: List<NewStep>) {
   insert Step s from row in steps matched by s.label { s.label = row.label }
   else discard

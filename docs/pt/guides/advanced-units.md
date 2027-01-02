@@ -364,7 +364,7 @@ query large_sales(least: Decimal) {
 
 `s.net` é `total - coalesce(discount, 0)` no SQL, e por isso as duas queries, a do membro e a escrita à mão, são a mesma. Vale o que foi dito acima, e também:
 
-- **Ele não é uma coluna.** `select s` não o traz e o tipo em C# não o tem: nomeie-o em uma lista ou em um shape, como `net` aqui, e o resultado o terá. `insert`, `set` e `returning` o recusam (`ORM374`): leia-o em uma query. Com `@stored` depois do nome, a tabela [o guarda em uma coluna](types-and-constraints.md#um-membro-calculado-que-a-tabela-guarda), e tudo o que é dito aqui continua igual.
+- **Ele não é uma coluna.** `select s` não o traz e o tipo em C# não o tem: nomeie-o em uma lista ou em um shape, como `net` aqui, e o resultado o terá. `returning { s.id; s.net }` também o dá. `insert` e `set` o recusam (`ORM374`). Com `@stored` depois do nome, a tabela [o guarda em uma coluna](types-and-constraints.md#um-membro-calculado-que-a-tabela-guarda), e tudo o que é dito aqui continua igual.
 - `this` é a linha, e o corpo lê o que a própria linha guarda: os membros dela, a chave de uma referência (`this.customer.id`) e os outros membros calculados dela. `this.customer.first` seria um join que a query não mostra, e uma coleção ou uma query seria outro (`ORM700`): leia isso na query, onde `s.customer.full_name` faz o join que `s.customer.first` faz.
 - Por uma referência que pode faltar ele é nulo onde a linha falta, seja qual for o valor que o corpo daria. O alias de um `left join` é lido com `?.`, como para uma coluna.
 - Ele é lido onde uma função com corpo é chamada: `where`, `order by`, `group by`, `let`, uma agregação, um shape, uma query nomeada, o `where` de um `update` ou `delete`, e o valor de um `set`. Um `check`, uma `policy`, o `where:` de um `unique` e a query de uma `view` não leem nenhum (`ORM374`). Uma `view` pode ser ela mesma estendida.
@@ -449,7 +449,7 @@ O build também recusa, na linha que o escreve, um nome que o banco ou o C# não
 | `ORM115` | Um membro ou unit cujo nome não deixa nenhum nome em C# (`_`), é um que um record já tem (`equals`, `get_type`, `clone`) ou é o nome do tipo que o contém. Os membros de um tipo que `into` cita só precisam de um nome em C# |
 | `ORM116` | Uma coluna chamada `ctid`, `xmin`, `xmax`, `cmin`, `cmax` ou `tableoid`, que o PostgreSQL adiciona a toda tabela |
 | `ORM131` | Dois tipos de um namespace com o mesmo nome: uma entidade, o `<Entity>Binding` dela, `<Module>Queries`, `<Module>Commands`, a struct de um grupo, `<Module>SessionValues` onde o módulo declara um valor de `session`, um `record` e os records de resultados e shapes (`<Unit>Result` e `<Unit>Result<Reference>` para um shape aninhado) |
-| `ORM150` | `select one` ou `returning one` de um único membro opcional |
+| `ORM150` | `select one` ou `returning one` de um único valor que pode faltar |
 
 Uma entidade é uma classe com o próprio nome, então um nome que o C# reserva (`class`, `int`, `event`, `record`, `file`, `var` e semelhantes) é `ORM115`, assim como `Equals` e `GetHashCode` para uma entidade com chave primária.
 

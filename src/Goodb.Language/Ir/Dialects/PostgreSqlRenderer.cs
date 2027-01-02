@@ -157,7 +157,9 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     protected override string RenderSelectKeptRows(SelectKeptRowsStatement kept)
     {
         // A row that is there may have no value in a column whose nulls are the same, so it is told by one of its own.
-        var found = ListUpsertDuplicates.UniqueOrdinalAlias(kept.Returning);
+        var found = ListUpsertDuplicates.UniqueOrdinalAlias(
+            ReturnedValues.ColumnsOf(kept.Returning)
+        );
 
         var checkCol =
             kept.SameNulls.Count == 0 ? "__t." + Quote(kept.Key[0].Column) : "__t." + found;
@@ -165,7 +167,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         var returned = kept.Returning.Select(
             (x, i) =>
             {
-                var expr = RenderRead("__t." + Quote(x.Column), x) ?? ("__t." + Quote(x.Column));
+                var expr = RenderReturned(x, "__t");
 
                 return i == 0
                     ? $"CASE WHEN {checkCol} IS NULL THEN {RenderMismatch(InsertRowFailureMarker.KeptRowMissingValue, expr)} ELSE {expr} END"
@@ -216,7 +218,10 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     // item, and answered by the index; OFFSET 0 keeps it from being made a join again.
     private string RowOfTheItem(SelectKeptRowsStatement kept, string found, string predicates)
     {
-        var columns = kept.Returning.Select(x => ", __t." + Quote(x.Column)).Distinct();
+        var columns = ReturnedValues
+            .ColumnsOf(kept.Returning)
+            .Select(x => ", __t." + Quote(x.Column))
+            .Distinct();
 
         return $"LATERAL (SELECT true AS {found}{string.Concat(columns)} FROM {QualifyTable(kept.Table)} AS __t"
             + $" WHERE {predicates} OFFSET 0) AS __t ON true";
@@ -252,7 +257,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     private string RenderOrderedByGeneratedKey(
         InsertStatement insert,
         InsertedRows rows,
-        IReadOnlyList<ColumnExpr> returning,
+        IReadOnlyList<SqlExpr> returning,
         string generatedKey
     )
     {
@@ -274,9 +279,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             AppendConflict(sql, insert.Table, conflict);
         }
 
-        var returned = returning.Select(
-            (x, i) => (RenderRead(Quote(x.Column), x) ?? Quote(x.Column)) + $" AS __r{i}"
-        );
+        var returned = returning.Select((x, i) => RenderReturned(x) + $" AS __r{i}");
 
         sql.Append(" RETURNING ")
             .Append(string.Join(", ", returned))
@@ -297,7 +300,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     private string RenderOrderedByJoinKey(
         InsertStatement insert,
         InsertedRows rows,
-        IReadOnlyList<ColumnExpr> returning,
+        IReadOnlyList<SqlExpr> returning,
         OrderedInsert ordered
     )
     {
@@ -387,7 +390,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         }
 
         var returned = returning
-            .Select((x, i) => (RenderRead(Quote(x.Column), x) ?? Quote(x.Column)) + $" AS __r{i}")
+            .Select((x, i) => RenderReturned(x) + $" AS __r{i}")
             .Concat(joinKey.Select((x, i) => $"{Quote(x.Column)} AS __k{i}"));
 
         var outerCols = Enumerable

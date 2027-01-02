@@ -147,6 +147,22 @@ public sealed class OrderedInsertConformanceTests
 
         await Assert.That(labels.Count).IsEqualTo(500);
         await Assert.That(labels.SequenceEqual(extra.Select(x => x.Label))).IsTrue();
+
+        // What is computed of each row is in the order too (127).
+        var computed = await session.AddStepsComputedOrdered(
+            [new("zz"), new("a"), new("mmm")],
+            "a"
+        );
+
+        await Assert
+            .That(
+                computed.SequenceEqual([
+                    new(2, false, "zz"),
+                    new(1, true, "a"),
+                    new(3, false, "mmm"),
+                ])
+            )
+            .IsTrue();
     }
 
     [Test]

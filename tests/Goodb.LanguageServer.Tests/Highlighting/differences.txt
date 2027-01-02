@@ -14,6 +14,7 @@ tests/Goodb.Providers.ConformanceTests/schema/quoting.goql | mark | variable.spe
 
 # A 'let' or parameter given back whole, as in 'select next' or 'select rate': by its syntax it is the alias of a row.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | rate | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/readings.goql | c | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | n | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | n | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | r | variable.special | variable
@@ -46,6 +47,7 @@ tests/Goodb.Providers.ConformanceTests/schema/items.goql | title | variable | va
 
 # A parameter that is a record, before one of its members: by its syntax it is the alias of a row.
 tests/Goodb.Aot.SmokeTests/schema/smoke.goql | crate | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/readings.goql | item | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/roster.goql | sample | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/roster.goql | shift | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/roster_meetings.goql | venue | variable.special | variable
@@ -74,6 +76,7 @@ tests/Goodb.Providers.ConformanceTests/schema/day_book.goql | g | variable | var
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/joining.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/readings.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/present_keys.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/nested_lets.goql | g | variable | variable.special
 tests/Goodb.Providers.ConformanceTests/schema/passes.goql | g | variable | variable.special

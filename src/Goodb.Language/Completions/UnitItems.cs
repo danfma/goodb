@@ -135,6 +135,7 @@ internal static class UnitItems
             // A record is tested by a member of it.
             && (!expected.IsTestedForNull || x.MayBeMissing || x.Record is not null)
             && (expectedType is null || !ValueComparison.Mixes(expectedType, x.DslType))
+            && !(expected.IsGivenAlone && IsNamedAsMember(x.Name, scope, subject))
         );
 
         var parameters = given.Select(x => new Completion(x.Name, CompletionKind.Parameter)
@@ -228,6 +229,20 @@ internal static class UnitItems
             : null;
 
         return type is "DateTime" or "LocalDateTime";
+    }
+
+    private static bool IsNamedAsMember(
+        string parameter,
+        CursorScope scope,
+        CompletionSubject subject
+    )
+    {
+        var types = new ScopeTypes(scope, subject.Catalog, subject.Module);
+
+        return scope
+            .Names.Select(types.OfName)
+            .OfType<ReceiverType.OfRow>()
+            .Any(x => subject.Catalog.HasMemberOrComputed(x.Entity, parameter));
     }
 
     // A value whose type is not known, as a row whose member may be meant, is left to the build. What is true or false may

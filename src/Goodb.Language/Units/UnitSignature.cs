@@ -84,9 +84,11 @@ internal static class UnitSignature
 
         if (query.SelectsOneValue)
         {
-            return root!
-                .Model.Properties.First(x => x.Name == query.ProjectionFields[0].Name)
-                .ClrType;
+            var member = root!.Model.Properties.First(x =>
+                x.Name == query.ProjectionFields[0].Name
+            );
+
+            return member.IsNullable ? member.ClrType + "?" : member.ClrType;
         }
 
         return query.IsProjection ? projection : root!.ClrName;

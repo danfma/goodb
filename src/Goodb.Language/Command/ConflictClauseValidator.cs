@@ -225,8 +225,15 @@ internal sealed class ConflictClauseValidator(
         {
             var clause = conflict.IsUpdate ? "'else update … if …'" : "'else discard'";
 
+            var value = member.Value switch
+            {
+                null => $"the optional member '{member.Name}'",
+                NameExpression path => $"the optional member '{path.Path}'",
+                _ => $"the value '{member.ValueOf(command.Alias)}', which may be missing,",
+            };
+
             yield return Unsupported(
-                $"'returning' of the optional member '{member.Path?.Path ?? member.Name}' after {clause} could not tell a missing value from a row that existed; return the row or a projection"
+                $"'returning' of {value} after {clause} could not tell a missing value from a row that existed; return the row or a projection"
             );
         }
     }

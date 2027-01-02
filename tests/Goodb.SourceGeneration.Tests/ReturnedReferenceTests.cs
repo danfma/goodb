@@ -50,12 +50,12 @@ public sealed class ReturnedReferenceTests
 
     // A 'select' of the two is refused too: a part has in C# the name that it has in the other entity.
     [Test]
-    public async Task Two_parts_of_one_name_are_told_to_return_the_reference()
+    public async Task Two_parts_of_one_name_are_told_to_name_one()
     {
         await Assert
             .That(Diagnostics("{ o.shop.id; o.id }").Single())
             .Contains("is declared twice as 'Id' in C#")
-            .And.Contains("return the reference, as 'o.shop'");
+            .And.Contains("as 'order_id = o.id'");
 
         await Assert.That(Diagnostics("{ o.total; o.total }").Single()).Contains("list it once");
     }

@@ -30,15 +30,19 @@ internal static class SelectedMembers
             IsOfAnEntity = !row.IsOfQueries,
         };
 
-    /// <summary>A member that a mutation returns, which takes no other name.</summary>
+    /// <summary>A member that a mutation returns.</summary>
     /// <param name="member">The member.</param>
-    /// <param name="inReference">One that the mutation returns of a reference, if any, which has the name of its last part.</param>
-    public static DeclaredMember Returned(SelectedMember member, NameExpression? inReference) =>
-        new(member.Name, Naming.ToPascalCase(member.Name), member.Location, "rename the mutation")
+    /// <param name="entity">The entity that the mutation writes.</param>
+    /// <param name="alias">The alias of its row.</param>
+    public static DeclaredMember Returned(SelectedMember member, string entity, string alias)
+    {
+        var named =
+            $"write another name before '=', as '{NamingConventions.Resolve(entity, null, NamingConvention.SnakeCase)}_{member.Name} = {member.ValueOf(alias)}'";
+
+        return new(member.Name, Naming.ToPascalCase(member.Name), member.Location, named)
         {
-            IsOfAnEntity = true,
-            AdviceWhenRepeated = inReference is null
-                ? "list it once"
-                : $"return the reference, as '{inReference.UpTo(2).Path}', whose key has the part",
+            IsOfAnEntity = !member.IsNamed,
+            AdviceWhenRepeated = $"list it once, or {named}",
         };
+    }
 }

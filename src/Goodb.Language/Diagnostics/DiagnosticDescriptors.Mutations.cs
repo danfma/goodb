@@ -105,13 +105,13 @@ internal static partial class DiagnosticDescriptors
     );
 
     /// <summary>
-    /// ORM150 — one optional member is all that is given of a row that may not be there, so null would have two meanings
+    /// ORM150 — one value that may be missing is all that is given of a row that may not be there, so null would have two meanings
     /// (003 FR-017, 114).
     /// </summary>
     public static readonly DiagnosticDescriptor NullOfTwoMeanings = new(
         id: "ORM150",
         title: "Returning that cannot tell a missing row",
-        messageFormat: "{0}: '{1} {2}' of an optional member could not tell a missing value from a row that was not found; write '{1} {{ {2} }}'",
+        messageFormat: "{0}: '{1} {2}' of a value that may be missing could not tell it from a row that was not found; write '{1} {{ {3} }}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -2670,11 +2670,22 @@ internal sealed class ExpressionParser(
 
         var opensQuery = Position > 0 && tokens[Position - 1].Kind == TokenKind.LeftParen;
 
+        var readsOtherRows = parseSubquery is not null && !Place.ReadsTheRowAlone;
+
         var followsIn =
             Position > 0 && tokens[Position - 1] is { Kind: TokenKind.Identifier, Text: "in" };
 
         cursor?.Takes(
-            new ExpectedValue(cursor.CurrentScope, opensQuery && parseSubquery is not null)
+            new ExpectedValue(
+                // What is under a name of 'with' is not of the row that was written.
+                Place.ReadsTheRowAlone
+                    ? cursor.CurrentScope with
+                    {
+                        Bindings = [],
+                    }
+                    : cursor.CurrentScope,
+                opensQuery && readsOtherRows
+            )
             {
                 IsCollectionOnly = followsIn,
                 SoughtBefore = followsIn ? _soughtBefore : null,
@@ -2683,7 +2694,7 @@ internal sealed class ExpressionParser(
                 AddedTo = _addedTo.Start == Position ? _addedTo.Left : null,
                 AssignedTo = Position == _start ? AssignedTo : null,
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
-                AllowsAggregates = parseSubquery is not null,
+                AllowsAggregates = readsOtherRows,
                 AggregatesOfWrite = AggregatesOfWrite,
                 HasSession = HasSession,
                 ComparedWith = OtherSide(),

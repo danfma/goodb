@@ -3539,3 +3539,16 @@ create module sittings
 create entity Hall { id: Int @primary; number: Int }
 create entity Sitting { id: Int @primary; title: String?; hall: Hall }
 create entity Place { id: Int @primary; label: String; seen: Int?; session: Sitting }
+
+create module readings
+create function made_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"calls_new_id"
+create function fold(value: String): String = "lower"
+create function magnitude(value: Decimal): Decimal = postgres::"pg_catalog.abs", sqlite::"abs"
+create entity Station { id: Int @primary; name: String }
+create entity Reading {
+  id: Int @primary; station: Station; checked_by: Station?; code: String; note: String?; amount: Int; price: Decimal; discount: Decimal?
+  factor: Double; done: Bool; phase: String; day: Date; hour: Time; taken_at: DateTime; local_at: LocalDateTime; closed_at: DateTime?; token: Uuid
+  kept_net: Decimal @stored(price - (discount ?? 0))
+  kept_size: String @stored(amount > 10 ? "big" : "small")
+  kept_local: LocalDateTime @stored(local_at)
+}

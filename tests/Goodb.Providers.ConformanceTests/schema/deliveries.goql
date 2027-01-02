@@ -188,6 +188,31 @@ mutation label_delivery(id: Int, label: String) {
   update Delivery d where d.id == id set { d.labels += label } returning one { d.spare; d.fallback; d.named.code }
 }
 
+# It writes no column, so the row is locked and read.
+mutation label_computed(id: Int, label: String, by: Int) {
+  update Delivery d where d.id == id set { d.labels += label }
+  returning one { delivery_id = d.id; heavy = d.weight * by; d.spare }
+}
+
+mutation add_labelled(id: Int, depot: Depot, labels: Set<String>, by: Int) {
+  insert Delivery d {
+    d.id = id
+    d.tenant_id = 7
+    d.depot = depot
+    d.named.code = "one"
+    d.bay.row = 3
+    d.bay.seat = 4
+    d.weight = 2
+    d.labels = labels
+  }
+  returning { delivery_id = d.id; heavy = d.weight * by; depot_id = d.depot.id }
+}
+
+mutation label_weighed(id: Int, label: String, by: Int) {
+  update Delivery d where d.id == id set { d.labels += label; d.weight = 4 }
+  returning one { delivery_id = d.id; heavy = d.weight * by; d.spare }
+}
+
 mutation keep_deliveries(items: List<NewDelivery>) {
   insert Delivery d from i in items matched by d.id {
     d.id = i.id

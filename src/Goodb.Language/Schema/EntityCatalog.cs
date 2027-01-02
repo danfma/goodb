@@ -136,6 +136,12 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// <summary>Whether no statement planned here has a session (031).</summary>
     public bool HasNoSession => project.HasNoSession;
 
+    /// <summary>Whether <paramref name="row"/> has a member of the name, computed ones too (106).</summary>
+    public bool HasMemberOrComputed(CatalogEntity row, string name) =>
+        row.Model.Properties.Any(x => x.Name == name)
+        || row.Model.References.Any(x => x.Name == name)
+        || Functions.Written.RowMembers.Find(row, name) is not null;
+
     /// <summary>
     /// The entity, the template or the view that an extension (106) of <paramref name="module"/> names, if any.
     /// </summary>

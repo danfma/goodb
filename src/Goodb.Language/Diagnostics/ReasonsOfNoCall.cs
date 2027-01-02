@@ -21,10 +21,6 @@ internal static class ReasonsOfNoCall
     public const string NothingHoldsIt =
         "an 'extension' computes it, so no column holds it; write the members that its body reads";
 
-    /// <summary>Of a computed member (106) after <c>returning</c>.</summary>
-    public const string ReturningTakesWhatIsHeld =
-        "a 'returning' gives members as the row holds them; compute it in C#, or in a query that reads the row";
-
     /// <summary>Of a function that is declared without a type, where a value is asked for (110).</summary>
     public const string GivesNoValue =
         "it is declared without a type, so it gives nothing; write the type if the database gives a value, or call it alone in a mutation";

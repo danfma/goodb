@@ -392,6 +392,12 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
 
     /// <summary>Whether a <c>.</c> follows, so that the name is the start of a path.</summary>
     public bool StartsPath { get; init; }
+
+    /// <summary>
+    /// Whether it is all that a <c>select</c> or a <c>returning</c> gives, where a parameter named as a member is refused
+    /// (127).
+    /// </summary>
+    public bool IsGivenAlone { get; init; }
 }
 
 /// <summary>What stands inside the parentheses of an aggregate function (087): <c>from</c> or a collection.</summary>

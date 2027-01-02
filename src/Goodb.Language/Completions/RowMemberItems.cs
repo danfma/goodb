@@ -30,7 +30,8 @@ internal static class RowMemberItems
         {
             RowMemberUse.Selection => MemberItems
                 .Properties(entity, subject)
-                .Concat(MemberItems.ToOneReferences(entity, subject)),
+                .Concat(MemberItems.ToOneReferences(entity, subject))
+                .Concat(computed),
             RowMemberUse.Projection => MemberItems
                 .Properties(entity, subject)
                 .Concat(MemberItems.SelectedReferences(entity, subject))

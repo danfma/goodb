@@ -45,9 +45,14 @@ For who changes how a unit of several statements runs, planned in `src/Goodb.Lan
 - The `returning` of an `update` or a `delete` gives every row, in the batch of its run (`StatementBatch.AddRows`), and with `one` the row or
   null ([114](../specs/114-one-row/spec.md)). Nothing takes the first of several: `OneRowProof` refuses a `one` that it cannot prove, and a new
   clause that may repeat a row has to be told there.
-- What a `returning` names of a reference is planned as a `select` of the same members, by `ReturnedMembers` with `ShapePlanner`, and is refused where
-  that needs a join. `ReturnedColumns` then asks the statement for each column once: the renderers of a `RETURNING` take plain and distinct columns,
-  so the condition on the shared part of an optional reference is asked in C#. A list of plain members does not go this way.
+- A `returning` with more than plain members (a reference, a name, a computed value) is planned as a `select` of the same, by `ReturnedMembers` with
+  `ShapePlanner`, and is refused where that needs a join or reads other rows ([127](../specs/127-one-select-and-returning/spec.md)). `ReturnedColumns` then asks the
+  statement for each column once, so the condition on the shared part of an optional reference is asked in C#, and for each computed value where it
+  stands. A list of plain members does not go this way.
+- The columns of a returned value have no alias. A renderer that reads the row from a source of its own (`__t`) gives them one by `ReturnedValues.From`,
+  and has to carry every column of `ReturnedValues.ColumnsOf`, not only those that are returned.
+- The values that a `returning` binds come after all others of the statement. Where a batch reads the kept rows by a second statement, only the
+  statement that returns them binds them (`CommandStatements.BindsOf`).
 - `returning` promises no order without `order by row` ([080](../specs/080-insert-results/spec.md)). PostgreSQL joins
   the rows back by position or key in one statement; SQLite inserts one item at a time.
 - Two items of a list that meet one stored row are an error. PostgreSQL tells it by itself only without a condition, and

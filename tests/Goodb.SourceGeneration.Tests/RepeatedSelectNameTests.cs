@@ -191,7 +191,7 @@ public sealed class RepeatedSelectNameTests
     )]
     [Arguments(
         "mutation m() { delete Order o where o.id == 1 returning one { o.id; o.id } }",
-        "; list it once"
+        "; list it once, or write another name before '=', as 'order_id = o.id'"
     )]
     public async Task Repeated_name_says_what_can_be_written_there(string unit, string advice)
     {
@@ -214,7 +214,7 @@ public sealed class RepeatedSelectNameTests
     )]
     [Arguments(
         "mutation m() { delete Named n where n.id == 1 returning one { n.id; n.m_result } }",
-        "; rename the mutation"
+        "; write another name before '=', as 'named_m_result = n.m_result'"
     )]
     public async Task Name_of_the_record_says_what_can_be_written_there(string unit, string advice)
     {

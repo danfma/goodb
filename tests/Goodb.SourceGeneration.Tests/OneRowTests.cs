@@ -602,7 +602,7 @@ public sealed class OneRowTests
         await Assert
             .That(Message(found[0]))
             .IsEqualTo(
-                "Query 'q': 'select one a.nickname' of an optional member could not tell a missing value from a row that was not found; write 'select one { a.nickname }'"
+                "Query 'q': 'select one a.nickname' of a value that may be missing could not tell it from a row that was not found; write 'select one { a.nickname }'"
             );
     }
 
@@ -741,7 +741,7 @@ public sealed class OneRowTests
         await Assert
             .That(found.Select(x => $"{x.Id} {Message(x)}"))
             .IsEquivalentTo([
-                "ORM150 Query 'q': 'select one b.slot' of an optional member could not tell a missing value from a row that was not found; write 'select one { b.slot }'",
+                "ORM150 Query 'q': 'select one b.slot' of a value that may be missing could not tell it from a row that was not found; write 'select one { b.slot }'",
             ]);
     }
 

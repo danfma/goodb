@@ -454,7 +454,7 @@ What it takes:
   it a name.
 - On PostgreSQL the column takes what the body gives as it is. Over a `String` in a column of `citext` or `char(n)`, which compares
   otherwise, or a `Uuid` in a column of `text`, it is `ORM710`. One number type for another is taken.
-- A `check`, a `policy`, a key, `matched by` and `returning` take no computed member, with `@stored` or without it.
+- A `check`, a `policy`, a key and `matched by` take no computed member, with `@stored` or without it. `returning` takes both.
 
 Another body makes the column again, which writes the whole table: see
 [Computed Members That The Table Keeps](migrations.md#computed-members-that-the-table-keeps). A computed column that is not kept

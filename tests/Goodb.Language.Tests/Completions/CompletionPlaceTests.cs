@@ -360,12 +360,11 @@ public sealed class CompletionPlaceTests
 
     // After 'from', the result is a row, a value that 'let' names, or a projection.
     [Test]
-    public async Task No_function_is_offered_where_the_result_of_a_query_is_named()
+    public async Task A_function_is_offered_where_the_result_of_a_query_is_named()
     {
         var labels = Asked.Labels("module shop\nquery q() { from o in Order select | }", Store);
 
-        await Assert.That(labels).Contains("o");
-        await Assert.That(labels).DoesNotContain("folded").And.DoesNotContain("now");
+        await Assert.That(labels).Contains("o").And.Contains("folded");
     }
 
     [Test]
@@ -409,15 +408,58 @@ public sealed class CompletionPlaceTests
     }
 
     [Test]
-    [Arguments(
-        "mutation m(wanted: Int) { delete Order o where o.total == wanted returning one | }"
-    )]
     [Arguments("query q(wanted: Int) { from o in Order select { o.id; | } }")]
+    [Arguments(
+        "mutation m(wanted: Int) { delete Order o where o.total == wanted returning one { o.id; | } }"
+    )]
     public async Task Where_only_a_name_is_taken_no_value_that_needs_one_is_offered(string text)
     {
         var labels = Asked.Labels("module shop\n" + text, Store);
 
         await Assert.That(labels).DoesNotContain("folded").And.DoesNotContain("wanted");
+    }
+
+    // The row of a 'join' is no value alone, and starts the path of one (127).
+    [Test]
+    public async Task A_select_goes_through_a_joined_row_to_a_value_alone()
+    {
+        const string query =
+            "module shop\nquery q() { from v in Visit join o in Order on o.id == v.id select ";
+
+        await Assert.That(Asked.Labels(query + "| }", Store)).Contains("o");
+        await Assert.That(Asked.Labels(query + "o.| }", Store)).Contains("total");
+    }
+
+    // What is made of the written row (127): no aggregate, no query, no collection and no name of a 'with'.
+    [Test]
+    [Arguments("returning one |", "o,folded,wanted", "count,held")]
+    [Arguments("returning one { n = | }", "o,folded,wanted", "count,held")]
+    [Arguments("returning one { n = (| }", "o,folded,wanted", "from,count,held")]
+    [Arguments("returning one { n = o.| }", "id,note,total,buyer", "lines")]
+    [Arguments("returning one { n = folded(o.|) }", "note,id", "lines")]
+    [Arguments("returning one folded(o.|)", "note,id", "lines")]
+    public async Task A_returning_takes_a_value_of_the_row(
+        string returning,
+        string offered,
+        string left
+    )
+    {
+        var labels = Asked.Labels(
+            "module shop\nmutation m(wanted: Int) { atomic {\n"
+                + "with held = (delete Order o where o.id == 1 returning one o.total)\n"
+                + $"delete Order o where o.total == wanted {returning}\n}} }}",
+            Store
+        );
+
+        foreach (var one in offered.Split(','))
+        {
+            await Assert.That(labels).Contains(one);
+        }
+
+        foreach (var one in left.Split(','))
+        {
+            await Assert.That(labels).DoesNotContain(one);
+        }
     }
 
     // One without a key cannot be reached (ORM098), unless the reference says by what.

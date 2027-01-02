@@ -1088,7 +1088,7 @@ internal sealed partial class UnitParser
         )
         {
             IsStream = streamToken is not null,
-            SelectsOneValue = block.Select.IsMemberAlone,
+            SelectsOneValue = block.Select.IsValueAlone,
             Unfinished = Unfinished(),
         };
     }
@@ -4673,7 +4673,7 @@ internal sealed partial class UnitParser
         }
     }
 
-    // select := alias  |  alias '{' shape-node* '}'  |  '{' member (','? member)* '}'  |  value, in parentheses
+    // select := alias  |  alias '{' shape-node* '}'  |  '{' member (','? member)* '}'  |  value
     // (the middle form is the 009 root-object shape; commas optional; newline-separated)
     private SelectModel? ParseSelect(
         string alias,
@@ -4685,14 +4685,15 @@ internal sealed partial class UnitParser
     {
         var whole = new SelectModel(new EquatableArray<SelectedMember>([]));
 
-        // The result of the query is its row; a query in parentheses selects any value.
-        if (isNested)
+        // The columns of a view have names, so it takes the row or a list; every other query selects any value.
+        if (isNested || _viewName is null)
         {
             CursorHere?.Takes(
                 new ExpectedValue(_cursor!.CurrentScope, OpensQuery: false)
                 {
                     AllowsAggregates = true,
                     StartsPath = Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot,
+                    IsGivenAlone = !isNested && group is null,
                 }
             );
         }
@@ -4771,24 +4772,20 @@ internal sealed partial class UnitParser
                 };
         }
 
-        if (isOne && group is null && IsMemberAlone(alias))
+        if (_viewName is null && group is null && IsMemberAlone(alias, isOne))
         {
             return ParseSelectedMember(alias) is { } member
                 ? whole with
                 {
                     Projection = new EquatableArray<SelectedMember>([member]),
-                    IsMemberAlone = true,
+                    IsValueAlone = true,
                 }
                 : null;
         }
 
-        if (
-            Current.Kind == TokenKind.Identifier
-            && Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot or TokenKind.LeftParen
-        )
+        if (IsAtValueAlone(alias))
         {
-            ReportValueAlone();
-            return null;
+            return ParseValueAlone(whole);
         }
 
         // `select alias` → full entity.
@@ -4937,11 +4934,7 @@ internal sealed partial class UnitParser
                 if (value is not NameExpression path)
                 {
                     _diagnostics.Add(
-                        Located(
-                            DiagnosticDescriptors.SyntaxError,
-                            start,
-                            "a computed member is named, as in 'total = …'"
-                        )
+                        Located(DiagnosticDescriptors.SyntaxError, start, ComputedMemberIsNamed)
                     );
 
                     return null;
@@ -5020,44 +5013,71 @@ internal sealed partial class UnitParser
             : null;
     }
 
-    // 'select u.email', which a query in parentheses writes and a query of its own does not.
-    private void ReportValueAlone()
+    // Whether what is selected is a value of its own (127): anything but the name of the row, or a name that is none.
+    private bool IsAtValueAlone(string alias) =>
+        Current.Kind switch
+        {
+            TokenKind.Identifier => IsAtComputedValue()
+                || Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot
+                || (Current.Text != alias && _names.IsLet(Current.Text))
+                || IsAtValueOfTheCaller(alias),
+            TokenKind.EndOfFile or TokenKind.RightBrace or TokenKind.Cursor => false,
+            _ => IsAtComputedValue(),
+        };
+
+    private SelectModel? ParseValueAlone(SelectModel whole)
     {
         var start = Current;
-        var select = _tokens[_pos - 1].Text switch
-        {
-            "distinct" => "select distinct",
-            OneWord => "select one",
-            _ => "select",
-        };
+        var select = _tokens[_pos - 1].Text == "distinct" ? "select distinct" : "select";
 
         if (ParseExpression() is not { } value)
         {
-            return;
+            return null;
         }
 
-        var member = value is NameExpression name ? name.Path : "name = …";
+        var path = value as NameExpression;
 
-        _diagnostics.Add(
-            Located(
-                DiagnosticDescriptors.SyntaxError,
-                start,
-                $"a query selects the row or a record, not a value alone; write '{select} {{ {member} }}'"
-            )
-        );
+        if (_viewName is not null)
+        {
+            _diagnostics.Add(
+                Located(
+                    DiagnosticDescriptors.SyntaxError,
+                    start,
+                    $"a view selects the row or a record, not a value alone; write '{select} {{ {path?.Path ?? "name = …"} }}'"
+                )
+            );
+
+            return null;
+        }
+
+        var member = path is null
+            ? new CompositionMember(QueryModel.OneValueName, value, LocationOf(start))
+            : new CompositionMember(
+                path.Segments[path.Segments.Count - 1].Text,
+                path.NamedByItself(),
+                path.Segments[path.Segments.Count - 1].Location
+            );
+
+        return whole with
+        {
+            Composition = new FreeComposition([member]),
+            IsValueAlone = true,
+        };
     }
 
-    // 'u.email' and no longer path, which is a value of another row.
-    private bool IsMemberAlone(string alias) =>
+    // 'u.email' and no longer path, which is a value of another row, nor the start of a computed one.
+    private bool IsMemberAlone(string alias, bool isOne) =>
         Current.Kind == TokenKind.Identifier
         && Current.Text == alias
         && Peek().Kind == TokenKind.Dot
-        && PeekAt(2).Kind is TokenKind.Identifier or TokenKind.Cursor
+        // After 'one' a completion leaves out what may be missing.
+        && (PeekAt(2).Kind == TokenKind.Identifier || (isOne && PeekAt(2).Kind == TokenKind.Cursor))
         && PeekAt(3).Kind
             is TokenKind.Identifier
                 or TokenKind.RightBrace
                 or TokenKind.Semicolon
-                or TokenKind.EndOfFile;
+                or TokenKind.EndOfFile
+        && !IsOperatorAfterMember(_pos + 3);
 
     // A name alone where the row is expected may be a member without its alias.
     private void ReportNotTheRow(Token token, string alias) =>
@@ -5370,20 +5390,23 @@ internal sealed partial class UnitParser
         );
     }
 
-    // returning := alias | '{' member (','? member)* '}' | alias '.' member  (mirrors select + a scalar form)
+    // returning := alias | '{' (member | name '=' value)* '}' | value  (mirrors select)
     private ReturningShape? ParseReturning(string alias, bool mayGiveNoRow)
     {
-        if (IsAtCursor)
-        {
-            ExpectNameAlone(alias);
-        }
+        // A value alone may stand here too, and the name of the row, which the values have.
+        CursorHere?.Takes(
+            new ExpectedValue(_cursor!.CurrentScope with { Bindings = [] }, OpensQuery: false)
+            {
+                StartsPath = Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot,
+                IsGivenAlone = true,
+            }
+        );
 
         if (Current.Kind == TokenKind.LeftBrace)
         {
             _pos++; // '{'
             var members = new List<SelectedMember>();
             var written = WrittenSoFar();
-            RefusedValue? refused = null;
 
             while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
             {
@@ -5392,26 +5415,12 @@ internal sealed partial class UnitParser
                     continue;
                 }
 
-                if (RefusedValueHere() is { } form)
-                {
-                    if (ParseRefusedValue(form) is not { } value)
-                    {
-                        return null;
-                    }
-
-                    refused ??= value;
-                    EndUnitBlockItem();
-
-                    continue;
-                }
-
-                var member = ParseReturnedMember(alias);
-                if (member is null)
+                if (ParseReturnedItem(alias) is not { } member)
                 {
                     return null;
                 }
 
-                if (member.Path is null)
+                if (member.Value is null)
                 {
                     written?.Add(member.Name);
                 }
@@ -5421,7 +5430,7 @@ internal sealed partial class UnitParser
             }
 
             // An empty projection has no members; refuse it as select { } is refused.
-            if (members.Count == 0 && refused is null && Current.Kind == TokenKind.RightBrace)
+            if (members.Count == 0 && Current.Kind == TokenKind.RightBrace)
             {
                 Error(
                     $"a returning projection needs at least one member between '{{' and '}}'; name the members or write 'returning {alias}'"
@@ -5435,16 +5444,22 @@ internal sealed partial class UnitParser
                     ReturningKind.Projection,
                     new EquatableArray<SelectedMember>([.. members])
                 )
-                {
-                    RefusedValue = refused,
-                }
                 : null;
         }
 
-        if (RefusedValueHere() is { } start)
+        if (IsAtNamedValue())
         {
-            return ParseRefusedValue(start) is { } alone
-                ? new ReturningShape(ReturningKind.Projection, []) { RefusedValue = alone }
+            Error(
+                $"a 'returning' without braces gives one value, which has no name; write 'returning {{ {Current.Text} = … }}'"
+            );
+
+            return null;
+        }
+
+        if (IsAtComputedValue() || IsAtValueOfTheCaller(alias))
+        {
+            return ParseComputedValueAlone() is { } computed
+                ? new ReturningShape(ReturningKind.Scalar, [computed])
                 : null;
         }
 
@@ -5480,6 +5495,16 @@ internal sealed partial class UnitParser
         if (selected != alias)
         {
             ReportNotTheRow(_tokens[_pos - 1], alias);
+            return null;
+        }
+
+        // It would be a second way to write the list.
+        if (Current.Kind == TokenKind.LeftBrace)
+        {
+            Error(
+                $"'returning' takes a list without the row before it; write 'returning {{ {alias}.… }}'"
+            );
+
             return null;
         }
 

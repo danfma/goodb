@@ -187,8 +187,8 @@ Mutation result inference depends on whether `returning` is written:
 
 - Without `returning`: affected-row count (`ValueTask<int>`) for every command (`insert`, `update`, `delete`, list `insert`, and `matched by … else`). No `RETURNING` clause is emitted.
 - `returning alias`: full entity shape.
-- `returning alias.member`: scalar shape.
-- `returning { ... }`: projection shape.
+- `returning alias.member`, or another value of the row alone: scalar shape.
+- `returning { ... }`: projection shape, with the names, the types and the nullability of a `select { ... }` of the same.
 
 On `update` and `delete` the result is a list of these shapes, with every row that changed, and with `returning one` it is one nullable shape. On `else discard` and conditional
 `else update … if` (without `else keep`) it is nullable too. `null` means that no row matched ([Returning](mutations.md#returning)). In a `with` binding, an `insert` without `returning` still binds the inserted primary key.

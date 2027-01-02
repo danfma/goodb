@@ -36,6 +36,11 @@ query names() { from c in Customer order by c.name select c.name }
 - **FR-010**: `select one` of a value that may be missing is `ORM150`, which shows the list.
 - **FR-011**: A view is a set of named columns, and takes no value alone. `into` builds a record, and takes none either.
 
+## Both
+
+- **FR-012**: A parameter alone that has the name of a member of the row, as `returning name`, is `ORM072`: it is more likely the member
+  without its alias. In a list it has a name of its own, as `name = name`. After a `group` the members are out of reach, and it is taken.
+
 ## How
 
 - A list of plain members, and a plain member alone, go the way that they went, so no SQL and no C# that builds today changes.

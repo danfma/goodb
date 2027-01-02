@@ -299,6 +299,18 @@ public sealed class ReturnedReferenceConformanceTests
             .IsEqualTo(new LabelDeliveryResult(null, null, "one"));
 
         await Assert.That(await session.LabelDelivery(99, "fragile")).IsNull();
+
+        await Assert
+            .That(await session.LabelWeighed(10, "heavy", 3))
+            .IsEqualTo(new LabelWeighedResult(10, 12, new BayKey(7, 5, 6)));
+
+        await Assert
+            .That(await session.LabelComputed(10, "dry", 5))
+            .IsEqualTo(new LabelComputedResult(10, 20, new BayKey(7, 5, 6)));
+
+        await Assert
+            .That(await session.AddLabelled(50, Second, new HashSet<string> { "a", "b" }, 5))
+            .IsEqualTo(new AddLabelledResult(50, 10, 2));
     }
 
     [Test]

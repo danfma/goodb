@@ -120,7 +120,7 @@ internal sealed record InsertStatement(
     TableRef Table,
     IReadOnlyList<string> Columns,
     IReadOnlyList<SqlValue> Values,
-    IReadOnlyList<ColumnExpr>? Returning = null,
+    IReadOnlyList<SqlExpr>? Returning = null,
     ConflictResolution? OnConflict = null
 ) : SqlStatement
 {
@@ -152,7 +152,7 @@ internal sealed record OrderedInsert(string? GeneratedKey, EquatableArray<Column
 internal sealed record SelectKeptRowsStatement(
     TableRef Table,
     InsertedRows Rows,
-    EquatableArray<ColumnExpr> Returning,
+    EquatableArray<SqlExpr> Returning,
     EquatableArray<ColumnExpr> Key,
     EquatableArray<SqlValue> KeyValues,
     bool OrderByItem
@@ -221,7 +221,7 @@ internal sealed record ConflictUpdate(
 internal sealed record DeleteStatement(
     TableRef Table,
     IReadOnlyList<SqlExpr> Where,
-    IReadOnlyList<ColumnExpr>? Returning = null,
+    IReadOnlyList<SqlExpr>? Returning = null,
     string? Alias = null
 ) : SqlStatement;
 
@@ -314,7 +314,7 @@ internal sealed record UpdateStatement(
     TableRef Table,
     IReadOnlyList<SqlAssignment> Assignments,
     IReadOnlyList<SqlExpr> Where,
-    IReadOnlyList<ColumnExpr>? Returning = null,
+    IReadOnlyList<SqlExpr>? Returning = null,
     string? Alias = null
 ) : SqlStatement
 {

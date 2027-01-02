@@ -49,7 +49,7 @@ internal static class ResultRecords
     }
 
     public static IEnumerable<string> Of(CommandModel command) =>
-        command.Returning is { Kind: ReturningKind.Projection, RefusedValue: null }
+        command.Returning is { Kind: ReturningKind.Projection }
             ? [GroupName.ResultTypeName(command.Group, Naming.ToPascalCase(command.Name))]
             : [];
 

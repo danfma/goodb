@@ -32,11 +32,11 @@
     "code": "360b9a282a40b6dab26c0090ebb96d6a47e6b5bc8a787064143c7a4fc0410217"
   },
   "guides/mutations.md": {
-    "source": "5907587b69595ec84b91a2673f2a402fbebf6988dff92d78805ea10d69c99fdb",
-    "code": "7abc34ac78d706532225c92a06f6f0472c566e7e0f67b5b16ece871b4ff24628"
+    "source": "4e2ec94005f96a767045398fd317564710ab140a2cd7427845a8130bfb041fd8",
+    "code": "c979f2e1b4d2a5738606fe50e0901626929b804703997483bc83a2176dddb501"
   },
   "guides/naming-and-generated-code.md": {
-    "source": "59efc635c254e74a66a8d52a06639cf87b677ce075ab1a55d4a422b9de8f3b2d",
+    "source": "fa7c63ebd84d70fb23d9c421d9914c9d4018aebd8ce46da16133c9ab845e0913",
     "code": "57adb9fe1ca8a54371ef6c19f69436fe9ae8de63611bfdd00bb978f7761ffc5f"
   },
   "guides/queries-and-mutations.md": {

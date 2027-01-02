@@ -178,6 +178,23 @@ query user_contacts(since: DateTime) {
 
 `select u` retorna entidades completas. `select { ... }` retorna um tipo de projeção gerado, distinto, com exatamente os membros selecionados.
 
+Um valor sem chaves é o próprio resultado, sem record em volta. É qualquer valor que um membro de uma lista pode ser: um membro, um de uma referência, um valor calculado ou uma chamada. O SQL é o da lista com o mesmo valor.
+
+<!-- example:uses user, post -->
+```goql
+query user_emails() { from u in User order by u.email select u.email }
+
+query author_emails() { from p in Post select distinct p.author.email }
+
+query title_lengths() { from p in Post order by p.id select length(p.title) }
+```
+
+```csharp
+IReadOnlyList<string> emails = await session.UserEmails();
+```
+
+`select { u.email }` continua um record com um membro. Uma `stream query` dá um `IAsyncEnumerable<string>`. Uma `view` não aceita um valor sozinho (`ORM001`), porque as colunas dela têm nomes, e não há `into` depois de um (`ORM059`).
+
 ## Predicados
 
 Da ligação mais forte para a mais fraca: `.member` e `in zone`; `!` e `-` unário; `*` `/` `%`; `+` `-`; comparação (com `in`, `is` e
@@ -1248,7 +1265,7 @@ prova nada, então um `unique(tenant_id, email)` precisa de `u.tenant_id == sess
 - O resultado nunca é uma linha só sem a palavra, nem por uma chave. Assim, um `@unique` adicionado em outro lugar não muda nenhum
   método nem nenhum JSON.
 - O SQL é o mesmo com a palavra e sem ela.
-- `select one u.name` dá um valor. De um membro opcional é `ORM150`, porque `null` não diria se a linha estava lá: escreva
+- `select one u.name` dá um valor, como qualquer outro valor sozinho. De um que pode faltar é `ORM150`, porque `null` não diria se a linha estava lá: escreva
   `select one { u.nickname }`.
 - Uma `stream query`, uma query sem `from` e a query de uma `view` não aceitam `one` (`ORM708`).
 - `one` só é uma palavra ali. Uma linha, um parâmetro ou um `let` pode se chamar `one`, mas não onde `select one` também significaria

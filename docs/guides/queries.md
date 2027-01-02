@@ -178,6 +178,25 @@ query user_contacts(since: DateTime) {
 
 `select u` returns full entities. `select { ... }` returns a distinct generated projection type with exactly the selected members.
 
+A value without braces is the result by itself, with no record around it. It is any value that a member of a list can be: a member, one
+of a reference, a computed value or a call. The SQL is that of the list with the same value.
+
+<!-- example:uses user, post -->
+```goql
+query user_emails() { from u in User order by u.email select u.email }
+
+query author_emails() { from p in Post select distinct p.author.email }
+
+query title_lengths() { from p in Post order by p.id select length(p.title) }
+```
+
+```csharp
+IReadOnlyList<string> emails = await session.UserEmails();
+```
+
+`select { u.email }` stays a record with one member. A `stream query` gives an `IAsyncEnumerable<string>`. A `view` takes no value alone
+(`ORM001`), because its columns have names, and there is no `into` after one (`ORM059`).
+
 ## Predicates
 
 From the tightest to the loosest: `.member` and `in zone`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and
@@ -1244,7 +1263,7 @@ either, so a `unique(tenant_id, email)` needs `u.tenant_id == session.tenant_id`
 
 - The result is never one row without the word, also by a key. So a `@unique` added somewhere else changes no method and no JSON.
 - The SQL is the same with the word and without it.
-- `select one u.name` gives one value. Of an optional member it is `ORM150`, because `null` would not say whether the row was there:
+- `select one u.name` gives one value, as any other value alone. Of one that may be missing it is `ORM150`, because `null` would not say whether the row was there:
   write `select one { u.nickname }`.
 - A `stream query`, a query without `from`, and the query of a `view` take no `one` (`ORM708`).
 - `one` is a word only there. A row, a parameter or a `let` may be named `one`, but not where `select one` would also mean it

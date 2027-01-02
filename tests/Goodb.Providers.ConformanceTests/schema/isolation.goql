@@ -1003,6 +1003,14 @@ mutation reach_note_parcels(note: String) {
   returning { p.id; p.crate }
 }
 
+# A value that is computed of the row, and one of the session in it (127).
+mutation reach_weigh_parcels(note: String) {
+  update Parcel p
+  where p.id > 0
+  set { p.note = note }
+  returning { parcel_id = p.id; is_mine = p.tenant_id == session.tenant_id; both = p.id * 10 + p.aisle }
+}
+
 mutation reach_drop_parcels() {
   delete Parcel p where p.id > 0 returning p.crate.tenant_id
 }

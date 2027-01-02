@@ -28,6 +28,10 @@ internal sealed record PlannedCommand(
     /// <summary>What a row of its result becomes, where it has a part of a reference; null for one read by its members.</summary>
     public ReturnedRow? Returned { get; init; }
 
+    /// <summary>The values of its statement, and of the one that reads the row it keeps (080).</summary>
+    public IReadOnlyList<SqlBind> BindsWithKeptRead =>
+        Kept is null ? Binds : [.. Binds, .. Kept.Binds];
+
     /// <summary>The properties of the composite key, where the command returns it (040).</summary>
     public IReadOnlyList<KeyProperty>? Key { get; init; }
 

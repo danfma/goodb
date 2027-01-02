@@ -33,7 +33,7 @@ internal sealed class CallerValues
         {
             var part = step.Key is { } key ? key[i].Name : null;
 
-            if (GivenTo(step, returned[i]) is { } input)
+            if (returned[i] is ColumnExpr column && GivenTo(step, column) is { } input)
             {
                 _given[(binding, part)] = input;
             }
@@ -83,7 +83,7 @@ internal sealed class CallerValues
     private static CSharpType? TypeOfUser(SqlInput input) =>
         input is ParameterInput { Part: { } part } ? part.CSharp : input.Converted?.Type;
 
-    private static IReadOnlyList<ColumnExpr> ReturnedBy(SqlStatement statement) =>
+    private static IReadOnlyList<SqlExpr> ReturnedBy(SqlStatement statement) =>
         statement switch
         {
             // With 'on conflict', the row that was there may be the one returned.
