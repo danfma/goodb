@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Language — a query that locks rows takes `any` and `all` in its `where` (121, #435)
+
+- `any(…)`, `all(…)` and their `!` were `ORM491` in a query with a `lock`. They are the `EXISTS` of any query now, and
+  `lock` locks the rows that it names alone, not those that `any` looks at.
+- After it waits for a lock, PostgreSQL reads the locked row again and does not read again the rows of `any` and `all`.
+
 ### Language — a `join` follows a reference or a collection (120, #459)
 
 - `join o in j.owner`, `left join b in j.backup` and `join l in o.lines` need no `on`: the relation says how the rows are joined, a key of several
@@ -185,7 +191,7 @@
 - The codes are the same, and what is refused too. `x.tags = ["a"]` in a mutation is still `ORM001`, and tells to declare a parameter and to assign it.
   In a data statement of a `.goml` file, which takes no parameter, it tells to write one value in each `update`, or a `sql` block.
 - `m.name == m.nick ?? other` is `ORM065`, which says that `==` is read before `??` and writes `m.name == (m.nick ?? other)`.
-- `ORM491` for `any(…)` in the `where` of a query that locks says that there is a query in its `where`, in place of an aggregate.
+- `ORM491` for an aggregate in the `where` of a query that locks, as `count(…)`, says that it stands in the `where`.
 
 ### Language — what a condition has shown to be there is read as there (#423)
 

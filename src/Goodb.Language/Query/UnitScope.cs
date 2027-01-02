@@ -39,6 +39,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     private readonly GroupKeyPathResolver _groupKeyPaths = new(unit, diagnostics);
 
+    // Calls to count(...) that resolved to a column value collection inside a nested scope (059, 435).
+    private readonly HashSet<AggregateCallExpression> _columnCounts = new(
+        ReferenceIdentity<AggregateCallExpression>.Instance
+    );
+
     // The number of the parameter of each value. Uses of the same value share it, so that equal expressions are the
     // same SQL: a database takes a key of a distinct result only when it is written as what is selected.
     private readonly Dictionary<(SqlInput Input, GoodbType Type, bool IsList), int> _numbers = [];
@@ -1778,14 +1783,19 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     public override bool IsReadValues(Expression collection) =>
         IsCollection(collection) && ReferenceOf(collection)?.Storage is { IsReadByRows: true };
 
+    public override void NoteColumnCount(AggregateCallExpression call) => _columnCounts.Add(call);
+
     /// <summary>
     /// Whether <paramref name="call"/> aggregates rows rather than counting a column value collection in the current
     /// row.
     /// </summary>
     public bool IsRowAggregate(AggregateCallExpression call) =>
-        !AggregateFunctions.ShapeOf(call.Kind).AcceptsColumnValues
-        || !IsValueCollection(call.Argument)
-        || IsReadValues(call.Argument);
+        !_columnCounts.Contains(call)
+        && (
+            !AggregateFunctions.ShapeOf(call.Kind).AcceptsColumnValues
+            || !IsValueCollection(call.Argument)
+            || IsReadValues(call.Argument)
+        );
 
     public override Operand? SearchValues(CallExpression call) =>
         Collections is null ? RefuseCollection(call) : Collections.Search(call);

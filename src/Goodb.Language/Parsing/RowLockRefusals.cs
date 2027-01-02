@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -32,6 +33,25 @@ internal static class RowLockRefusals
             yield return "its rows are filtered, joined or ordered after a page";
         }
     }
+
+    /// <summary>
+    /// Whether it is an <c>any</c> or an <c>all</c> of a <c>where</c>, which is an <c>EXISTS</c> and leaves the rows of the
+    /// query those of its tables.
+    /// </summary>
+    public static bool AsksOtherRows(
+        AggregateCallExpression call,
+        IReadOnlyCollection<QueryClause> clauses
+    ) => call.Kind is AggregateKind.Any or AggregateKind.All && IsOfWhere(call, clauses);
+
+    public static bool IsOfWhere(
+        AggregateCallExpression call,
+        IReadOnlyCollection<QueryClause> clauses
+    ) =>
+        clauses
+            .OfType<WhereClause>()
+            .SelectMany(x => x.Expressions)
+            .SelectMany(x => x.DescendantsAndSelf())
+            .Any(x => ReferenceEquals(x, call));
 
     private static bool IsOfPage(QueryClause clause) => clause is SkipClause or TakeClause;
 }

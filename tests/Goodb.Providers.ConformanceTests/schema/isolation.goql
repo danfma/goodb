@@ -568,6 +568,14 @@ stream query isolated_pupils_taken(count: Int) {
   select p
 }
 
+stream query isolated_pupils_when_any_mark_locked(grade: Int) {
+  from p in Pupil
+  where any(from m in p.marks where m.grade == grade)
+  order by p.id
+  lock p to update
+  select p
+}
+
 # Feature 062: the tenant of the session is a part of the key, and an insert that leaves it out still takes it.
 entity Operation extending TenantOwned {
   id: Int

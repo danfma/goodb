@@ -44,9 +44,14 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
     {
         var receiver = expressions.Translate(call.Argument, expected: null);
 
-        return receiver is null || ValueCollectionType.Of(receiver.Type.Name) is null
-            ? null
-            : Search(CollectionQuestion.Count, receiver, sought: null, GoodbType.Int);
+        if (receiver is null || ValueCollectionType.Of(receiver.Type.Name) is null)
+        {
+            return null;
+        }
+
+        scope.NoteColumnCount(call);
+
+        return Search(CollectionQuestion.Count, receiver, sought: null, GoodbType.Int);
     }
 
     /// <summary>

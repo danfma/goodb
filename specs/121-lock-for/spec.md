@@ -56,7 +56,7 @@ wait    := 'skip' 'locked' | 'nowait'
 ## What does not change
 
 - **FR-010**: What needs a transaction, what SQLite refuses, and what cannot lock: 059 FR-006 to FR-015. `ORM491` is told of a view
-  that a path leads to, as of one that an alias names.
+  that a path leads to, as of one that an alias names. FR-030 changes 059 FR-012 for the `any` and `all` of a `where`.
 - **FR-011**: With policies, each row that is locked has to pass those of `select` and `update` (069), one that a path names too.
 - **FR-012**: `update … take … skip locked` (088) stays as it is.
 
@@ -67,6 +67,21 @@ wait    := 'skip' 'locked' | 'nowait'
   command, it is `ORM492` as before, and a `for` that is none of the four is `ORM490`.
 - **FR-021**: `tooling/convert-annotations` writes each as the one with the same lock in SQL: `for update` is `to delete`. Whoever
   only updates the row can then write `to update`, by hand: the tool does not know.
+
+## Rows chosen by other rows (#435)
+
+A queue and a «find and lock» often choose their rows by those of another table. `any` there was `ORM491`, by a rule that is
+about the rows that are read: one row of a table no longer answers for an aggregate. In a `where` it is an `EXISTS`, and the
+rows of the query stay those of their tables.
+
+- **FR-030**: `any` and `all`, and their `!`, may stand in the `where` of a query that locks, over an entity or a collection,
+  one in another. A list parameter is no source of a query (`ORM140`), so it is read by `in` inside them. The SQL is that
+  of a query without a lock, and `FOR … OF` names only the rows that have a `lock`.
+- **FR-031**: Refused as before (`ORM491`): `count`, `sum`, `average`, `min` and `max`, also inside an `any`; `any` and
+  `all` anywhere but a `where`, a `let` that a `where` reads included. PostgreSQL takes `count` and `max` in a query of the
+  `WHERE` as it takes `EXISTS`; they stay refused, as the issue asks for `any` and `all` alone.
+- **FR-032**: The guide says what the two connections of the tests show: the rows that `any` looks at are not locked, and
+  after a wait PostgreSQL reads the row of the query again and not those rows.
 
 ## Diagnostics
 

@@ -201,15 +201,15 @@ public sealed class ErrorsThatLeadTests
 
     [Test]
     [Arguments(
-        "where any(from l in Loan where l.member.id == m.id) lock m to delete select m",
-        "it has a query in its 'where' ('any')"
+        "order by any(m.loans) lock m to delete select m",
+        "it has the aggregate 'any', which is taken only where it is written in a 'where'"
     )]
     [Arguments(
         "where m.done && count(m.loans) > 1 lock m to delete select m",
-        "it has a query in its 'where' ('count')"
+        "it has 'count' in its 'where', where only 'any' and 'all' may ask about other rows"
     )]
     [Arguments("lock m to delete select { n = count(m.loans) }", "it has the aggregate 'count'")]
-    public async Task A_query_that_locks_says_where_the_other_query_is(string rest, string why)
+    public async Task A_query_that_locks_says_what_it_cannot_read(string rest, string why)
     {
         await Assert
             .That(Said($"query q() {{ from m in Member {rest} }}"))

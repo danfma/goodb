@@ -1031,6 +1031,33 @@ navigations, joins and collections read, nor the row of `from`. These are refuse
 
 With `take` and collections, the rows of the page are locked.
 
+**Rows chosen by other rows.** `any(…)` and `all(…)`, and their `!`, may stand in the `where` of a query that locks, over
+an entity or a collection, one in another, and with a list parameter read by `in`. They are the `EXISTS` of any query, and
+**only the rows that a `lock` names are locked, not those that `any` and `all` look at**:
+
+<!-- example:goql
+entity Job {
+  id: Long @primary;
+}
+entity Attempt {
+  id: Long @primary;
+  job: Job;
+}
+-->
+```goql
+query stale_jobs(count: Int) {
+  from j in Job
+  where !any(from a in Attempt where a.job.id == j.id)
+  order by j.id
+  take count
+  lock j to update skip locked
+  select j
+}
+```
+
+Another transaction may write the rows of `Attempt` while the jobs are held. Where the rule must hold against that, lock a
+row that its writers lock too, or use the `serializable` isolation level.
+
 **Several locks are more ways to a deadlock.** Two transactions that lock the same rows in another order wait for each other, and
 PostgreSQL ends one of them (`40P01`). Lock in the same order everywhere, with the same `order by`, or write `skip locked` or
 `nowait`, which do not wait. For each row of the result the lines lock in the order that they are written: where a later line passes
@@ -1054,6 +1081,9 @@ await transaction.CommitAsync();
 **What PostgreSQL does.**
 
 - Without `skip locked` or `nowait`, the query waits for the transaction that holds a row.
+- After that wait, at `read committed`, it reads the locked row **again** and checks the `where` on its new values, but it
+  does **not** read again the rows that `any` and `all` look at: what was committed to them while the query waited, as a row
+  that was added or deleted, is not seen.
 - `nowait` fails with the `PostgresException` of the driver, `SqlState` `55P03`, and the transaction can only be rolled back.
 - `skip locked` leaves out the rows that others hold, so it gives an incomplete view of the table **on purpose**: use it for a
   queue, not for a report.
@@ -1066,6 +1096,7 @@ await transaction.CommitAsync();
 **SQLite** has no row lock: the method throws `NotSupportedException` there. A project whose `GoodbDatabases` is
 `Sqlite` alone does not build (`ORM494`). The packages that it references do not count.
 
-**Not with** `select distinct`, `group`, an aggregate (`any`, `all`, `count`, `sum`, `average`, `min`, `max`), `skip` (PostgreSQL would
+**Not with** `select distinct`, `group`, an aggregate (`count`, `sum`, `average`, `min`, `max`; also `any` and `all`
+outside the `where`, as in `select`, `order by`, `let` or the `on` of a `join`), `skip` (PostgreSQL would
 also lock the rows that it passes over), a clause after `take` (all `ORM491`), a query in parentheses or a mutation
 (`ORM492`). How many values a [column holds](references-and-collections.md#collections-of-values) (`count(j.tags)`) is no aggregate, and may be asked.

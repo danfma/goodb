@@ -1463,6 +1463,11 @@ create entity Step {
   chore: Chore
   note: String
 }
+create view RustyStep {
+  from s in Step
+  where s.note == "rust"
+  select { s.id; chore_id = s.chore.id }
+}
 create module sql_checks
 create
 entity Bill {

@@ -67,20 +67,38 @@ internal sealed class QueryPlanner(PlanningContext context)
         var clauses = query.Body.Clauses.ToList();
         var stages = new QueryStages();
 
+        // The values of the result are bound before those of the keys and the page that end the query. An 'order by'
+        // after 'skip' or 'take' seals the page before 'select', so include it here too.
+        var last = LastStageBoundary(clauses);
+
+        var rowLocks =
+            query.Body.Locks.Count > 0 ? new RowLockPlanner(scope, context, stages) : null;
+
+        var pendingJoins = new Queue<JoinClause>(clauses.Take(last + 1).OfType<JoinClause>());
+
         var planner = new ClausePlanner(scope, context, stages, uses)
         {
             OuterNames = named,
             RootAlias = query.Alias,
             Source = root,
+            AfterJoin = join =>
+            {
+                if (pendingJoins.Count > 0 && ReferenceEquals(pendingJoins.Peek(), join))
+                {
+                    pendingJoins.Dequeue();
+                }
+
+                if (!join.IsLeft)
+                {
+                    rowLocks?.FollowLockedPaths(pendingJoins);
+                }
+            },
         };
 
         scope.Computed = new ComputedValues(scope, context, stages, query.Alias, root);
         scope.Loop = new RowLoop(stages, query.Alias, root, context) { Values = scope.Computed };
 
-        // The values of the result are bound before those of the keys and the page that end the query. An 'order by'
-        // after 'skip' or 'take' seals the page before 'select', so include it here too.
-        var last = LastStageBoundary(clauses);
-
+        rowLocks?.FollowLockedPaths(pendingJoins);
         planner.Read(clauses.Take(last + 1));
 
         var children = collections.Count;
@@ -91,10 +109,7 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         CheckOne(stages, scope, shape);
 
-        var rowLocks =
-            query.Body.Locks.Count > 0
-                ? new RowLockPlanner(scope, context, stages).Plan(query.Body.Locks)
-                : [];
+        var plannedLocks = rowLocks is null ? [] : rowLocks.Plan(query.Body.Locks);
 
         // What could not be planned says nothing of what it would have built.
         if (context.Errors == errorsBefore && !context.IsUnreadable)
@@ -108,7 +123,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             return null;
         }
 
-        var statement = Select(shape, stages, readsChildren, rowLocks) with
+        var statement = Select(shape, stages, readsChildren, plannedLocks) with
         {
             Held = [.. context.Held],
         };

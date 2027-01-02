@@ -1035,6 +1035,33 @@ navegações, joins e coleções leem, nem a linha do `from`. Estes são recusad
 
 Com `take` e coleções, as linhas da página são bloqueadas.
 
+**Linhas escolhidas por outras linhas.** `any(…)` e `all(…)`, e o `!` deles, podem ficar no `where` de uma query que bloqueia,
+sobre uma entidade ou uma coleção, um dentro do outro, e com um parâmetro de lista lido por `in`. Eles são o `EXISTS` de
+qualquer query, e **só as linhas que um `lock` nomeia são bloqueadas, não as que `any` e `all` olham**:
+
+<!-- example:goql
+entity Job {
+  id: Long @primary;
+}
+entity Attempt {
+  id: Long @primary;
+  job: Job;
+}
+-->
+```goql
+query stale_jobs(count: Int) {
+  from j in Job
+  where !any(from a in Attempt where a.job.id == j.id)
+  order by j.id
+  take count
+  lock j to update skip locked
+  select j
+}
+```
+
+Outra transação pode gravar as linhas de `Attempt` enquanto os jobs estão retidos. Quando a regra precisa valer contra isso,
+bloqueie uma linha que quem as grava também bloqueie, ou use o nível de isolamento `serializable`.
+
 **Vários locks são mais caminhos para um deadlock.** Duas transações que bloqueiam as mesmas linhas em outra ordem esperam uma pela outra, e
 o PostgreSQL encerra uma delas (`40P01`). Bloqueie na mesma ordem em todo lugar, com o mesmo `order by`, ou escreva `skip locked` ou
 `nowait`, que não esperam. Para cada linha do resultado, os locks são feitos na ordem em que estão escritos: quando um deles pula a
@@ -1058,6 +1085,9 @@ await transaction.CommitAsync();
 **O que o PostgreSQL faz.**
 
 - Sem `skip locked` ou `nowait`, a query espera a transação que retém uma linha.
+- Depois dessa espera, em `read committed`, ela lê a linha bloqueada **de novo** e verifica o `where` nos valores novos, mas
+  **não** lê de novo as linhas que `any` e `all` olham: o que foi confirmado nelas enquanto a query esperava, como uma linha
+  incluída ou excluída, não é visto.
 - `nowait` falha com a `PostgresException` do driver, `SqlState` `55P03`, e a transação só pode sofrer rollback.
 - `skip locked` deixa de fora as linhas que outros retêm, então dá uma visão incompleta da tabela **de propósito**: use-o para uma
   fila, não para um relatório.
@@ -1070,6 +1100,7 @@ await transaction.CommitAsync();
 **O SQLite** não tem lock de linha: o método lança `NotSupportedException` ali. Um projeto cujo `GoodbDatabases` é apenas
 `Sqlite` não compila (`ORM494`). Os pacotes que ele referencia não contam.
 
-**Não com** `select distinct`, `group`, uma agregação (`any`, `all`, `count`, `sum`, `average`, `min`, `max`), `skip` (o PostgreSQL também
+**Não com** `select distinct`, `group`, uma agregação (`count`, `sum`, `average`, `min`, `max`; também `any` e `all` fora
+do `where`, como em `select`, `order by`, `let` ou no `on` de um `join`), `skip` (o PostgreSQL também
 bloquearia as linhas que ele pula), uma cláusula depois de `take` (todos `ORM491`), uma query entre parênteses ou uma mutation
 (`ORM492`). Quantos valores uma [coluna contém](references-and-collections.md#coleções-de-valores) (`count(j.tags)`) não é uma agregação, e pode ser perguntado.

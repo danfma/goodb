@@ -78,7 +78,9 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("from b in Book take 1 let t = b.title | select b")]
     [Arguments("from b in Book | where b.id == 1 select b")]
     [Arguments("from b in Book | select distinct b")]
-    [Arguments("from w in Writer where any(w.books) | select w")]
+    [Arguments("from w in Writer where count(w.books) > 0 | select w")]
+    [Arguments("from w in Writer order by any(w.books) | select w")]
+    [Arguments("from w in Writer let t = any(w.books); where t | select w")]
     public async Task A_row_lock_is_not_offered_where_it_is_refused(string body)
     {
         await Assert.That(Query(body).Intersect(Locks)).IsEmpty();
@@ -105,10 +107,18 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("from b in Book skip 1 lock b to delete |")]
     [Arguments("from b in Book skip 1 lock b.|")]
     [Arguments("from b in Book let w = (from x in Writer lock |); select b")]
-    [Arguments("from w in Writer where any(w.books) lock |")]
+    [Arguments("from w in Writer where count(w.books) > 0 lock |")]
     public async Task Nothing_of_a_row_lock_is_offered_in_one_that_is_refused(string body)
     {
         await Assert.That(Query(body).Except(["select"])).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("from w in Writer where any(w.books) | select w")]
+    [Arguments("from w in Writer where !all(from b in w.books select b.id > 1) | select w")]
+    public async Task A_row_lock_is_offered_after_any_and_all_of_a_where(string body)
+    {
+        await Assert.That(Query(body)).Contains("lock");
     }
 
     [Test]
@@ -117,6 +127,27 @@ public sealed class CompletionNewerSyntaxTests
         var labels = Query("from b in Book where count(b.tags) > 1 | select b");
 
         await Assert.That(labels).Contains("lock");
+    }
+
+    [Test]
+    [Arguments("from b in Book where any(from x in Book where count(x.tags) > 0) | select b")]
+    [Arguments("from b in Book where all(from x in Book select count(x.pages) > 0) | select b")]
+    [Arguments(
+        "from b in Book let t = b.tags; where any(from x in Book where count(t) > 0) | select b"
+    )]
+    public async Task A_row_lock_is_offered_after_counting_a_column_inside_any_or_all(string body)
+    {
+        await Assert.That(Query(body)).Contains("lock");
+    }
+
+    [Test]
+    public async Task A_row_lock_is_not_offered_after_counting_a_table_collection_inside_any()
+    {
+        var labels = Query(
+            "from b in Book where any(from x in Book where count(x.chapters) > 0) | select b"
+        );
+
+        await Assert.That(labels).DoesNotContain("lock");
     }
 
     [Test]

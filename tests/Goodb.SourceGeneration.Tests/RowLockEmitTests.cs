@@ -59,12 +59,45 @@ public sealed class RowLockEmitTests
     [Arguments(
         "where a.writer.name == \"x\" order by a.writer.name take 1 lock a.writer to keep select a { id; writer: { name }; tags: { id } }"
     )]
+    [Arguments(
+        "where any(from t in a.tags where a.writer.name == \"x\") lock a.writer to keep select a"
+    )]
+    [Arguments(
+        "where !any(from t in a.tags where a.writer.name == \"x\") lock a.writer to keep select a"
+    )]
+    [Arguments(
+        "where all(from t in a.tags select a.writer.name != \"x\") lock a.writer to keep select a"
+    )]
     public async Task What_a_path_locks_is_joined_once(string body)
     {
         var generated = Generated("from a in Article " + body);
 
         await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
         await Assert.That(generated).Contains("FOR KEY SHARE OF \"writer\"");
+    }
+
+    [Test]
+    public async Task A_two_step_locked_path_read_in_any_is_joined_once()
+    {
+        var generated = Generated(
+            "from t in Tag where any(from u in Tag where u.article.id == t.article.id && t.article.writer.name == \"x\") lock t.article.writer to update select t"
+        );
+
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"article\"")).IsEqualTo(1);
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
+        await Assert.That(generated).Contains("FOR NO KEY UPDATE OF \"article.writer\"");
+    }
+
+    [Test]
+    public async Task A_two_step_locked_path_followed_by_chained_joins_is_joined_once()
+    {
+        var generated = Generated(
+            "from t in Tag join a in t.article join w in a.writer where any(from u in Tag where u.article.id == t.article.id && t.article.writer.name == \"x\") lock t.article.writer to update select t"
+        );
+
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"article\"")).IsEqualTo(1);
+        await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
+        await Assert.That(generated).Contains("FOR NO KEY UPDATE OF \"w\"");
     }
 
     // A reference that a 'join' follows leads to the row of that 'join' (120).
@@ -81,6 +114,25 @@ public sealed class RowLockEmitTests
 
         await Assert.That(Occurrences(generated, "JOIN \"app\".\"author\"")).IsEqualTo(1);
         await Assert.That(generated).Contains("FOR KEY SHARE OF \"w\"");
+    }
+
+    // What a lock adds to a statement is its clause: the EXISTS is that of a query without one (#435).
+    [Test]
+    [Arguments("where any(a.tags)")]
+    [Arguments("where !any(from t in a.tags where t.label == a.title)")]
+    [Arguments("where all(from t in a.tags select t.label != a.title)")]
+    [Arguments("where any(from t in a.tags where any(from u in a.tags where u.id != t.id))")]
+    [Arguments("where any(a.tags) && a.writer.name == \"x\" order by a.title take 2")]
+    public async Task A_lock_leaves_the_EXISTS_of_the_where_as_it_is(string body)
+    {
+        var plain = StatementOf(Generated($"from a in Article {body} select a"));
+
+        var locked = StatementOf(
+            Generated($"from a in Article {body} lock a to update skip locked select a")
+        );
+
+        await Assert.That(plain).Contains("EXISTS (");
+        await Assert.That(locked).IsEqualTo(plain + " FOR NO KEY UPDATE OF \"a\" SKIP LOCKED");
     }
 
     [Test]
@@ -130,6 +182,13 @@ public sealed class RowLockEmitTests
     }
 
     private static string Generated(string body) => UnitRun.Generated($"query q() {{ {body} }}");
+
+    // The one line of the generated code that holds the statement of the query, without what closes its literal.
+    private static string StatementOf(string generated) =>
+        generated
+            .Split('\n')
+            .Single(x => x.Contains("FROM \"app\".\"article\" \"a\""))
+            .TrimEnd('\r', ';', '"');
 
     private static int Occurrences(string text, string part) => text.Split(part).Length - 1;
 }

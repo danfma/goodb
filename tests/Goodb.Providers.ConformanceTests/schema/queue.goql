@@ -213,3 +213,99 @@ stream query chore_with_joined_worker_waiting(id: Int) {
 mutation rename_worker(id: Int, name: String) {
   update Worker w where w.id == id set { w.name = name }
 }
+
+# 435: the chores of a query are chosen by their steps, which are read and not locked.
+view RustyStep {
+  from s in Step
+  where s.note == "rust"
+  select { s.id; chore_id = s.chore.id }
+}
+
+mutation drop_step(id: Int) {
+  delete Step s where s.id == id
+}
+
+stream query chore_with_step_locked(id: Int) {
+  from c in Chore
+  where c.id == id && c.taken_by is null && any(c.steps)
+  lock c to update
+  select c
+}
+
+stream query chore_without_steps_locked(id: Int) {
+  from c in Chore
+  where c.id == id && c.taken_by is null && !any(c.steps)
+  lock c to update
+  select c
+}
+
+stream query chores_by_their_steps(ids: List<Int>, note: String, count: Int) {
+  from c in Chore
+  join w in c.worker
+  where any(from s in c.steps where s.id in ids && any(from t in Step where t.chore.id == s.chore.id && t.id != s.id))
+  where all(from s in c.steps select s.note != note) && w.name == c.worker.name
+  order by w.name, c.id
+  take count
+  lock c to update skip locked
+  lock c.worker to keep skip locked
+  select c { id; worker: { name }; steps: { id } }
+}
+
+stream query chores_with_rusty_steps() {
+  from c in Chore
+  where any(from r in RustyStep where r.chore_id == c.id)
+  order by c.id
+  lock c to update skip locked
+  select c
+}
+
+stream query step_to_update(id: Int) {
+  from s in Step
+  where s.id == id
+  lock s to update nowait
+  select s
+}
+
+stream query chore_matching_worker_name_locked(id: Int, name: String) {
+  from c in Chore
+  where c.id == id && any(from s in c.steps where c.worker.name == name)
+  lock c.worker to update
+  select { chore = c.id; worker = c.worker.name }
+}
+
+stream query chore_without_worker_step_locked(id: Int, name: String) {
+  from c in Chore
+  where c.id == id && !any(from s in c.steps where c.worker.name == name)
+  lock c.worker to update
+  select { chore = c.id; worker = c.worker.name }
+}
+
+stream query chore_all_steps_differ_from_worker_locked(id: Int, name: String) {
+  from c in Chore
+  where c.id == id && all(from s in c.steps select c.worker.name != name)
+  lock c.worker to update
+  select { chore = c.id; worker = c.worker.name }
+}
+
+stream query step_matching_worker_name_locked(id: Int, name: String) {
+  from s in Step
+  where s.id == id && any(from other in Step where other.chore.id == s.chore.id && s.chore.worker.name == name)
+  lock s.chore.worker to update
+  select { step = s.id; worker = s.chore.worker.name }
+}
+
+stream query chores_with_all_steps_matching(note: String) {
+  from c in Chore
+  where all(from s in c.steps select s.note == note)
+  order by c.id
+  lock c to update
+  select c
+}
+
+stream query workers_with_all_chores_taken(by: String) {
+  from w in Worker
+  where all(from c in Chore where c.worker.id == w.id select c.taken_by == by)
+  order by w.id
+  lock w to update
+  select w
+}

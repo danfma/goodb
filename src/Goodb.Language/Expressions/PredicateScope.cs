@@ -220,6 +220,11 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// <summary>Whether an expression names a collection of values (037), which has methods of its own.</summary>
     public virtual bool IsValueCollection(Expression receiver) => false;
 
+    /// <summary>
+    /// Records that <paramref name="call"/> counts a collection of values stored in a column rather than rows.
+    /// </summary>
+    public virtual void NoteColumnCount(AggregateCallExpression call) { }
+
     /// <summary>The collection with a table that the path names (048), or null.</summary>
     public virtual ReferenceModel? TableCollectionOf(Expression receiver) => null;
 

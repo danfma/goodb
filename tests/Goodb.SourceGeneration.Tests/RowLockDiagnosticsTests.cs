@@ -59,7 +59,33 @@ public sealed class RowLockDiagnosticsTests
     [Test]
     [Arguments("from a in Article lock a to delete select distinct { a.title }", "distinct")]
     [Arguments("from a in Article lock a to delete select { n = count(a.tags) }", "count")]
-    [Arguments("from a in Article where any(a.tags) lock a to delete select a", "any")]
+    [Arguments("from a in Article where count(a.tags) > 0 lock a to delete select a", "'count'")]
+    [Arguments(
+        "from a in Article where max(from t in a.tags select t.label) == a.title lock a to delete select a",
+        "'max'"
+    )]
+    [Arguments(
+        "from a in Article where any(from t in a.tags where count(a.tags) > 1) lock a to delete select a",
+        "'count'"
+    )]
+    [Arguments("from a in Article order by any(a.tags) lock a to delete select a", "'any'")]
+    [Arguments(
+        "from a in Article lock a to delete select { n = all(from t in a.tags select t.label != a.title) }",
+        "'all'"
+    )]
+    [Arguments("from a in Article let t = any(a.tags); where t lock a to delete select a", "'any'")]
+    [Arguments(
+        "from a in Article join w in a.writer on any(a.tags) && w.name != a.title lock a to delete select a",
+        "'any'"
+    )]
+    [Arguments(
+        "from a in Article where any(a.tags) lock a to delete select distinct { a.title }",
+        "distinct"
+    )]
+    [Arguments(
+        "from a in Article where any(a.tags) group a by a.title into g lock a to delete select { g.title }",
+        "group"
+    )]
     [Arguments("from a in Article let n = count(a.tags); lock a to read select { n = n }", "count")]
     [Arguments(
         "from a in Article order by a.title take 2 where a.done lock a to delete select a",
@@ -104,6 +130,40 @@ public sealed class RowLockDiagnosticsTests
         await Assert.That(diagnostics[0]).StartsWith("ORM492 ");
     }
 
+    // 'any' and 'all' of a 'where' ask about other rows, and the rows that are locked stay those of the tables (#435).
+    [Test]
+    [Arguments("where any(a.tags)")]
+    [Arguments("where !any(a.tags)")]
+    [Arguments("where any(from t in Tag where t.label == a.title)")]
+    [Arguments("where all(from t in a.tags select t.label != a.title)")]
+    [Arguments("where !all(from t in a.tags select t.label != a.title) && a.done")]
+    [Arguments(
+        "where a.done || any(from t in a.tags where any(from u in a.tags where u.id != t.id))"
+    )]
+    public async Task A_query_that_asks_any_or_all_in_its_where_locks_its_rows(string where)
+    {
+        var diagnostics = Diagnose($"from a in Article {where} lock a to delete select a");
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    // A list parameter is no source of a query yet (ORM140), so the query of an 'any' reads it by 'in'.
+    [Test]
+    [Arguments("where any(from m in Mark where m.id in ids && m.book.id == b.id)")]
+    [Arguments("where all(from m in b.marks select m.id not in ids)")]
+    public async Task A_list_parameter_is_read_by_the_any_of_a_query_that_locks(string where)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            $$"""
+            entity Book { id: Int @primary; marks: Set<Mark> }
+            entity Mark { id: Int @primary; book: Book }
+            query q(ids: List<Int>) { from b in Book {{where}} lock b to update select b }
+            """
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
     // How many values a column holds is read from the row, as any other of its values is.
     [Test]
     [Arguments("where count(s.words) > 0 lock s to delete select s")]
@@ -117,6 +177,49 @@ public sealed class RowLockDiagnosticsTests
         );
 
         await Assert.That(diagnostics).IsEmpty();
+    }
+
+    // Counting the values of a column inside 'any' or 'all' is still read from its row.
+    [Test]
+    [Arguments(
+        "where any(from t in Shelf where t.id == s.id && count(t.words) > 0) lock s to update select s"
+    )]
+    [Arguments(
+        "where all(from t in Shelf where t.id == s.id select count(t.notes) > 0) lock s to update select s"
+    )]
+    [Arguments(
+        "let w = s.words; where any(from t in Shelf where t.id == s.id && count(w) > 0) lock s to update select s"
+    )]
+    public async Task The_number_of_values_of_a_column_inside_any_or_all_is_no_aggregate(
+        string body
+    )
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "entity Shelf { id: Int @primary; words: List<String>; notes: Map<String, Int> }\n"
+                + $"query q() {{ from s in Shelf {body} }}"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Counting_a_table_collection_inside_any_still_refuses_the_lock()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            """
+            entity Item { id: Int @primary; shelf: Shelf }
+            entity Shelf { id: Int @primary; items: Set<Item> }
+            query q() {
+              from s in Shelf
+              where any(from t in Shelf where t.id == s.id && count(t.items) > 0)
+              lock s to update
+              select s
+            }
+            """
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM491 ");
     }
 
     [Test]
