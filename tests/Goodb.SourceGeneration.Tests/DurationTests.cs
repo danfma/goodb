@@ -304,6 +304,31 @@ public sealed class DurationTests
         }
     }
 
+    [Test]
+    [Arguments("Int", "minutes", "Int")]
+    [Arguments("Short", "hours", "Short")]
+    [Arguments("Wait", "seconds", "Int")]
+    public async Task A_member_of_a_number_does_not_have_the_name_of_a_duration(
+        string type,
+        string name,
+        string taken
+    )
+    {
+        var result = Run(
+            $$"""
+            scalar Wait extending Int
+            extension {{type}} { {{name}} { this / 60 } in_{{name}} { this / 60 } }
+            extension Lease { {{name}} { this.few / 60 } }
+            """
+        );
+
+        await Assert
+            .That(Messages(result))
+            .IsEqualTo(
+                $"ORM371 '{type}.{name}' cannot be the name of a computed member: '{name}(…)' is a function of the language that takes one {taken}, and a name is never both a function and a member; give the member another name"
+            );
+    }
+
     // As deep as it is long, and the compiler has little room for it.
     [Test]
     public async Task A_long_chain_of_durations_is_read()

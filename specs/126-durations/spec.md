@@ -23,8 +23,12 @@ It is the sister of [117](../117-days-of-a-date/spec.md), the days of a `Date`, 
 - **FR-004**: The result is missing where the instant or `n` is, and its type has `?` when one of them has.
 - **FR-005**: `l.until += minutes(n)` and `-=` are `l.until = l.until + minutes(n)` and `-`.
 - **FR-006**: A function of the module named `seconds`, `minutes` or `hours` wins over that of the language, which is then `std.minutes(n)`
-  (105). In an index of a migration too, so that a file from before keeps what it means.
+  (105). In an index of a migration too, so that a file from before keeps what it means. Which of the two a call is, is told at the
+  statement that has it: a function that a later migration declares changes no index and no kept column that is there.
 - **FR-007**: An hour of a `LocalDateTime` is one of the clock on the wall, which skips none.
+- **FR-015**: A name is a function or a member, and never both (105, 106), so `seconds`, `minutes` and `hours` are no computed members of an
+  `Int`, a `Short` or a scalar of one: `extension Int { hours { this / 60 } }` is `ORM371`. **This is a break**: such a member was taken
+  before. The way around is another name, as `in_hours`. A member of a row (`extension Task { hours { … } }`) is not of a number, and stays.
 
 ## The ends of the calendar
 

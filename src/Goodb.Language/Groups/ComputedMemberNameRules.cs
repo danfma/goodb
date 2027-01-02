@@ -72,7 +72,7 @@ internal static class ComputedMemberNameRules
 
         if (LanguageFunctions.Find(name) is { } function && TakesAlone(function, type.Base))
         {
-            return $"'{name}(…)' is a function of the language that takes a {type.Base} alone";
+            return TakenByFunction(name, "language", type.Base);
         }
 
         var takesIt = schemas
@@ -80,10 +80,11 @@ internal static class ComputedMemberNameRules
             .SelectMany(FunctionDeclaration.In)
             .Any(x => x.Name == name && TakesAlone(x, type.Base));
 
-        return takesIt
-            ? $"'{name}(…)' is a function of the module that takes a {type.Base} alone"
-            : null;
+        return takesIt ? TakenByFunction(name, "module", type.Base) : null;
     }
+
+    private static string TakenByFunction(string name, string owner, string type) =>
+        $"'{name}(…)' is a function of the {owner} that takes one {type}, and a name is never both a function and a member; give the member another name";
 
     // A value of a scalar has the members of its base too.
     private static bool IsReadOfOne(FunctionInModule one, FunctionInModule other)

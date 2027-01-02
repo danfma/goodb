@@ -47,7 +47,10 @@
   [The guide](../docs/guides/queries.md#hours-minutes-and-seconds-of-an-instant) has the rest.
 - A duration is no value: no member, parameter or `let` holds one. There is no `days(n)`, since a day of a place may have 23 or 25 hours.
 - **A module that declares a function `seconds`, `minutes` or `hours`** keeps it: it comes first, and `std.minutes(n)` is that of the
-  language.
+  language. What an earlier migration made with the one of the language stays as it is when a later one declares the function.
+- **Break**: a computed member named `seconds`, `minutes` or `hours` of an `Int`, of a `Short` or of a scalar of one, as
+  `extension Int { hours { this / 60 } }`, is `ORM371`: a name is a function or a member, and never both. Give it another name, as
+  `in_hours`, and read that (`t.length.in_hours`). A member of a row, as `extension Task { hours { this.length / 60 } }`, keeps its name.
 - SQLite computes with `goodb_add_seconds`, which the provider registers. Another tool that writes to a table with such a `check` needs it.
 
 ### Language — a computed member that the table keeps (116, #410)

@@ -382,7 +382,7 @@ column, and the database and the migrations know of it only where an
 - A literal of a body is written in the SQL, and is not a parameter of it.
 - A member has a name that nothing else of the type has (`ORM371`): not another member, in any `extension`; not what the type
   has by itself, as `year` of a `Date`; not a function of the module or of the language that takes that type alone, as
-  `length` of a `String`. Where two modules declare a `scalar` of one name, neither is extended (`ORM370`).
+  `length` of a `String` and `hours` of an `Int`. Where two modules declare a `scalar` of one name, neither is extended (`ORM370`).
 
 ### Computed Members Of A Row
 

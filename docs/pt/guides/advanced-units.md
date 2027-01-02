@@ -319,7 +319,7 @@ query of_a_quarter(asked: Date) {
 - Um membro de um valor ausente é ausente, seja o que for que o corpo daria para ele: `o.due?.quarter` é null onde `due` é, e também é null um membro cujo corpo é `this == "" ? 1 : 2`.
 - Um corpo só calcula (`ORM700`), e não lê a si mesmo (`ORM701`). Um valor que pode ser outro a cada vez é calculado uma vez, ou é `ORM703`, como um argumento; um membro que só chama funções [`@pure`](custom-types-and-database-features.md#uma-função-pura) é escrito em cada lugar em que é lido, como uma chamada assim é.
 - Um literal de um corpo é escrito no SQL, e não é um parâmetro dele.
-- Um membro tem um nome que nada mais do tipo tem (`ORM371`): nem outro membro, em qualquer `extension`; nem o que o tipo tem por si mesmo, como `year` de um `Date`; nem uma função do módulo ou da linguagem que recebe só aquele tipo, como `length` de um `String`. Onde dois módulos declaram um `scalar` com o mesmo nome, nenhum dos dois é estendido (`ORM370`).
+- Um membro tem um nome que nada mais do tipo tem (`ORM371`): nem outro membro, em qualquer `extension`; nem o que o tipo tem por si mesmo, como `year` de um `Date`; nem uma função do módulo ou da linguagem que recebe só aquele tipo, como `length` de um `String` e `hours` de um `Int`. Onde dois módulos declaram um `scalar` com o mesmo nome, nenhum dos dois é estendido (`ORM370`).
 
 ### Membros calculados de uma linha
 
