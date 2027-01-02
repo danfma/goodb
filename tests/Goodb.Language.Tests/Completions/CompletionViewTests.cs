@@ -214,7 +214,7 @@ public sealed class CompletionViewTests
     public async Task A_reference_is_not_offered_in_a_named_query_that_also_joins()
     {
         const string unit =
-            "query q() { let p = (from b in Basket select { b.id; b.note }) let r = (from b in Basket select { b.id; b.| }) from x in p also r select x }";
+            "query q() { let p = (from b in Basket select { b.id; b.note }) let r = (from b in Basket select { b.id; b.| }) from x in (p also r) select x }";
 
         await Assert.That(Asked.Labels(Baskets + unit)).Contains("note").And.DoesNotContain("sale");
     }

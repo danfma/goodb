@@ -712,6 +712,8 @@ internal sealed partial class UnitParser
         _leavesParametersOut = false;
         _qualifications.Forget();
         _aliases.Clear();
+        _formerLists.Clear();
+        _formerParentheses.Clear();
     }
 
     // 'platform.x' would be read both ways where an alias has the name of a module that is written in front of a name.
@@ -1355,6 +1357,13 @@ internal sealed partial class UnitParser
         // Of this block alone, and of none that stands in it.
         var isSourceQuery = _isSourceQuery;
         _isSourceQuery = false;
+        var listed = _listed;
+        _listed = ListedIn.None;
+
+        if (listed == ListedIn.None && StartsList(_pos))
+        {
+            return ParseList(isNested ? ListedIn.Parentheses : ListedIn.Body);
+        }
 
         var around = _names.Mark;
 
@@ -1402,11 +1411,18 @@ internal sealed partial class UnitParser
             Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile)
             && !(isNested && Current.Kind == TokenKind.RightParen)
             && !EndsAtRulesOfView(isNested)
+            && !(body.Select is not null && EndsListed(listed))
         )
         {
             if (IsAtCursor)
             {
-                _cursor?.Expects(new ExpectedWords(ClausesAfter(body, isNested, isGroupSource)));
+                // The last query of a list that is the body of a view ends where the view does.
+                var endsView = listed == ListedIn.Body && _viewName is not null;
+
+                _cursor?.Expects(
+                    new ExpectedWords(ClausesAfter(body, isNested && !endsView, isGroupSource))
+                );
+
                 ExpectRowLock(body, isNested);
             }
 
@@ -1473,6 +1489,7 @@ internal sealed partial class UnitParser
         SubqueryRole role
     )
     {
+        var isListed = role == SubqueryRole.Listed;
         var isTest = role == SubqueryRole.Test;
         var isAggregate = isTest || role == SubqueryRole.Aggregate;
         _pos = position;
@@ -1491,7 +1508,7 @@ internal sealed partial class UnitParser
         var outerItem = _shapeItem;
         _shapeItem = null;
         _nesting = nesting;
-        _isMemberQuery = !isAggregate && IsValueOfAMember(position - 1);
+        _isMemberQuery = !isAggregate && !isListed && IsValueOfAMember(position - 1);
         var selectedNull = _selectsNull;
         _selectsNull = _nextSelectsNull;
         _nextSelectsNull = false;
@@ -1505,7 +1522,7 @@ internal sealed partial class UnitParser
 
         if (!isAggregate && block is { HasSelect: false })
         {
-            Error("a query in parentheses ends with a 'select'");
+            Error(isListed ? ListedWithoutSelect : "a query in parentheses ends with a 'select'");
             return (null, _pos);
         }
 
@@ -1587,6 +1604,17 @@ internal sealed partial class UnitParser
         {
             Error(
                 "'or where' follows a 'where', with no other clause between them; write it right after the 'where' that it is another way to pass"
+            );
+
+            return false;
+        }
+
+        if (IsKeyword(AlsoWord))
+        {
+            Error(
+                body.Select is null
+                    ? ListedWithoutSelect
+                    : "'also' is followed by another query, as in 'also from r in Refund select { r.id }'"
             );
 
             return false;
@@ -1712,12 +1740,23 @@ internal sealed partial class UnitParser
     {
         if (body.Select is not null && _viewName is not null && !isNested)
         {
-            return _isMaterialized ? ["rules"] : [];
+            return _isMaterialized ? [AlsoWord, "rules"] : [AlsoWord];
         }
 
-        if (body.Select is { } select)
+        if (body.Select is { Into: null } select)
         {
-            return select.Into is null && TakesInto(select, isNested) ? ["into"] : [];
+            return
+            [
+                .. TakesInto(select, isNested) ? ["into"] : System.Array.Empty<string>(),
+                .. select is { HasMembers: true, One: null }
+                    ? [AlsoWord]
+                    : System.Array.Empty<string>(),
+            ];
+        }
+
+        if (body.Select is not null)
+        {
+            return [];
         }
 
         if (body.Locks.Count > 0)
@@ -2037,8 +2076,15 @@ internal sealed partial class UnitParser
 
         if (AlsoFollows())
         {
+            if (StartsWrittenQuery(_pos + 2))
+            {
+                Error(ListedWithoutSelect);
+
+                return null;
+            }
+
             NotYetSupported(
-                $"'also' joins queries in parentheses; write '(from … in {Current.Text} select {{ … }})'"
+                $"'also' joins queries; write 'from {alias} in (from … in {Current.Text} select {{ … }} also from …)'"
             );
 
             return null;

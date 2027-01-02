@@ -60,7 +60,7 @@ internal sealed class QueryPlanner(PlanningContext context)
                 return null;
             }
 
-            _combined = combined.Source;
+            _combined = combined.Source with { IsWholeResult = query.Body.IsList };
             context.Names?.Describe(query.Body.Location, CombinedRow.NameOf(combined.Row));
         }
 

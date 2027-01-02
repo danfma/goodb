@@ -612,7 +612,13 @@ internal sealed record CombinedSource(
     EquatableArray<SelectBlock> Blocks,
     string Name,
     EquatableArray<CombinedColumn> Columns
-) : RowSource(Name);
+) : RowSource(Name)
+{
+    /// <summary>
+    /// Whether the block that reads the rows gives each as it is (128), so that the statement is the <c>UNION ALL</c> itself.
+    /// </summary>
+    public bool IsWholeResult { get; init; }
+}
 
 /// <summary>The rows that the statement holds (107), read by the name that they have here.</summary>
 /// <param name="Rows">The name of the <see cref="HeldBlock"/>.</param>

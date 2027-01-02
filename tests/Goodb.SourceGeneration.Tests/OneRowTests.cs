@@ -357,7 +357,7 @@ public sealed class OneRowTests
         "what a query gives has no key"
     )]
     [Arguments(
-        "from e in (from b in Book select { b.id }) also (from n in Note select { n.id }) where e.id == order select one e",
+        "from e in (from b in Book select { b.id } also from n in Note select { n.id }) where e.id == order select one e",
         "rows",
         "what a query gives has no key"
     )]

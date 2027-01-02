@@ -917,6 +917,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             composer.Append(") ");
         }
 
+        if (block.From is CombinedSource { IsWholeResult: true } whole && OnlyReads(block))
+        {
+            ComposeUnion(composer, whole.Blocks, ResultColumns(block, whole, isResult), numbered);
+
+            return;
+        }
+
         var items = block.Items.SelectMany(
             (x, i) =>
                 isResult && x is ExpressionItem item && ReadItem(item, numbered) is { } read
@@ -1164,32 +1171,68 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private void ComposeCombined(SqlComposer composer, CombinedSource combined, bool numbered)
     {
         composer.Append(" FROM (");
+        ComposeUnion(composer, combined.Blocks, combined.Columns, numbered);
+        composer.Append(") " + Quote(combined.Name));
+    }
 
-        for (var i = 0; i < combined.Blocks.Count; i++)
+    private void ComposeUnion(
+        SqlComposer composer,
+        EquatableArray<SelectBlock> blocks,
+        EquatableArray<CombinedColumn> columns,
+        bool numbered
+    )
+    {
+        for (var i = 0; i < blocks.Count; i++)
         {
             if (i > 0)
             {
                 composer.Append(" UNION ALL ");
             }
 
-            var block = combined.Blocks[i];
+            var block = blocks[i];
 
             if (!IsTableOfItsOwn(block))
             {
-                ComposeBlock(composer, Converting(block, combined.Columns), numbered);
+                ComposeBlock(composer, Converting(block, columns), numbered);
 
                 continue;
             }
 
-            var columns = block.Items.Cast<ExpressionItem>().Zip(combined.Columns, Reread);
+            var read = block.Items.Cast<ExpressionItem>().Zip(columns, Reread);
 
-            composer.Append("SELECT " + string.Join(", ", columns) + " FROM (");
+            composer.Append("SELECT " + string.Join(", ", read) + " FROM (");
             ComposeBlock(composer, block, numbered);
             composer.Append(") " + Quote(CombinedRowsName));
         }
-
-        composer.Append(") " + Quote(combined.Name));
     }
+
+    // Whether the block has no clause of its own, which would be lost where the block is left out.
+    private static bool OnlyReads(SelectBlock block) =>
+        block is { Take: null, Skip: null, Distinct: false }
+        && block is { Joins.Count: 0, Where.Count: 0, GroupBy.Count: 0, Having.Count: 0 }
+        && block is { OrderBy.Count: 0, Locks.Count: 0 };
+
+    // What leaves the statement as another type than it is kept as leaves each query so, as no block around them reads it.
+    private EquatableArray<CombinedColumn> ResultColumns(
+        SelectBlock block,
+        CombinedSource rows,
+        bool isResult
+    ) =>
+        !isResult
+            ? rows.Columns
+            :
+            [
+                .. block.Items.Zip(
+                    rows.Columns,
+                    (item, column) =>
+                        IsConvertedOnRead(item)
+                            ? column with
+                            {
+                                Stored = StoredType.Plain(column.Stored.Value),
+                            }
+                            : column
+                ),
+            ];
 
     private bool IsTableOfItsOwn(SelectBlock block) =>
         block.Distinct

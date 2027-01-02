@@ -128,7 +128,7 @@ public sealed class ComputedMemberNameTests
 
             query q() {
               let rows = (from o in Order let n = count(from x in Order where x.id < o.id) select { o.id; m = n.squared.sized })
-              from e in rows also rows
+              from e in (rows also rows)
               select e
             }
             """;

@@ -2630,6 +2630,10 @@
             {
               "type": "SYMBOL",
               "name": "group_clause"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "also_clause"
             }
           ]
         },
@@ -2639,6 +2643,32 @@
             "type": "STRING",
             "value": ";"
           }
+        }
+      ]
+    },
+    "also_clause": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "also"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "from_clause"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "let_clause"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "identifier"
+            }
+          ]
         }
       ]
     },
@@ -3008,22 +3038,6 @@
         {
           "type": "SYMBOL",
           "name": "_query_source"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "STRING",
-                "value": "also"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "_query_source"
-              }
-            ]
-          }
         }
       ]
     },
@@ -4894,13 +4908,36 @@
           "value": "("
         },
         {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_first_statement"
-          },
-          "named": true,
-          "value": "query_statement"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_first_statement"
+              },
+              "named": true,
+              "value": "query_statement"
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "identifier"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_next_query"
+                  },
+                  "named": true,
+                  "value": "query_statement"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": "REPEAT",
@@ -4912,6 +4949,22 @@
         {
           "type": "STRING",
           "value": ")"
+        }
+      ]
+    },
+    "_next_query": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "also_clause"
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "STRING",
+            "value": ";"
+          }
         }
       ]
     },

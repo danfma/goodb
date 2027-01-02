@@ -26,8 +26,8 @@ view ShopRevenue {
 
 # Several queries as one list (098), a cast (092) and a day in a zone (093), before the two views that it reads.
 view RevenueNote {
-  from e in (from r in BigRevenue select { shop = r.shop.id; label = "big " + (r.shop.id as String); day = null })
-    also (from l in LatestSale join s in Sale on l.id == s.id select { shop = l.shop.id; label = "latest"; day = (s.sold in zone "Asia/Tokyo").date })
+  from e in (from r in BigRevenue select { shop = r.shop.id; label = "big " + (r.shop.id as String); day = null }
+    also from l in LatestSale join s in Sale on l.id == s.id select { shop = l.shop.id; label = "latest"; day = (s.sold in zone "Asia/Tokyo").date })
   select { e.shop; e.label; e.day }
 }
 

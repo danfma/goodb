@@ -50,6 +50,11 @@ module.exports = grammar(goodbql, {
       repeat($._statement),
     ),
 
+    // A migration that was applied keeps `(…) also (…)`, as a source was written before 128.
+    from_clause: $ => prec.right(seq(
+      'from', $.identifier, 'in', $._query_source, repeat(seq('also', $._query_source)),
+    )),
+
     without_transaction: $ => seq('without', 'transaction', $._end),
 
     _statement: $ => choice(

@@ -482,9 +482,14 @@ module.exports = grammar({
         $.let_clause,
         $.join_clause,
         $.group_clause,
+        $.also_clause,
       ),
       repeat(';'),
     ),
+
+    // `also` and what the next query starts with (128). In parentheses a query may be the name that a `let` gave it; the
+    // build refuses one in a body, which is not told here. The word is not reserved.
+    also_clause: $ => seq('also', choice($.from_clause, $.let_clause, $.identifier)),
 
     // `let name = value`, `[left] join alias in Entity on condition` (026, 090) or `… in row.reference` (120), whose
     // `on` may be left out, and `group <rows> by <key>, … into <alias>`
@@ -548,8 +553,8 @@ module.exports = grammar({
     ),
 
     // `from alias in Source` (016); in parentheses the source may be a collection, `c.orders` (026).
-    // Or it is made of queries, each in parentheses or by the name of a `let` (098). `also` is a word only after one.
-    from_clause: $ => seq('from', $.identifier, 'in', $._query_source, repeat(seq('also', $._query_source))),
+    // Or it is a query in parentheses, which may be a list of them (098, 128).
+    from_clause: $ => seq('from', $.identifier, 'in', $._query_source),
     _query_source: $ => choice(alias($.source_path, $.qualified_identifier), $.subquery_expression),
     source_path: $ => seq($.identifier, repeat(seq(choice('.', '?.'), $.identifier))),
 
@@ -820,13 +825,17 @@ module.exports = grammar({
 
     // A query in parentheses (026).
     // It begins with `from`, or with a `let` before it (107): any other word of a query may be the name of a parameter,
-    // as in `(order)`.
+    // as in `(order)`. Or it is a list of queries that begins with the name of one, `(payments also refunds)` (128).
     subquery_expression: $ => seq(
       '(',
-      alias($._first_statement, $.query_statement),
+      choice(
+        alias($._first_statement, $.query_statement),
+        seq($.identifier, alias($._next_query, $.query_statement)),
+      ),
       repeat($.query_statement),
       ')',
     ),
+    _next_query: $ => seq($.also_clause, repeat(';')),
     _first_statement: $ => seq(choice($.from_clause, $.let_clause), repeat(';')),
 
     parenthesized_expression: $ => seq('(', $.expression, ')'),

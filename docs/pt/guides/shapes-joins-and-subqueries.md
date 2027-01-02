@@ -622,7 +622,7 @@ ou de um `pick` no máximo 32 vezes.
 
 ## Uma lista a partir de várias queries
 
-`also` coloca as linhas de uma query depois das de outra, e as cláusulas seguintes se aplicam a todas:
+`also` fica entre duas queries, e o resultado é uma query que dá as linhas das duas:
 
 <!-- example:define payments goql
 entity Account { id: Uuid @primary; }
@@ -631,13 +631,31 @@ entity Refund { id: Uuid @primary; account: Account; day: Date; amount: Decimal;
 -->
 <!-- example:uses payments -->
 ```goql
+query movements(account: Uuid) {
+  from p in Payment
+  where p.account.id == account
+  select { p.day; p.amount; reason = null }
+  also from r in Refund
+  where r.account.id == account
+  select { r.day; r.amount; r.reason }
+}
+```
+
+É uma única instrução, um `UNION ALL`. Ela fica onde quer que uma query fique: em uma `query`, uma `stream query` e uma `view`, nos
+parênteses de um `let` ou de um membro, e em uma agregação, `count(from p in Payment select { p.id } also from r in Refund select { r.id })`.
+Mais de duas continuam do mesmo jeito.
+
+**Toda cláusula é da query em que está escrita**, `order by`, `take`, `skip` e `pick` incluídos, e cada query termina com o seu próprio
+`select`. A lista em si não tem ordem, e um `order by` sem um `take` ou `pick` depois não ordena nada ali: uma `view` o recusa (`ORM688`). Para ordenar, paginar ou filtrar a lista inteira, leia-a entre parênteses, como qualquer outra query:
+
+<!-- example:uses payments -->
+```goql
 query statement(account: Uuid) {
   from e in (
     from p in Payment
     where p.account.id == account
     select { p.day; p.amount; kind = "payment"; reason = null }
-  ) also (
-    from r in Refund
+    also from r in Refund
     where r.account.id == account
     select { r.day; r.amount; kind = "refund"; r.reason }
   )
@@ -647,14 +665,12 @@ query statement(account: Uuid) {
 }
 ```
 
-É uma única instrução (`UNION ALL`), e a página é da lista inteira. Os parênteses são sempre escritos, também em volta de uma
-única query: `from e in (from p in Payment select { p.id })`. Dentro deles, toda cláusula é só daquela query, `order
-by` e `take` incluídos.
+A página é da lista inteira. Uma única query também fica entre parênteses: `from e in (from p in Payment select { p.id })`.
 
-Com `order by` e `take` depois de `also`, o PostgreSQL pode ter de ler e ordenar todas as linhas que os filtros das queries
+Com `order by` e `take` na lista inteira, o PostgreSQL pode ter de ler e ordenar todas as linhas que os filtros das queries
 deixam, enquanto uma página de uma única query pode parar na sua última linha a partir de um índice. Para uma página sobre uma tabela grande, meça com
-`EXPLAIN (ANALYZE)`. Onde ele ordenar todas, dê a cada query o mesmo `order by` e um `take` próprio, e mantenha os que vêm
-depois do `also`: cada query pode então parar cedo, e só as linhas delas são postas em ordem. Para 20 de 20.500 linhas, isso
+`EXPLAIN (ANALYZE)`. Onde ele ordenar todas, dê a cada query o mesmo `order by` e um `take` próprio, e mantenha os da
+lista: cada query pode então parar cedo, e só as linhas delas são postas em ordem. Para 20 de 20.500 linhas, isso
 levou 0,2 ms em vez de 9 ms. Cada uma traz tantas linhas quanto a página, mais as que o `skip` pula, então passe a ela
 `skip + take` como um parâmetro próprio:
 
@@ -667,8 +683,7 @@ query statement_from(account: Uuid, passed: Int, size: Int, reach: Int) {
     order by p.day descending, p.id
     take reach
     select { p.id; p.day; p.amount; kind = "payment" }
-  ) also (
-    from r in Refund
+    also from r in Refund
     where r.account.id == account
     order by r.day descending, r.id
     take reach
@@ -684,7 +699,7 @@ query statement_from(account: Uuid, passed: Int, size: Int, reach: Int) {
 Aqui `reach` é `passed + size`. É a mesma página só onde **não há duas linhas com o mesmo lugar na ordem**: aqui a chave
 distingue dois pagamentos de um mesmo dia, e `kind` distingue um pagamento de um reembolso. Só com `order by e.day`, o
 PostgreSQL pode trazer outras linhas do mesmo dia que não as da forma mais longa. Também não é a mesma onde uma cláusula
-depois de `also` remove, repete ou agrupa linhas, como `where`, `join`, `distinct` ou `group` fazem. Onde as listas não
+da lista remove, repete ou agrupa linhas, como `where`, `join`, `distinct` ou `group` fazem. Onde as listas não
 precisam ser uma só, escreva duas queries.
 
 - **Linhas iguais permanecem.** `select distinct e` as remove.
@@ -697,11 +712,11 @@ precisam ser uma só, escreva duas queries.
 
 `select e` dá um record com todos os membros, na ordem da primeira query. `select { … }`, `join`, `let`, `where`,
 `group`, `into` e `stream query` funcionam como sobre uma entidade, e uma query dentro de outra também:
-`count(from e in (…) also (…))`. Policies, valores da sessão e `when` valem dentro de cada query, também
+`count(from e in (… also …) where …)`. Policies, valores da sessão e `when` valem dentro de cada query, também
 onde um nome dela é lido. Uma fonte une no máximo 64 queries, e as de uma unit são no máximo 256. As linhas não são de tabela nenhuma, então
 não são bloqueadas (`ORM491`).
 
-Um `let` antes de `from` pode dar um nome a cada query, e o SQL é o mesmo:
+Um `let` antes de `from` pode dar um nome a cada query, que fica no lugar dela dentro dos parênteses, e o SQL é o mesmo:
 
 <!-- example:uses payments -->
 ```goql
@@ -716,13 +731,13 @@ query statement_page(account: Uuid) {
     where r.account.id == account
     select { r.day; r.amount }
   )
-  from e in payments also refunds
+  from e in (payments also refunds)
   order by e.day descending
   select e
 }
 ```
 
-`also` continua livre como nome.
+`also` continua livre como nome. Um `let` antes do primeiro `from` de uma lista é daquela query, e as seguintes não o veem.
 
 ## Agregações
 

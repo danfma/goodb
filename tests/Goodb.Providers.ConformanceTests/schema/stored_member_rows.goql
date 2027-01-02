@@ -215,8 +215,7 @@ query layered_lines() {
 query combined_lines() {
   from e in (
     from l in Line where l.net > 2 select { l.id; l.net; l.size }
-  ) also (
-    from l in Line order by l.net, l.id take 2 select { l.id; l.net; l.size }
+    also from l in Line order by l.net, l.id take 2 select { l.id; l.net; l.size }
   )
   order by e.net descending, e.id
   select e
@@ -478,8 +477,7 @@ query layered_plain_lines() {
 query combined_plain_lines() {
   from e in (
     from l in PlainLine where l.net > 2 select { l.id; l.net; l.size }
-  ) also (
-    from l in PlainLine order by l.net, l.id take 2 select { l.id; l.net; l.size }
+    also from l in PlainLine order by l.net, l.id take 2 select { l.id; l.net; l.size }
   )
   order by e.net descending, e.id
   select e

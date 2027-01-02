@@ -7,12 +7,12 @@ using Goodb.SourceGeneration.Parsing.Expectations;
 namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>
-/// The queries that are the source of another one (098): <c>from e in (…) also (…)</c>. <c>also</c> is a word only after
-/// one of them, so it is not reserved.
+/// The queries that are the source of another one (098), and what <c>also</c> makes of several (128): see
+/// <c>UnitParser.Lists.cs</c>. <c>also</c> is a word only after one of them, so it is not reserved.
 /// </summary>
 internal sealed partial class UnitParser
 {
-    private const string AlsoWord = "also";
+    internal const string AlsoWord = "also";
 
     // Whether the query in parentheses that is read next may select 'null', as one of several that are a source does.
     private bool _nextSelectsNull;
@@ -127,13 +127,21 @@ internal sealed partial class UnitParser
     }
 
     private bool IsSource(int index, string name) =>
-        StartsFrom(index)
-            ? IsNameAlone(index + 3, name)
-            : IsAlso(index) && IsNameAlone(index + 1, name);
+        IsNameAlone(index, name)
+        && (
+            index >= 4 && StartsFrom(index - 3)
+            || index >= 2 && IsAlso(index - 1)
+            || IsAlso(index + 1)
+        );
 
     private bool IsAlso(int index) =>
-        _tokens[index].Text == AlsoWord
-        && _tokens[index - 1].Kind is TokenKind.RightParen or TokenKind.Identifier;
+        _tokens[index] is { Kind: TokenKind.Identifier, Text: AlsoWord }
+        && _tokens[index - 1].Kind
+            is TokenKind.RightParen
+                or TokenKind.RightBrace
+                or TokenKind.Semicolon
+                or TokenKind.Cursor
+                or TokenKind.Identifier;
 
     // The name, and not the module of a longer one.
     private bool IsNameAlone(int index, string name) =>
@@ -177,39 +185,28 @@ internal sealed partial class UnitParser
         Peek() is { Kind: TokenKind.Identifier, Text: AlsoWord }
         && PeekAt(2).Kind is TokenKind.LeftParen or TokenKind.Identifier or TokenKind.Cursor;
 
-    // queries := query ('also' query)* ; query := '(' block ')' | the name of one
+    // queries := '(' list ')' | query ; query := '(' block ')' | the name of one
     private List<SubqueryExpression>? ParseSourceQueries()
     {
-        var queries = new List<SubqueryExpression>();
+        // What stands there and names no query is told as such.
+        var isNamedFirst =
+            Peek() is { Kind: TokenKind.Identifier }
+            && !StartsWrittenQuery(_pos + 1)
+            && IsAlso(_pos + 2);
 
-        while (true)
+        if (Current.Kind == TokenKind.LeftParen && (isNamedFirst || StartsList(_pos + 1)))
         {
-            if (ParseSourceQuery() is not { } query)
-            {
-                return null;
-            }
-
-            queries.Add(query);
-            ExpectAtCursor(AlsoWord);
-
-            if (!IsKeyword(AlsoWord))
-            {
-                return queries;
-            }
-
-            if (queries.Count == QueryLimits.MaxSourceQueries)
-            {
-                Error($"at most {QueryLimits.MaxSourceQueries} queries are joined with 'also'");
-
-                return null;
-            }
-
-            _pos++;
-
-            CursorHere?.Takes(
-                new ExpectedSource(_cursor!.CurrentScope, IsNested: false) { IsOfQueries = true }
-            );
+            return ParseListInParentheses();
         }
+
+        var start = _pos;
+
+        if (ParseSourceQuery() is not { } first)
+        {
+            return null;
+        }
+
+        return IsKeyword(AlsoWord) ? ParseFormerList(first, start) : [first];
     }
 
     private SubqueryExpression? ParseSourceQuery()

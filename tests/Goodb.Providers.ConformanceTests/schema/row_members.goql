@@ -310,14 +310,14 @@ extension Order {
 
 query marked_twice() {
   let rows = (from o in Order select { o.id; size = o.magnitude_of; by_call = magnitude(o.id - 5); o.mark })
-  from e in rows also rows
+  from e in (rows also rows)
   order by e.id
   select e
 }
 
 query marked_once() {
   let rows = (from o in Order select { o.id; o.mark; o.mark_anew })
-  from e in rows also rows
+  from e in (rows also rows)
   order by e.id
   select e
 }

@@ -89,9 +89,14 @@ internal static class ViewRules
             );
 
     // The rows of a view have no order, so one that decides nothing would be taken for one that does.
-    private static IEnumerable<DiagnosticInfo> UnkeptOrder(QueryModel view)
+    private static IEnumerable<DiagnosticInfo> UnkeptOrder(QueryModel view) =>
+        view.Body.IsList
+            ? view.Body.SourceQueries.SelectMany(x => UnkeptOrder(view.Name, x.Query))
+            : UnkeptOrder(view.Name, view.Body);
+
+    private static IEnumerable<DiagnosticInfo> UnkeptOrder(string view, QueryBlockModel body)
     {
-        var clauses = view.Body.Clauses.ToList();
+        var clauses = body.Clauses.ToList();
         var last = clauses.FindLastIndex(x => x is OrderClause);
 
         if (last < 0 || clauses.Skip(last).Any(x => x is TakeClause or PickClause))
@@ -103,7 +108,7 @@ internal static class ViewRules
 
         yield return Problem(
             order.Terms[0].Key.Location,
-            $"View '{view.Name}' has an 'order by' that nothing keeps: order the query that reads the view, or write 'take' or 'pick' after it"
+            $"View '{view}' has an 'order by' that nothing keeps: order the query that reads the view, or write 'take' or 'pick' after it"
         );
     }
 
@@ -129,6 +134,12 @@ internal static class ViewRules
     private static IEnumerable<DiagnosticInfo> MembersThatAreNoColumn(QueryModel view)
     {
         var select = view.Body.Select;
+
+        // The queries of a list (128) name their members, or are refused where they are planned.
+        if (view.Body.IsList)
+        {
+            return [];
+        }
 
         if (select is { Projection.Count: 0, Shape: null, Composition: null })
         {

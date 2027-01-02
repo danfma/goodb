@@ -95,7 +95,7 @@ public sealed class ComputedMemberTests
 
                     query q() {
                       let rows = (from s in Sale select { s.id; m = {{value}} })
-                      from e in rows also rows
+                      from e in (rows also rows)
                       select { e.id; e.m }
                     }
                     """
@@ -131,7 +131,7 @@ public sealed class ComputedMemberTests
 
                         query q() {
                           let rows = (from s in Sale select { s.id; m = {{value}} })
-                          from e in rows also rows
+                          from e in (rows also rows)
                           select e
                         }
                         """
@@ -161,7 +161,7 @@ public sealed class ComputedMemberTests
 
                     query q() {
                       let rows = (from s in Sale select { s.id; m = {{value}} })
-                      from e in rows also rows
+                      from e in (rows also rows)
                       select e
                     }
                     """
@@ -201,16 +201,16 @@ public sealed class ComputedMemberTests
         "query q() { from s in Sale select { s.id; rows = (from i in Item let twice = i.mark where twice > 1.0 || twice < 0.0 select { i.id; twice }) } }"
     )]
     [Arguments(
-        "query q() { let rows = (from i in Item select { i.id; m = i.mark }) from e in rows also rows select { e.id; e.m } }"
+        "query q() { let rows = (from i in Item select { i.id; m = i.mark }) from e in (rows also rows) select { e.id; e.m } }"
     )]
     [Arguments(
-        "query q() { let rows = (from i in Item select { i.id; m = i.parent.mark }) from e in rows also rows select { e.id; e.m } }"
+        "query q() { let rows = (from i in Item select { i.id; m = i.parent.mark }) from e in (rows also rows) select { e.id; e.m } }"
     )]
     [Arguments(
-        "query q() { let rows = (from i in Item let of_it = i.parent.mark select { i.id; m = of_it + 1.0 }) from e in rows also rows select { e.id; e.m } }"
+        "query q() { let rows = (from i in Item let of_it = i.parent.mark select { i.id; m = of_it + 1.0 }) from e in (rows also rows) select { e.id; e.m } }"
     )]
     [Arguments(
-        "query q() { let named = (from i in Item select { i.id; i.mark }); let rows = (from n in named select { n.id; m = n.mark }) from e in rows also rows select { e.id; e.m } }"
+        "query q() { let named = (from i in Item select { i.id; i.mark }); let rows = (from n in named select { n.id; m = n.mark }) from e in (rows also rows) select { e.id; e.m } }"
     )]
     [Arguments(
         "query q() { from s in Sale let rows = (from i in Item where i.id == s.id && i.mark > 1.0 select i) where any(rows) select { s.id; n = count(rows) } }"
@@ -332,7 +332,7 @@ public sealed class ComputedMemberTests
                         let n = count(from x in Sale where x.count == s.count)
                         select { s.id; m = n.squared.mark }
                       )
-                      from e in rows also rows
+                      from e in (rows also rows)
                       select { e.id; e.m }
                     }
                     """

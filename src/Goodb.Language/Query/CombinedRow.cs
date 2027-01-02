@@ -36,7 +36,10 @@ internal static class CombinedRow
                 Select = query.Select with
                 {
                     Projection = new EquatableArray<SelectedMember>([
-                        .. row.Properties.Select(x => new SelectedMember(x.Name, query.Location)),
+                        .. row.Properties.Select(x => new SelectedMember(
+                            x.Name,
+                            query.IsList ? x.NameLocation ?? query.Location : query.Location
+                        )),
                     ]),
                 },
             }

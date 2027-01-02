@@ -56,7 +56,7 @@ query after_page_and_pick() {
 
 query of_a_source() {
   let n = next_number()
-  from e in (from i in Item select { i.id; n }) also (let m = next_number() from s in Spot select { id = s.line; n = m })
+  from e in (from i in Item select { i.id; n } also let m = next_number() from s in Spot select { id = s.line; n = m })
   select e
 }
 
@@ -124,7 +124,7 @@ query in_place_in_parentheses() {
 
 query rows_twice() {
   let rows = (from i in Item select { i.id; tag = next_number() })
-  from e in rows also rows
+  from e in (rows also rows)
   select e
 }
 
@@ -180,7 +180,7 @@ view Marked {
 
 view MarkedTwice {
   let rows = (from i in Item select { i.id; mark = chance() })
-  from e in rows also rows
+  from e in (rows also rows)
   select { e.id; e.mark }
 }
 
@@ -273,7 +273,7 @@ query tagged_groups_of_each_owner() {
 
 query tagged_sources_of_each_owner() {
   from o in Owner
-  let rows = (from e in (from i in Item select { i.id }) also (from s in Spot select { id = s.line }) select { e.id; tag = next_number() })
+  let rows = (from e in (from i in Item select { i.id } also from s in Spot select { id = s.line }) select { e.id; tag = next_number() })
   order by o.id
   select { o.id; rows; again = rows }
 }
@@ -281,7 +281,7 @@ query tagged_sources_of_each_owner() {
 query tagged_before_from_in_parentheses() {
   from o in Owner
   order by o.id
-  select { o.id; n = count(let rows = (from i in Item select { i.id; tag = next_number() }) from e in rows also rows select e) }
+  select { o.id; n = count(let rows = (from i in Item select { i.id; tag = next_number() }) from e in (rows also rows) select e) }
 }
 
 query tagged_for_each_row_of_two_loops() {

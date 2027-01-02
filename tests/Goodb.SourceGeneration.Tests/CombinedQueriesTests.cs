@@ -11,16 +11,16 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CombinedQueriesTests
 {
     private const string Payments =
-        """(from p in Payment select { p.day; p.amount; kind = "payment"; reason = null })""";
+        """from p in Payment select { p.day; p.amount; kind = "payment"; reason = null }""";
 
     private const string Refunds =
-        """(from r in Refund select { r.day; r.amount; kind = "refund"; r.reason })""";
+        """from r in Refund select { r.day; r.amount; kind = "refund"; r.reason }""";
 
     [Test]
     public async Task Two_queries_are_one_source()
     {
         var statements = Statements(
-            $"query q() {{ from e in {Payments} also {Refunds} order by e.day descending take 20 select e }}"
+            $"query q() {{ from e in ({Payments} also {Refunds}) order by e.day descending take 20 select e }}"
         );
 
         await Assert
@@ -37,7 +37,7 @@ SELECT "e"."day", "e"."amount", "e"."kind", "e"."reason" FROM (SELECT "p"."day",
     public async Task A_query_with_an_order_is_a_table_of_its_own()
     {
         var statements = Statements(
-            "query q() { from e in (from p in Payment order by p.day take 2 select { p.id; p.amount }) also (from h in Holder select { h.id; amount = null }) select distinct e }"
+            "query q() { from e in (from p in Payment order by p.day take 2 select { p.id; p.amount } also from h in Holder select { h.id; amount = null }) select distinct e }"
         );
 
         await Assert
@@ -71,11 +71,11 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     public async Task A_let_before_from_gives_the_same_statement()
     {
         var written = Statements(
-            $"query q() {{ from e in {Payments} also {Refunds} order by e.day select e }}"
+            $"query q() {{ from e in ({Payments} also {Refunds}) order by e.day select e }}"
         );
 
         var named = Statements(
-            $"query q() {{ let a = {Payments}; let b = {Refunds}; from e in a also b order by e.day select e }}"
+            $"query q() {{ let a = ({Payments}); let b = ({Refunds}); from e in (a also b) order by e.day select e }}"
         );
 
         await Assert.That(written).IsNotEmpty();
@@ -87,7 +87,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     public async Task A_count_of_groups_that_are_sealed_is_converted_inside()
     {
         var statements = Statements(
-            "query q() { from e in (from p in Payment group p by p.holder.id into g where sum(from x in g select x.amount) > 1 select { v = count(g) }) also (from p in Payment select { v = p.amount }) select e }"
+            "query q() { from e in (from p in Payment group p by p.holder.id into g where sum(from x in g select x.amount) > 1 select { v = count(g) } also from p in Payment select { v = p.amount }) select e }"
         );
 
         await Assert
@@ -100,22 +100,22 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     [Test]
     [Arguments("query q() { from e in (from p in Payment select { p.id }) select e }")]
     [Arguments(
-        "query q() { from e in (from p in Payment select { p.id }) also (from r in Refund select { r.id }) select distinct e }"
+        "query q() { from e in (from p in Payment select { p.id } also from r in Refund select { r.id }) select distinct e }"
     )]
     [Arguments(
-        "query q() { select count(from e in (from p in Payment select { p.id }) also (from r in Refund select { r.id })) }"
+        "query q() { select count(from e in (from p in Payment select { p.id } also from r in Refund select { r.id })) }"
     )]
     [Arguments(
         "query q() { let a = (from p in Payment select { p.id }); from r in Refund where count(from x in a where x.id == r.id) > 0 select { r.id } }"
     )]
     [Arguments(
-        "stream query q() { from e in (from p in Payment select { p.id }) also (from r in Refund select { r.id }) select e }"
+        "stream query q() { from e in (from p in Payment select { p.id } also from r in Refund select { r.id }) select e }"
     )]
     [Arguments(
         "query q(also: Int) { from also in Payment where also.id == also select { also.id } }"
     )]
     [Arguments(
-        "query q() { from e in (from also in Payment select { also = also.id }) also (from r in Refund select { also = r.id }) select { e.also } }"
+        "query q() { from e in (from also in Payment select { also = also.id } also from r in Refund select { also = r.id }) select { e.also } }"
     )]
     public async Task It_is_accepted_where_a_source_is(string unit)
     {
@@ -135,7 +135,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     public async Task Members_that_do_not_match_are_ORM686(string selected, string message)
     {
         var diagnostics = Run(
-            $"query q() {{ from e in (from p in Payment select {{ p.day; p.amount }}) also (from r in Refund select {selected}) select e }}"
+            $"query q() {{ from e in (from p in Payment select {{ p.day; p.amount }} also from r in Refund select {selected}) select e }}"
         ).Diagnostics;
 
         await Assert.That(diagnostics.Select(x => x.Id).Distinct()).IsEquivalentTo(["ORM686"]);
@@ -148,7 +148,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     [Test]
     [Arguments("(from p in Payment select { p.id; x = null })")]
     [Arguments(
-        "(from p in Payment select { p.id; x = null }) also (from r in Refund select { r.id; x = null })"
+        "(from p in Payment select { p.id; x = null } also from r in Refund select { r.id; x = null })"
     )]
     public async Task A_member_that_is_null_everywhere_is_ORM686(string source) =>
         await Assert
@@ -170,7 +170,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     public async Task Rows_of_several_queries_are_not_locked()
     {
         var around = DiagnosticIds(
-            $"query q() {{ from e in {Payments} also {Refunds} lock e to delete select e }}"
+            $"query q() {{ from e in ({Payments} also {Refunds}) lock e to delete select e }}"
         );
 
         var inside = DiagnosticIds(
@@ -184,7 +184,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     [Test]
     [Arguments(
         "query q() { from e in Payment also Refund select e }",
-        "joins queries in parentheses"
+        "'also' joins queries; write"
     )]
     [Arguments("query q() { from p in Payment select { x = null } }", "'null'")]
     public async Task What_is_no_query_in_parentheses_is_refused(string unit, string message)
@@ -200,14 +200,14 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
 
     // The 'when' of a named query is its own, however the name is read.
     [Test]
-    [Arguments("from e in a also a select e")]
+    [Arguments("from e in (a also a) select e")]
     [Arguments("from h in Holder select { h.id; n = count(a) }")]
-    [Arguments("from h in Holder select { h.id; n = count(from e in a also a) }")]
+    [Arguments("from h in Holder select { h.id; n = count(from e in (a also a)) }")]
     [Arguments(
-        "from h in Holder where count(from e in a also a where e.id == h.id) > 0 select { h.id }"
+        "from h in Holder where count(from e in (a also a) where e.id == h.id) > 0 select { h.id }"
     )]
     [Arguments(
-        "from h in Holder where any(from e in (from x in a select x) also a where e.id == h.id) order by h.id select { h.id }"
+        "from h in Holder where any(from e in (from x in a select x also a) where e.id == h.id) order by h.id select { h.id }"
     )]
     public async Task A_when_of_a_named_query_is_not_asked_of_what_reads_it(string body) =>
         await Assert
@@ -226,7 +226,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
         await Assert
             .That(
                 DiagnosticIds(
-                    $"query q() {{ let b = (from e in (from p in Payment select {{ p.id }}) also (from r in Refund select {{ r.id }}) select e) select {{ n = {value} }} }}"
+                    $"query q() {{ let b = (from e in (from p in Payment select {{ p.id }} also from r in Refund select {{ r.id }}) select e) select {{ n = {value} }} }}"
                 )
             )
             .IsEmpty();
@@ -243,7 +243,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
         await Assert
             .That(
                 DiagnosticIds(
-                    $"query q() {{ from e in (from p in Payment select {{ {first} }}) also (from r in Refund select {{ {second} }}) select e }}"
+                    $"query q() {{ from e in (from p in Payment select {{ {first} }} also from r in Refund select {{ {second} }}) select e }}"
                 )
             )
             .IsEquivalentTo(["ORM686"]);
@@ -251,9 +251,9 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     // 'h' is no name where 'a' is declared, whatever it is where 'a' is read.
     [Test]
     [Arguments("n = any(a)")]
-    [Arguments("n = count(from e in a also a)")]
+    [Arguments("n = count(from e in (a also a))")]
     [Arguments("n = count(from e in a)")]
-    [Arguments("n = (from e in a also a select e)")]
+    [Arguments("n = (from e in (a also a) select e)")]
     public async Task A_named_query_reads_no_name_of_the_place_that_reads_it(string member) =>
         await Assert
             .That(
@@ -265,10 +265,10 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
             .IsEquivalentTo(["ORM022"]);
 
     [Test]
-    [Arguments("n = count(from e in a also b)")]
-    [Arguments("n = count(from e in c also b)")]
-    [Arguments("n = count(a); m = count(from e in a also b)")]
-    [Arguments("n = any(from e in a also b); m = any(a)")]
+    [Arguments("n = count(from e in (a also b))")]
+    [Arguments("n = count(from e in (c also b))")]
+    [Arguments("n = count(a); m = count(from e in (a also b))")]
+    [Arguments("n = any(from e in (a also b)); m = any(a)")]
     public async Task A_null_of_a_named_query_takes_its_type_where_it_is_read(string member) =>
         await Assert
             .That(
@@ -281,7 +281,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     [Test]
     [Arguments("(from p in Payment select { p.id; p.amount })")]
     [Arguments(
-        "(from e in (from p in Payment select { p.amount }) also (from r in Refund select { r.amount }) select e)"
+        "(from e in (from p in Payment select { p.amount } also from r in Refund select { r.amount }) select e)"
     )]
     public async Task The_short_form_of_an_aggregate_reads_a_named_query_as_the_long_one_does(
         string named
@@ -306,7 +306,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     [Test]
     [Arguments("let a = a select { n = count(from x in a) }")]
     [Arguments("let a = b; let b = a select { n = count(from x in a) }")]
-    [Arguments("let a = b; let b = a select { n = count(from x in b also a) }")]
+    [Arguments("let a = b; let b = a select { n = count(from x in (b also a)) }")]
     [Arguments("let a = b; let b = a select { n = (from x in a select { x.id }) }")]
     public async Task A_let_that_names_itself_is_refused(string clauses) =>
         await Assert
@@ -385,10 +385,10 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     [Test]
     [Timeout(20_000)]
     [Arguments(
-        "from e in {0} also {0} also {0} also {0} also {0} also {0} also {0} also {0} select e"
+        "from e in ({0} also {0} also {0} also {0} also {0} also {0} also {0} also {0}) select e"
     )]
     [Arguments(
-        "from p in Payment select {{ id = count(from e in {0} also {0} also {0} also {0} also {0} also {0} also {0} also {0}) }}"
+        "from p in Payment select {{ id = count(from e in ({0} also {0} also {0} also {0} also {0} also {0} also {0} also {0})) }}"
     )]
     public async Task Names_of_names_are_refused_before_they_multiply(
         string query,
@@ -417,7 +417,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     public async Task A_source_has_at_most_64_queries()
     {
         static string Unit(int count) =>
-            $"query q() {{ from e in {string.Join(" also ", Enumerable.Repeat("(from p in Payment select { p.id })", count))} select e }}";
+            $"query q() {{ from e in ({string.Join(" also ", Enumerable.Repeat("from p in Payment select { p.id }", count))}) select e }}";
 
         await Assert.That(DiagnosticIds(Unit(64))).IsEmpty();
         await Assert.That(DiagnosticIds(Unit(65))).IsNotEmpty();
@@ -434,7 +434,7 @@ SELECT "e"."one" FROM (SELECT "p"."id", @p1 AS "one" FROM "app.payment" "p") "e"
     )
     {
         const string Source =
-            "from e in (from p in Payment select { p.id }) also (from r in Refund select { r.id })";
+            "from e in (from p in Payment select { p.id } also from r in Refund select { r.id })";
 
         string Unit(string condition) => $"mutation m() {{ {head} where {condition} {tail} }}";
 

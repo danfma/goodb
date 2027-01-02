@@ -26,17 +26,20 @@ public sealed class CombinedQueriesUnfinishedTests
     [Arguments("from e in (from p in Payment")]
     [Arguments("from e in (from p in Payment select {")]
     [Arguments("from e in (from p in Payment select { p.id; x = null")]
-    [Arguments("from e in (from p in Payment select { p.id }) also")]
-    [Arguments("from e in (from p in Payment select { p.id; p.amount }) also (")]
+    [Arguments("from e in (from p in Payment select { p.id } also")]
+    [Arguments("from e in (from p in Payment select { p.id; p.amount } also from")]
     [Arguments(
-        "from e in (from p in Payment select { p.id; p.amount }) also (from r in Refund select { r.id"
+        "from e in (from p in Payment select { p.id; p.amount } also from r in Refund select { r.id"
     )]
     [Arguments(
-        "from e in (from p in Payment select { p.id; p.amount }) also (from r in Refund select { r.id }"
+        "from e in (from p in Payment select { p.id; p.amount } also from r in Refund select { r.id }"
     )]
     [Arguments("let a = (from p in Payment select { p.id }) from")]
     [Arguments("let a = (from p in Payment select { p.id }) from e in")]
-    [Arguments("let a = (from p in Payment select { p.id }) from e in a also")]
+    [Arguments("let a = (from p in Payment select { p.id }) from e in (a also")]
+    [Arguments("from p in Payment select { p.id } also")]
+    [Arguments("from p in Payment select { p.id } also from r in")]
+    [Arguments("from p in Payment select { p.id; p.amount } also from r in Refund select { r.id")]
     public async Task A_query_cut_short_breaks_no_rule_of_the_members(string typed)
     {
         var ids = ProjectCheck

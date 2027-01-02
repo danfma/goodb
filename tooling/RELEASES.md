@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### Language — `also` stands between two queries (128, #454), **breaking**
+
+- `A also B` is a query, wherever one stands, and the SQL is the `UNION ALL` with nothing around it:
+
+  ```goql
+  view Movement {
+    from p in Payment select { p.day; p.amount; reason = null }
+    also from r in Refund select { r.day; r.amount; r.reason }
+  }
+  ```
+
+  Before, a list needed a query around it: `from e in (…) also (…) select e`.
+- Each clause is of the query it is written in. For an order or a page of the whole list, read it in parentheses:
+  `from e in (… also …) order by e.day take 20 select e`.
+- **`from e in (…) also (…)` is now `from e in (… also …)`**, and `from e in a also b` is `from e in (a also b)`. The old text is
+  `ORM105`, which shows the new one. `tooling/convert-annotations` moves the parentheses. The SQL of what it converts is the same.
+- **Migrations**: a `.goml` with the old text still replays, and the converter leaves it as it is. `migration create` writes one
+  `alter view` for a view that was converted, which runs nothing in the database as its SQL is the same.
+- Completion offers `also` after a `select`, and both grammars read it.
+
 ### Language — a `join` follows a reference or a collection (120, #459)
 
 - `join o in j.owner`, `left join b in j.backup` and `join l in o.lines` need no `on`: the relation says how the rows are joined, a key of several

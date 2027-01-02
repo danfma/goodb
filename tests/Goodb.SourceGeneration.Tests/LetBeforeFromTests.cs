@@ -191,11 +191,11 @@ public sealed class LetBeforeFromTests
     }
 
     [Test]
-    [Arguments("from e in rows also rows select e", true)]
+    [Arguments("from e in (rows also rows) select e", true)]
     [Arguments("from c in Customer select { c.id; rows }", true)]
     [Arguments("from c in Customer where count(rows) > c.id select { c.id }", true)]
     [Arguments("select { rows; n = count(rows) }", true)]
-    [Arguments("let other = rows; from e in other also rows select e", true)]
+    [Arguments("let other = rows; from e in (other also rows) select e", true)]
     [Arguments("from e in rows select e", false)]
     [Arguments("select { rows }", false)]
     public async Task The_rows_of_a_call_are_held_where_they_are_read_more_than_once(
@@ -219,7 +219,7 @@ public sealed class LetBeforeFromTests
     public async Task A_named_query_that_calls_nothing_is_written_where_it_is_read()
     {
         var statements = Statements(
-            "query q() { let rows = (from s in Sale select { s.id }); from e in rows also rows select e }"
+            "query q() { let rows = (from s in Sale select { s.id }); from e in (rows also rows) select e }"
         );
 
         await Assert
@@ -239,7 +239,7 @@ public sealed class LetBeforeFromTests
         "AS " + HeldBatch + "SELECT \"s\".\"id\", (SELECT \"v\" FROM \"$batch\") FROM"
     )]
     [Arguments(
-        "view Part { let rows = (from s in Sale select { s.id; tag = new_id() }); from e in rows also rows select { e.id; e.tag } }",
+        "view Part { let rows = (from s in Sale select { s.id; tag = new_id() }); from e in (rows also rows) select { e.id; e.tag } }",
         "AS " + TaggedRows + "SELECT \"e\".\"id\", \"e\".\"tag\" FROM"
     )]
     public async Task A_view_holds_only_what_calls_a_function(string view, string sql) =>

@@ -63,7 +63,7 @@ public sealed class UnitWordNameTests
     [Arguments("query q() { from b in Basket where b.id == b.# ~ }")]
     [Arguments("query q() { let p = (from b in Basket where b.id == b.# ~) from x in p select x }")]
     [Arguments(
-        "query q() { let p = (from b in Basket select { b.id })\n let r = (from b in Basket where b.id == b.# ~)\n from x in p also r select x }"
+        "query q() { let p = (from b in Basket select { b.id })\n let r = (from b in Basket where b.id == b.# ~)\n from x in (p also r) select x }"
     )]
     public async Task It_is_a_name_before_any_clause(string unit)
     {

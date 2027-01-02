@@ -62,10 +62,12 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
 - The tests of the generator assert the text of PostgreSQL. A change that was not meant to alter it has to leave it byte
   for byte.
 
-- The queries of `from e in (…) also (…)` are a `CombinedSource` (098). `CombinedRowsPlanner` plans them, and the row that
+- The queries of `from e in (… also …)` are a `CombinedSource` (098). `CombinedRowsPlanner` plans them, and the row that
   they give is an entity of no table. For the main `from` they are planned twice: once to know that row, and again in the
   statement. PostgreSQL finds the types of a `UNION ALL` two queries at a time, so whatever is not a column of the
   very type is cast, a `NULL` too.
+  A list with nothing around it (128) is parsed as the source of a query that nobody wrote (`QueryBlockModel.IsList`), and the
+  renderer leaves that block out. What the block would convert when it is read, as a `varchar`, each query then converts.
 
 - The body of a function that is written in GoodbQL is translated at each call (`FunctionCallTranslator`, `FunctionBodyScope`),
   with the operands of the call as its names, each in a `GroupExpr` unless it is one term. An argument that is read more than

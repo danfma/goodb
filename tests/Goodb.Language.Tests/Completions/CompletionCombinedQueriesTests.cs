@@ -23,8 +23,8 @@ public sealed class CompletionCombinedQueriesTests
         """;
 
     private const string Source =
-        "from e in (from p in Payment select { p.id; paid = p.amount; reason = null }) "
-        + "also (from r in Refund select { r.id; paid = null; r.reason })";
+        "from e in (from p in Payment select { p.id; paid = p.amount; reason = null } "
+        + "also from r in Refund select { r.id; paid = null; r.reason })";
 
     // A query in parentheses reads the rows of one that a 'let' names too (107).
     [Test]
@@ -87,15 +87,51 @@ public sealed class CompletionCombinedQueriesTests
         const string Named = "query q() {\n  let kept = (from r in Refund select { r.id })\n  ";
 
         var after = Asked.Labels(
-            Schema + Named + "from e in (from p in Payment select { p.id }) |\n}\n"
+            Schema + Named + "from e in (from p in Payment select { p.id } |)\n}\n"
         );
 
         var second = Asked.Labels(
-            Schema + Named + "from e in (from p in Payment select { p.id }) also |\n}\n"
+            Schema + Named + "from e in (from p in Payment select { p.id } also |)\n}\n"
         );
 
         await Assert.That(after).Contains("also");
         await Assert.That(second).Contains("kept");
+        await Assert.That(second).Contains("from");
         await Assert.That(second).DoesNotContain("Payment");
+    }
+
+    // Feature 128.
+    [Test]
+    [Arguments("query q() {\n  from p in Payment select { p.id } |\n}\n")]
+    [Arguments("query q() {\n  let a = (from p in Payment select { p.id } |)\n}\n")]
+    [Arguments("view v {\n  from p in Payment select { p.id } |\n}\n")]
+    [Arguments(
+        "query q() {\n  from p in Payment select { p.id } also from r in Refund select { r.id } |\n}\n"
+    )]
+    public async Task Also_is_offered_after_the_select_of_a_query(string unit) =>
+        await Assert.That(Asked.Labels(Schema + unit)).Contains("also");
+
+    [Test]
+    public async Task A_materialized_list_ends_with_its_rules() =>
+        await Assert
+            .That(
+                Asked.Labels(
+                    Schema
+                        + "@materialized view v {\n  from p in Payment select { p.id } also from r in Refund select { r.id } |\n}\n"
+                )
+            )
+            .Contains("rules");
+
+    [Test]
+    public async Task A_body_goes_on_with_from_and_no_name()
+    {
+        var labels = Asked.Labels(
+            Schema
+                + "query q() {\n  let kept = (from r in Refund select { r.id })\n  from p in Payment select { p.id } also |\n}\n"
+        );
+
+        await Assert.That(labels).Contains("from");
+        await Assert.That(labels).Contains("let");
+        await Assert.That(labels).DoesNotContain("kept");
     }
 }

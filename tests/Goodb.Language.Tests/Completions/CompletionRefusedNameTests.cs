@@ -131,7 +131,7 @@ public sealed class CompletionRefusedNameTests
     // A view is given its type.
     [Arguments("view V { from s in Sale select { s.id; total = s.amount } | }", "into", "ORM688")]
     // 'also' joins queries, and 'join' takes an entity.
-    [Arguments(Named + "from r in | also b select { r.id } }", "Sale", "ORM140")]
+    [Arguments(Named + "from r in (| also b) select { r.id } }", "Sale", "ORM001")]
     [Arguments(Named + "from r in a join s in | on s.id == r.id select { r.id } }", "b", "ORM140")]
     // The result of a query is its row.
     [Arguments("query q() { from s in Sale let t = s.amount select | }", "t", "ORM022")]
@@ -199,7 +199,7 @@ public sealed class CompletionRefusedNameTests
         "id"
     )]
     [Arguments("query q() { from s in Sale select { s.id; total = s.amount } | }", "into X")]
-    [Arguments(Named + "from r in | also b select { r.id } }", "a")]
+    [Arguments(Named + "from r in (| also b) select { r.id } }", "a")]
     [Arguments(Named + "from r in | select { r.id } }", "a")]
     [Arguments(Named + "from r in a join s in | on s.id == r.id select { r.id } }", "Sale")]
     [Arguments("query q() { from s in Sale let t = s.amount select | }", "s")]

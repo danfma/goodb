@@ -621,7 +621,7 @@ or a `pick` at most 32 times.
 
 ## One List From Several Queries
 
-`also` puts the rows of one query after those of another, and the clauses that follow apply to all of them:
+`also` stands between two queries, and the result is a query that gives the rows of both:
 
 <!-- example:define payments goql
 entity Account { id: Uuid @primary; }
@@ -630,13 +630,31 @@ entity Refund { id: Uuid @primary; account: Account; day: Date; amount: Decimal;
 -->
 <!-- example:uses payments -->
 ```goql
+query movements(account: Uuid) {
+  from p in Payment
+  where p.account.id == account
+  select { p.day; p.amount; reason = null }
+  also from r in Refund
+  where r.account.id == account
+  select { r.day; r.amount; r.reason }
+}
+```
+
+It is one statement, a `UNION ALL`. It stands wherever a query does: in a `query`, a `stream query` and a `view`, in the parentheses
+of a `let` or of a member, and in an aggregate, `count(from p in Payment select { p.id } also from r in Refund select { r.id })`. More
+than two go on in the same way.
+
+**Every clause is of the query it is written in**, `order by`, `take`, `skip` and `pick` included, and each query ends with its own
+`select`. The list itself has no order, and an `order by` with no `take` or `pick` after it orders nothing there: a `view` refuses it (`ORM688`). To order, page or filter the whole list, read it in parentheses, as any other query:
+
+<!-- example:uses payments -->
+```goql
 query statement(account: Uuid) {
   from e in (
     from p in Payment
     where p.account.id == account
     select { p.day; p.amount; kind = "payment"; reason = null }
-  ) also (
-    from r in Refund
+    also from r in Refund
     where r.account.id == account
     select { r.day; r.amount; kind = "refund"; r.reason }
   )
@@ -646,14 +664,12 @@ query statement(account: Uuid) {
 }
 ```
 
-It is one statement (`UNION ALL`), and the page is of the whole list. The parentheses are always written, also around a
-single query: `from e in (from p in Payment select { p.id })`. Inside them, every clause is of that query alone, `order
-by` and `take` included.
+The page is of the whole list. One query alone stands in parentheses too: `from e in (from p in Payment select { p.id })`.
 
-With `order by` and `take` after `also`, PostgreSQL may have to read and sort every row that the filters of the queries
+With `order by` and `take` on the whole list, PostgreSQL may have to read and sort every row that the filters of the queries
 leave, where a page of one query can stop at its last row from an index. For a page over a large table, measure it with
 `EXPLAIN (ANALYZE)`. Where it sorts them all, give each query the same `order by` and a `take` of its own, and keep those
-after `also`: each query can then stop early, and only their rows are put in order. For 20 of 20,500 rows that took 0.2 ms in place
+of the list: each query can then stop early, and only their rows are put in order. For 20 of 20,500 rows that took 0.2 ms in place
 of 9 ms. Each takes as many rows as the page, together with those that `skip` passes over, so give it `skip + take` as a parameter
 of its own:
 
@@ -666,8 +682,7 @@ query statement_from(account: Uuid, passed: Int, size: Int, reach: Int) {
     order by p.day descending, p.id
     take reach
     select { p.id; p.day; p.amount; kind = "payment" }
-  ) also (
-    from r in Refund
+    also from r in Refund
     where r.account.id == account
     order by r.day descending, r.id
     take reach
@@ -682,7 +697,7 @@ query statement_from(account: Uuid, passed: Int, size: Int, reach: Int) {
 
 Here `reach` is `passed + size`. It is the same page only where **no two rows have one place in the order**: here the key tells two
 payments of one day apart, and `kind` a payment from a refund. With `order by e.day` alone PostgreSQL may give other rows of
-the same day than the longer form does. Nor is it the same where a clause after `also` removes, repeats or groups rows, as `where`, `join`,
+the same day than the longer form does. Nor is it the same where a clause of the list removes, repeats or groups rows, as `where`, `join`,
 `distinct` or `group` do. Where the lists need not be one, write two queries.
 
 - **Equal rows stay.** `select distinct e` removes them.
@@ -695,11 +710,11 @@ the same day than the longer form does. Nor is it the same where a clause after 
 
 `select e` gives a record with every member, in the order of the first query. `select { … }`, `join`, `let`, `where`,
 `group`, `into` and `stream query` work as over an entity, and so does a query inside another one:
-`count(from e in (…) also (…))`. Policies, session values and `when` hold inside each query, also
+`count(from e in (… also …) where …)`. Policies, session values and `when` hold inside each query, also
 where a name of it is read. A source joins at most 64 queries, and those of one unit are at most 256. The rows are of no table, so
 they are not locked (`ORM491`).
 
-A `let` before `from` can give each query a name, and the SQL is the same:
+A `let` before `from` can give each query a name, which stands in its place inside parentheses, and the SQL is the same:
 
 <!-- example:uses payments -->
 ```goql
@@ -714,13 +729,13 @@ query statement_page(account: Uuid) {
     where r.account.id == account
     select { r.day; r.amount }
   )
-  from e in payments also refunds
+  from e in (payments also refunds)
   order by e.day descending
   select e
 }
 ```
 
-`also` stays free as a name.
+`also` stays free as a name. A `let` before the first `from` of a list is of that query, and the next ones do not see it.
 
 ## Aggregates
 
