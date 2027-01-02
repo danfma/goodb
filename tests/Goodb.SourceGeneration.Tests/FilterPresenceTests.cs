@@ -191,6 +191,8 @@ public sealed class FilterPresenceTests
     [Arguments("o.nick = o.nick.loud", "o.nick is not null")]
     [Arguments("o.nick = name.loud", "name is not null")]
     [Arguments("o.low = by ?? o.low", "by is not null")]
+    [Arguments("o.nick = (o.nick ?? name).loud", "o.nick is not null")]
+    [Arguments("o.nick = (name ?? o.nick).loud", "name is not null")]
     public async Task What_was_built_before_has_the_same_SQL(string set, string condition)
     {
         static string Set(string sources)

@@ -142,6 +142,7 @@ public sealed class PolicyTakeoverConformanceTests
             .And.DoesNotContain("is not held by the policy");
 
         var from = said.Message.IndexOf("COMMENT ON POLICY", StringComparison.Ordinal);
+
         await database.ExecuteAsync(
             said.Message[from..(said.Message.IndexOf(";'", from, StringComparison.Ordinal))]
         );
@@ -159,6 +160,9 @@ public sealed class PolicyTakeoverConformanceTests
     [Arguments(
         "DROP POLICY note_policy ON app.note; CREATE POLICY note_policy ON app.note TO pg_monitor USING (true); "
             + "COMMENT ON POLICY note_policy ON app.note IS 'goodb: another'"
+    )]
+    [Arguments(
+        "DROP POLICY note_policy ON app.note; CREATE POLICY note_policy ON app.note TO pg_monitor USING (true)"
     )]
     [Arguments(
         "COMMENT ON POLICY note_policy ON app.note IS NULL; ALTER TABLE app.note DISABLE ROW LEVEL SECURITY"

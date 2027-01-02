@@ -93,13 +93,13 @@ internal static class MutationPlanner
         Dictionary<CommandModel, TranslatedCommand> statements
     )
     {
-        PlannedCommand Step(CommandModel command, CatalogEntity root, ReturningShape? result)
+        PlannedCommand Step(CommandModel command, CatalogEntity root, ReturningShape? shape)
         {
             var translated = statements[command];
 
-            result = result is null
+            var result = shape is null
                 ? null
-                : FilterPresence.AfterTheWrite(command, root, entities, convention).Marked(result);
+                : FilterPresence.AfterTheWrite(command, root, entities, convention).Marked(shape);
 
             var ownerKey = CommandStatements.OwnerKeyOf(root, entities, convention, translated);
 
@@ -602,24 +602,20 @@ internal static class MutationPlanner
         return (plainAssignments, plainCollections, plainWhere, null);
 
         // The row that is written passed the 'where' (#472).
-        List<SqlAssignment>? TranslateValues()
-        {
-            scope.Filtered = FilterPresence.BeforeTheWrite(command);
-
-            var values = WriteAssignments.Translate(
-                command,
-                terminal,
-                [.. command.Assignments.Where(x => TableCollectionOf(root, x) is null)],
-                scope,
-                translator,
-                nonNegative,
-                diagnostics
+        List<SqlAssignment>? TranslateValues() =>
+            scope.AfterTheFilter(
+                FilterPresence.BeforeTheWrite(command),
+                () =>
+                    WriteAssignments.Translate(
+                        command,
+                        terminal,
+                        [.. command.Assignments.Where(x => TableCollectionOf(root, x) is null)],
+                        scope,
+                        translator,
+                        nonNegative,
+                        diagnostics
+                    )
             );
-
-            scope.Filtered = FilterPresence.Nothing;
-
-            return values;
-        }
     }
 
     private static TranslatedUpdateSelection? TranslateUpdateSelection(

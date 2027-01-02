@@ -27,6 +27,19 @@ internal sealed record FilterPresence(
     /// <summary>That of a command that shows nothing.</summary>
     public static FilterPresence Nothing { get; } = new(NoNames, NoNames);
 
+    /// <summary>The shape with its members that are there marked so.</summary>
+    public ReturningShape Marked(ReturningShape shape) =>
+        Members.Count == 0
+            ? shape
+            : shape with
+            {
+                Members = new EquatableArray<SelectedMember>([
+                    .. shape.Members.Select(x =>
+                        x.Path is null && Members.Contains(x.Name) ? x with { IsPresent = true } : x
+                    ),
+                ]),
+            };
+
     /// <summary>What is there for the <c>set</c>, which reads the row as it was.</summary>
     public static FilterPresence BeforeTheWrite(CommandModel command)
     {
@@ -91,10 +104,10 @@ internal sealed record FilterPresence(
         IEnumerable<string> ColumnsOf(string member) =>
             columns.TryGetValue(member, out var found) ? found : [];
 
-        var members = command.Assignments.Select(x => x.Column).ToList();
+        var writtenMembers = command.Assignments.Select(x => x.Column).ToList();
 
-        var written = new HashSet<string>(
-            members.SelectMany(ColumnsOf),
+        var writtenColumns = new HashSet<string>(
+            writtenMembers.SelectMany(ColumnsOf),
             System.StringComparer.Ordinal
         );
 
@@ -103,26 +116,13 @@ internal sealed record FilterPresence(
             Members =
             [
                 .. before.Members.Where(x =>
-                    !members.Contains(x)
-                    && !ColumnsOf(x).Any(written.Contains)
+                    !writtenMembers.Contains(x)
+                    && !ColumnsOf(x).Any(writtenColumns.Contains)
                     && !root.Model.Properties.Any(y => y.Name == x && y.Kept is not null)
                 ),
             ],
         };
     }
-
-    /// <summary>The shape with its members that are there marked so.</summary>
-    public ReturningShape Marked(ReturningShape shape) =>
-        Members.Count == 0
-            ? shape
-            : shape with
-            {
-                Members = new EquatableArray<SelectedMember>([
-                    .. shape.Members.Select(x =>
-                        x.Path is null && Members.Contains(x.Name) ? x with { IsPresent = true } : x
-                    ),
-                ]),
-            };
 
     private static IEnumerable<string> ParametersOf(CommandValue value) =>
         value.Kind == CommandValueKind.Parameter

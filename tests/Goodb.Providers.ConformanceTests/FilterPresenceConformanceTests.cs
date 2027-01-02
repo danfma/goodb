@@ -79,6 +79,7 @@ public sealed class FilterPresenceConformanceTests
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await Filled(harness);
 
+        // The types are written, so that the build says whether each may be missing.
         EntryKey held = (await session.SizeByEntry()).Single().Entry;
 
         await Assert.That(held).IsEqualTo(new EntryKey(7));

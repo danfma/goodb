@@ -20,6 +20,7 @@ public sealed class RepeatedRuleTests
     public async Task The_second_of_two_is_refused_and_names_the_first(string rule)
     {
         var schema = Item($"{rule}\n{rule}");
+
         var found = GeneratedOutput
             .Run(schema)
             .Diagnostics.Single(x => x.Severity == DiagnosticSeverity.Error);

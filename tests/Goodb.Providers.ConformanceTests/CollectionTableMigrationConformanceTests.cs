@@ -13,6 +13,24 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>048: the tables of collections through migrations, on PostgreSQL, over rows that stay.</summary>
 public sealed class CollectionTableMigrationConformanceTests
 {
+    private const string OwnerOfAShop = """
+        create module app
+
+        create entity Shop { id: Int @primary }
+
+        create entity Order {
+          shop: Shop
+          id: Int
+          lines: List<String>(table: "order_line")
+
+          rules { primary(shop, id) }
+        }
+        """;
+
+    private const string RunOfTheKey =
+        "postgres::sql { ALTER TABLE app.order_line ADD CONSTRAINT order_line_order_shop_id_fkey "
+        + "FOREIGN KEY (order_shop_id) REFERENCES app.shop (id); }";
+
     private const string Shop = """
         create module shop
         create entity Product {
@@ -199,42 +217,6 @@ public sealed class CollectionTableMigrationConformanceTests
 
         await Assert.That(seen).Contains($"rows {rowsRead}\n");
     }
-
-    private const string OwnerOfAShop = """
-        create module app
-
-        create entity Shop { id: Int @primary }
-
-        create entity Order {
-          shop: Shop
-          id: Int
-          lines: List<String>(table: "order_line")
-
-          rules { primary(shop, id) }
-        }
-        """;
-
-    private const string RunOfTheKey =
-        "postgres::sql { ALTER TABLE app.order_line ADD CONSTRAINT order_line_order_shop_id_fkey "
-        + "FOREIGN KEY (order_shop_id) REFERENCES app.shop (id); }";
-
-    private static string LineAsEntity(string run) =>
-        $$"""
-            module app
-
-            declare {
-              alter entity Order { drop lines }
-
-              create @table("order_line") entity Line {
-                shop: Shop @column("order_shop_id")
-                order: Order by (shop shared, id) @when_deleted(delete)
-                position: Int
-                value: String
-
-                rules { primary(shop, order, position) }
-              }
-            } run { {{run}} }
-            """;
 
     // #473: the table of a collection refers to its owner alone, so a reference as the tenant needs a key that nothing makes.
     [Test]
@@ -646,4 +628,22 @@ public sealed class CollectionTableMigrationConformanceTests
 
         return database;
     }
+
+    private static string LineAsEntity(string run) =>
+        $$"""
+            module app
+
+            declare {
+              alter entity Order { drop lines }
+
+              create @table("order_line") entity Line {
+                shop: Shop @column("order_shop_id")
+                order: Order by (shop shared, id) @when_deleted(delete)
+                position: Int
+                value: String
+
+                rules { primary(shop, order, position) }
+              }
+            } run { {{run}} }
+            """;
 }

@@ -458,6 +458,9 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         return -1;
     }
 
+    /// <summary>What every <see cref="PolicyComment"/> starts with.</summary>
+    public const string PolicyCommentStart = "goodb: ";
+
     // The places a quotient of two Decimal values is rounded to (025 FR-007).
     private const string QuotientScale = "12";
 
@@ -674,9 +677,6 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + " IS '"
         + PolicyComment(policy).Replace("'", "''")
         + "'";
-
-    /// <summary>What every <see cref="PolicyComment"/> starts with.</summary>
-    public const string PolicyCommentStart = "goodb: ";
 
     /// <summary>
     /// What Goodb writes on a policy of its own, by which the policy of the database is known to be the one of the

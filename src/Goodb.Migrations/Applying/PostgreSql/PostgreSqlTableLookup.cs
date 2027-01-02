@@ -71,7 +71,10 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND p.polpermissive";
 
-    private static readonly string Policy = PolicyNamed(PolicyCatalog.EveryCommand);
+    // One without the comment that is for a role alone is another policy, which no comment makes the one of the schema.
+    private static readonly string Policy =
+        $"{PolicyNamed(PolicyCatalog.EveryCommand)} AND (0 = ANY (p.polroles) "
+        + $"OR starts_with({PolicyCatalog.Comment}, '{PostgreSqlRenderer.PolicyCommentStart}'))";
 
     private static readonly string RolePolicy =
         $"{PolicyNamed("$5::text")} AND {PolicyCatalog.IsFor("$4")}";
@@ -315,7 +318,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         CancellationToken cancellationToken
     )
     {
-        string[] names = [table.Schema, table.Name, policy.Name];
+        var names = new[] { table.Schema, table.Name, policy.Name };
 
         return policy.IsOfRoles
             ? FoundAsync(
