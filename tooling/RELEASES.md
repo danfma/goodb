@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Language — a query that locks rows takes `any` and `all` in its `where` (121, #435)
+
+- `any(…)`, `all(…)` and their `!` were `ORM491` in a query with a `lock`. They are the `EXISTS` of any query now, and
+  `lock` locks the rows that it names alone, not those that `any` looks at.
+- After it waits for a lock, PostgreSQL reads the locked row again and does not read again the rows of `any` and `all`.
+
 ### Language — a `join` follows a reference or a collection (120, #459)
 
 - `join o in j.owner`, `left join b in j.backup` and `join l in o.lines` need no `on`: the relation says how the rows are joined, a key of several

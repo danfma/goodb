@@ -177,6 +177,145 @@ public sealed class RowLockConformanceTests
         await Assert.That(row.Steps.Count).IsEqualTo(2);
     }
 
+    // 435: the row of the query is locked, and the rows that its 'any' looks at are not.
+    [Test]
+    public async Task The_rows_that_any_looks_at_are_not_locked()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        var read = await ListAsync(first.ChoreWithStepLocked(1));
+
+        await Assert.That(read.Select(x => x.Id)).IsEquivalentTo(Ids(1));
+        await Assert.That(await RefusalAsync(harness, x => x.StepToUpdate(1))).IsNull();
+        await Assert.That(await RefusalAsync(harness, x => x.WorkerForUpdate(1))).IsNull();
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForNoKeyUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    // What the guide says of the wait: the row of the query is read again, and its condition holds of the new values.
+    [Test]
+    public async Task After_the_wait_the_row_of_the_query_is_read_again()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreWaiting(3));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+        var waiting = ListAsync(second.ChoreWithoutStepsLocked(3));
+
+        await WaitUntilBlockedAsync(harness, waiting);
+        await first.TakeChore(3, "first");
+        await held.CommitAsync();
+
+        await Assert.That(await waiting.WaitAsync(Patience)).IsEmpty();
+    }
+
+    // And the rows of 'any' are not: a step that was added meanwhile is not seen.
+    [Test]
+    public async Task After_the_wait_a_row_that_was_added_is_not_seen_by_any()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreWaiting(3));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+        var waiting = ListAsync(second.ChoreWithoutStepsLocked(3));
+
+        await WaitUntilBlockedAsync(harness, waiting);
+        await first.WeighChore(3, 99);
+        await first.AddStep(10, 3, "iron");
+        await held.CommitAsync();
+
+        var row = (await waiting.WaitAsync(Patience)).Single();
+
+        await Assert.That(row.Weight).IsEqualTo(99);
+    }
+
+    [Test]
+    public async Task After_the_wait_a_row_that_was_deleted_is_still_seen_by_any()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await ListAsync(first.ChoreWaiting(1));
+
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var other = await second.BeginTransactionAsync();
+        var waiting = ListAsync(second.ChoreWithStepLocked(1));
+
+        await WaitUntilBlockedAsync(harness, waiting);
+        await first.WeighChore(1, 99);
+        await first.DropStep(1);
+        await first.DropStep(2);
+        await held.CommitAsync();
+
+        var row = (await waiting.WaitAsync(Patience)).Single();
+
+        await Assert.That(row.Weight).IsEqualTo(99);
+    }
+
+    // 'any' and 'all', one in another, over a list of ids, beside a 'join', a path, a page and an order.
+    [Test]
+    public async Task A_page_that_any_and_all_choose_locks_its_rows_and_their_workers()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await using var second = await harness.Factory.OpenSessionAsync();
+        await using var held = await first.BeginTransactionAsync();
+        await using var other = await second.BeginTransactionAsync();
+
+        var mine = await ListAsync(first.ChoresByTheirSteps([1, 3], "rust", 1));
+        var theirs = await ListAsync(second.ChoresByTheirSteps([1, 3], "rust", 5));
+
+        await Assert.That(mine.Select(x => x.Id)).IsEquivalentTo(Ids(1));
+        await Assert.That(mine[0].Steps.Count).IsEqualTo(2);
+        await Assert.That(theirs.Select(x => x.Id)).IsEquivalentTo(Ids(2));
+        await Assert.That(await RefusalAsync(harness, x => x.StepToUpdate(3))).IsNull();
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.WorkerForUpdate(1)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    [Test]
+    public async Task Any_of_a_view_locks_the_rows_of_the_query_alone()
+    {
+        await using var harness = await SeededAsync();
+        await using var first = await harness.Factory.OpenSessionAsync();
+        await first.AddStep(10, 3, "rust");
+        await using var held = await first.BeginTransactionAsync();
+
+        var read = await ListAsync(first.ChoresWithRustySteps());
+
+        await Assert.That(read.Select(x => x.Id)).IsEquivalentTo(Ids(3));
+        await Assert.That(await RefusalAsync(harness, x => x.StepToUpdate(10))).IsNull();
+        await Assert.That(await RefusalAsync(harness, x => x.ChoreForUpdate(1))).IsNull();
+
+        await Assert
+            .That(await RefusalAsync(harness, x => x.ChoreForNoKeyUpdate(3)))
+            .IsEqualTo(LockNotAvailable);
+    }
+
+    // SQLite has no row lock, whatever the conditions of the query ask.
+    [Test]
+    public async Task SQLite_refuses_a_lock_of_a_query_that_asks_any()
+    {
+        await using var harness = await SeededAsync("sqlite");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+
+        await Assert
+            .That(async () => await ListAsync(session.ChoreWithStepLocked(1)))
+            .Throws<NotSupportedException>();
+    }
+
     [Test]
     public async Task For_share_lets_another_read_with_a_share_and_keeps_writers_out()
     {

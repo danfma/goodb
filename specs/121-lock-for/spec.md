@@ -68,6 +68,21 @@ wait    := 'skip' 'locked' | 'nowait'
 - **FR-021**: `tooling/convert-annotations` writes each as the one with the same lock in SQL: `for update` is `to delete`. Whoever
   only updates the row can then write `to update`, by hand: the tool does not know.
 
+## Rows chosen by other rows (#435)
+
+A queue and a «find and lock» often choose their rows by those of another table. `any` there was `ORM491`, by a rule that is
+about the rows that are read: one row of a table no longer answers for an aggregate. In a `where` it is an `EXISTS`, and the
+rows of the query stay those of their tables.
+
+- **FR-030**: `any` and `all`, and their `!`, may stand in the `where` of a query that locks, over an entity or a collection,
+  one in another. A list parameter is no source of a query (`ORM140`), so it is read by `in` inside them. The SQL is that
+  of a query without a lock, and `FOR … OF` names only the rows that have a `lock`.
+- **FR-031**: Refused as before (`ORM491`): `count`, `sum`, `average`, `min` and `max`, also inside an `any`; `any` and
+  `all` anywhere but a `where`, a `let` that a `where` reads included. PostgreSQL takes `count` and `max` in a query of the
+  `WHERE` as it takes `EXISTS`; they stay refused, as the issue asks for `any` and `all` alone.
+- **FR-032**: The guide says what the two connections of the tests show: the rows that `any` looks at are not locked, and
+  after a wait PostgreSQL reads the row of the query again and not those rows.
+
 ## Diagnostics
 
 No new code. `ORM490` is a clause that is not well formed, and `ORM493` a row that cannot be locked.
