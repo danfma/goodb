@@ -56,7 +56,7 @@ wait    := 'skip' 'locked' | 'nowait'
 ## What does not change
 
 - **FR-010**: What needs a transaction, what SQLite refuses, and what cannot lock: 059 FR-006 to FR-015. `ORM491` is told of a view
-  that a path leads to, as of one that an alias names.
+  that a path leads to, as of one that an alias names. FR-030 changes 059 FR-012 for the `any` and `all` of a `where`.
 - **FR-011**: With policies, each row that is locked has to pass those of `select` and `update` (069), one that a path names too.
 - **FR-012**: `update … take … skip locked` (088) stays as it is.
 

@@ -93,6 +93,7 @@ public sealed class RowLockEmitTests
     public async Task A_lock_leaves_the_EXISTS_of_the_where_as_it_is(string body)
     {
         var plain = StatementOf(Generated($"from a in Article {body} select a"));
+
         var locked = StatementOf(
             Generated($"from a in Article {body} lock a to update skip locked select a")
         );

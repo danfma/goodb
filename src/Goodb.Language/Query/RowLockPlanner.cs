@@ -47,16 +47,13 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context, Q
         var aggregate = query
             .Body.WrittenInLoop.SelectMany(x => x.DescendantsAndSelf())
             .OfType<AggregateCallExpression>()
-            .FirstOrDefault(x => scope.IsRowAggregate(x) && !AsksOtherRows(x));
+            .FirstOrDefault(x =>
+                scope.IsRowAggregate(x) && !RowLockRefusals.AsksOtherRows(x, query.Body.Clauses)
+            );
 
         if (aggregate is not null)
         {
-            Refuse(
-                aggregate.Location,
-                IsOfWhere(aggregate)
-                    ? $"it has '{aggregate.Name}' in its 'where', where only 'any' and 'all' may ask about other rows"
-                    : $"it has the aggregate '{aggregate.Name}'"
-            );
+            Refuse(aggregate.Location, ProblemOf(aggregate));
         }
 
         foreach (var refusal in RowLockRefusals.Of(query.Body.Clauses))
@@ -209,17 +206,6 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context, Q
         return null;
     }
 
-    // 'any' and 'all' of a condition are an EXISTS, which leaves the rows of the query those of its tables.
-    private bool AsksOtherRows(AggregateCallExpression call) =>
-        call.Kind is AggregateKind.Any or AggregateKind.All && IsOfWhere(call);
-
-    private bool IsOfWhere(AggregateCallExpression aggregate) =>
-        query
-            .Body.Clauses.OfType<WhereClause>()
-            .SelectMany(x => x.Expressions)
-            .SelectMany(x => x.DescendantsAndSelf())
-            .Any(x => ReferenceEquals(x, aggregate));
-
     private void Refuse(LocationInfo location, string problem) =>
         context.Report(DiagnosticDescriptors.QueryCannotLock, location, problem);
 
@@ -245,6 +231,18 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context, Q
         }
 
         return [.. locks];
+    }
+
+    private string ProblemOf(AggregateCallExpression aggregate)
+    {
+        if (RowLockRefusals.IsOfWhere(aggregate, query.Body.Clauses))
+        {
+            return $"it has '{aggregate.Name}' in its 'where', where only 'any' and 'all' may ask about other rows";
+        }
+
+        return aggregate.Kind is AggregateKind.Any or AggregateKind.All
+            ? $"it has the aggregate '{aggregate.Name}', which is taken only where it is written in a 'where'"
+            : $"it has the aggregate '{aggregate.Name}'";
     }
 
     private static string? ProblemOf(string name, ReferenceModel? reference, CatalogEntity owner) =>

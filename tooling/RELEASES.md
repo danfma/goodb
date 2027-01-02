@@ -172,7 +172,7 @@
 - The codes are the same, and what is refused too. `x.tags = ["a"]` in a mutation is still `ORM001`, and tells to declare a parameter and to assign it.
   In a data statement of a `.goml` file, which takes no parameter, it tells to write one value in each `update`, or a `sql` block.
 - `m.name == m.nick ?? other` is `ORM065`, which says that `==` is read before `??` and writes `m.name == (m.nick ?? other)`.
-- `ORM491` for `any(…)` in the `where` of a query that locks says that there is a query in its `where`, in place of an aggregate.
+- `ORM491` for an aggregate in the `where` of a query that locks, as `count(…)`, says that it stands in the `where`.
 
 ### Language — what a condition has shown to be there is read as there (#423)
 
