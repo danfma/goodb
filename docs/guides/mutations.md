@@ -267,6 +267,42 @@ may be missing it is not compared or searched for (`==`, `<`, `in`, `like`, `con
 [where a condition asks first](queries.md#where-a-condition-asks-first), as in `owner is not null && r.owner == owner`. A filter of a query is left out without a value with
 [`when`](queries.md#optional-filters).
 
+### What The `where` Of An `update` Has Shown
+
+A row that is written has passed the `where`. So what that shows with `is not null`, alone or joined by `&&`, is there in the `set` and
+in the `returning`, and goes to a required member without a `??`:
+
+<!-- example:goql
+entity Order {
+  id: Int @primary;
+  total: Decimal;
+  label: String;
+  nick: String?;
+}
+-->
+```goql
+mutation lower_total(id: Int, by: Decimal?) {
+  update Order o where o.id <= id && by is not null && o.total < by
+  set { o.total = by }
+  returning o.id
+}
+
+mutation take_nick() {
+  update Order o where o.nick is not null
+  set { o.label = o.nick; o.nick = null }
+  returning { o.id; o.nick }
+}
+```
+
+- A **parameter** is there in both. `where o.id == id && by is not null` is taken where the `set` alone reads `by`; `where by is not null` alone,
+  which chooses no row, is still `ORM071`.
+- A **member** of the row, or a reference, is there in the values of the `set`, which read the row as it was. In the `returning` it is there
+  only if the `set` does not write it, nor a column that it shares: `o.nick` above is `string?`, and would be `string` without `o.nick = null`.
+- Nothing under `||` or `!` counts, nor another comparison, as `o.nick != ""`.
+- It is so of an `update … take` and of one that a `with` holds, and not of a `delete`, of `update … matched by`, or of an item that is added to or
+  taken from a collection. `returning o` gives the entity, whose members keep their types.
+- A trigger of yours that takes the value away again is not seen, and the read then fails. Return the member from a query there.
+
 ## Values The Schema Fills
 
 <!-- example:name order_entity -->

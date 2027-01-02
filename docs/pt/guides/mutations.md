@@ -246,6 +246,42 @@ Os dois ramos `null` são recusados, e um membro obrigatório recusa um valor de
 
 Um parâmetro `Type?` é usado como um membro opcional: à esquerda de `??`, em aritmética e texto, em um valor selecionado, como argumento de uma [função](advanced-units.md#funções-do-banco-de-dados) que aceita um valor ausente e em `is null` e `is not null`. Enquanto ele puder estar ausente, não é comparado nem pesquisado (`==`, `<`, `in`, `like`, `contains`, a chave de `map[key]`), não é uma condição por si só, e `skip` e `take` não o aceitam (`ORM065`). Ele é lido como presente [onde uma condição pergunta antes](queries.md#onde-uma-condição-pergunta-antes), como em `owner is not null && r.owner == owner`. Um filtro de uma query é deixado de fora quando não há valor com [`when`](queries.md#filtros-opcionais).
 
+### O que o `where` de um `update` mostrou
+
+Uma linha que é gravada passou pelo `where`. Então o que ele mostra com `is not null`, sozinho ou unido por `&&`, está lá no `set` e
+no `returning`, e vai para um membro obrigatório sem um `??`:
+
+<!-- example:goql
+entity Order {
+  id: Int @primary;
+  total: Decimal;
+  label: String;
+  nick: String?;
+}
+-->
+```goql
+mutation lower_total(id: Int, by: Decimal?) {
+  update Order o where o.id <= id && by is not null && o.total < by
+  set { o.total = by }
+  returning o.id
+}
+
+mutation take_nick() {
+  update Order o where o.nick is not null
+  set { o.label = o.nick; o.nick = null }
+  returning { o.id; o.nick }
+}
+```
+
+- Um **parâmetro** está lá nos dois. `where o.id == id && by is not null` é aceito onde só o `set` lê `by`; `where by is not null` sozinho,
+  que não escolhe nenhuma linha, continua sendo `ORM071`.
+- Um **membro** da linha, ou uma referência, está lá nos valores do `set`, que leem a linha como ela era. No `returning` ele está lá só se
+  o `set` não o grava, nem uma coluna que ele compartilha: `o.nick` acima é `string?`, e seria `string` sem `o.nick = null`.
+- Nada sob `||` ou `!` conta, nem outra comparação, como `o.nick != ""`.
+- Vale para um `update … take` e para um que um `with` guarda, e não para um `delete`, para `update … matched by` nem para um item que é posto em uma
+  coleção ou tirado dela. `returning o` dá a entidade, cujos membros mantêm os tipos.
+- Um trigger seu que tira o valor de novo não é visto, e a leitura então falha. Nesse caso, leia o membro em uma query.
+
 ## Valores que o schema preenche
 
 <!-- example:name order_entity -->

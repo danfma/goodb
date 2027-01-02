@@ -3411,6 +3411,9 @@ create entity Entry {
 }
 create entity Keyed { id: Int @primary; codes: Map<Uuid, String>; times: Map<DateTime, String> }
 create entity Mark { id: Int @primary; entry: Entry; size: Int }
+create entity Ticket { id: Int @primary; total: Decimal; label: String; nick: String?; size: Int?; entry: Entry? }
+create entity Shift { tenant: Int; at: Time; id: Int; rules { primary(tenant, at, id) } }
+create entity Assignment { id: Int @primary; tenant: Int; at: Time; shift: Shift by (tenant shared, at shared, id) }
 
 create module present_keys
 

@@ -197,7 +197,7 @@ public sealed class IndexedMemberTests
     }
 
     [Test]
-    public async Task Two_that_say_the_same_are_one_index()
+    public async Task Two_that_say_the_same_are_one_too_many()
     {
         const string inherited =
             "module shop\n"
@@ -207,11 +207,9 @@ public sealed class IndexedMemberTests
 
         foreach (var schema in new[] { WithRules("index(doubled); index(doubled);"), inherited })
         {
-            await Assert.That(Filled.Diagnostics(schema)).IsEmpty();
-
             await Assert
-                .That(Filled.Generated(schema, "").Split("sale_doubled_idx\\\" ON").Length)
-                .IsLessThanOrEqualTo(3);
+                .That(Filled.Diagnostics(schema).Single())
+                .StartsWith("ORM107 ", StringComparison.Ordinal);
         }
     }
 

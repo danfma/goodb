@@ -107,7 +107,6 @@ public sealed class IndexAuthoringConformanceTests
 
     // Declarations that say the same are one index, named or not: it is written and removed once.
     [Test]
-    [Arguments("@index @index")]
     [Arguments("@index @index(name: \"sale_at_idx\")")]
     public async Task Create_writes_one_line_for_the_declarations_of_one_index(string twice)
     {

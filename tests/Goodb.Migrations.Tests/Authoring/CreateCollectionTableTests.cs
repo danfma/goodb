@@ -136,7 +136,8 @@ public class CreateCollectionTableTests
                 "`declare { alter entity Item { drop titles }; create @table(\"titles\") entity Title { … } } run {}`"
             )
             .And.Contains("'A Collection That Becomes An Entity'")
-            .And.DoesNotContain("takes the name of the table");
+            .And.DoesNotContain("takes the name of the table")
+            .And.DoesNotContain("lacks the foreign key");
 
         // What it says leaves nothing to write.
         string[] written =
@@ -147,6 +148,34 @@ public class CreateCollectionTableTests
         ];
 
         await Assert.That(Created(written, project)).IsEqualTo("");
+    }
+
+    // #473: the table of a collection refers to its owner alone, so a tenant that is a reference needs a key of its own.
+    [Test]
+    public async Task The_foreign_keys_that_the_table_lacks_are_told_with_their_SQL()
+    {
+        const string shop = "entity Shop { id: Uuid @primary }";
+        const string order = "entity Order { shop: Shop; id: Int; ";
+        const string key = "rules { primary(shop, id) } }";
+
+        var before =
+            $"create module m; create {shop}; create {order} lines: List<String>(table: \"order_line\"); {key}";
+
+        var text = Created(
+            [before],
+            $"module m; {shop} {order} {key} @table(\"order_line\") entity Line {{ shop: Shop @column(\"order_shop_id\"); "
+                + "order: Order by (shop shared, id) @when_deleted(delete); position: Int; value: String; "
+                + "rules { primary(shop, order, position) } }"
+        );
+
+        await Assert
+            .That(text)
+            .Contains("lacks the foreign key \"order_line_order_shop_id_fkey\"")
+            .And.Contains(
+                "`run { postgres::sql { ALTER TABLE \"m\".\"order_line\" ADD CONSTRAINT \"order_line_order_shop_id_fkey\" "
+                    + "FOREIGN KEY (\"order_shop_id\") REFERENCES \"m\".\"shop\" (\"id\"); } }`"
+            )
+            .And.DoesNotContain("order_line_order_shop_id_order_id_fkey");
     }
 
     // #417: a collection that only changes its table did not leave, so to drop it is no advice, and it has no 'todo'.

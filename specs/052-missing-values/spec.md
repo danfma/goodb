@@ -43,7 +43,29 @@ As an optional member: under `??`, in arithmetic and text, in a selected value, 
 whose parameter takes a missing value (a nullable result of which may then be missing because of it). It is refused
 (`ORM065`) wherever it would be compared or searched for while it may be missing: `==`, `<`, …, `in`, `like`, `Contains`, `StartsWith`, `EndsWith`, a condition of its own, `skip`,
 `take`, or the key of an item of a map (`p.titles[key]`, 047). A `??` gives the value back its use, and `p is null` / `p is not null` asks, as of a member.
-A condition does not narrow the value: `(p is null ? 0 : p) > 1` is refused, and `(p ?? 0) > 1` is how it is written.
+A condition did not narrow the value here; since #423 it does, as the next section says.
+
+## What a condition has shown (#423)
+
+What a condition has shown to be there is read as there: a parameter on the right of `p is not null && …` and `p is null || …`, and in the value
+of a `? :` that the same test leaves it in. Outside of that part it may be missing as before.
+
+### In the `set` and the `returning` of an `update` (#472)
+
+A row that is written passed the `where`, so what that shows is there in the two other parts of the statement.
+
+- **What shows it**: `is not null` at the top of the `where`, or joined there by `&&`, through parentheses. Nothing under an `||` or a `!`, and
+  nothing beside a `when`. It is narrower than what a condition shows within itself.
+- **A parameter** is there in both parts. Its `is not null` reads no member, and is taken where the `set` reads it and another condition of the
+  `where` reads the row. Without that one the statement would write every row, and it stays `ORM071`.
+- **A member or a reference of the row** is there in the `set`, whose values read the row as it was. It is there in the `returning` only where the
+  `set` writes neither it nor a column that it shares with what is written.
+- The C# type of what `returning` gives has then no `?`, and `returning one o.nick` is taken, as its `null` says only that there was no row. `returning o`
+  is the entity, as before.
+- A bounded `update` and one that a `with` holds follow the rule: PostgreSQL locks the rows that it chose and looks at the condition again.
+  `delete`, `matched by` with either `else`, an insert from a list, and the items of `+=` and `-=` over a collection stay as they were.
+- The SQL of a statement that was built before does not change, and a `??` over what is shown is still taken. No new code: what is not shown
+  is `ORM065`.
 
 ## The shared parts of a key
 

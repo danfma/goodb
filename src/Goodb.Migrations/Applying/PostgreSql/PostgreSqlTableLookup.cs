@@ -71,10 +71,13 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND p.polpermissive";
 
-    private static readonly string Policy = PolicyNamed(PolicyCatalog.EveryCommand);
+    // One without the comment that is for a role alone is another policy, which no comment makes the one of the schema.
+    private static readonly string Policy =
+        $"{PolicyNamed(PolicyCatalog.EveryCommand)} AND (0 = ANY (p.polroles) "
+        + $"OR starts_with({PolicyCatalog.Comment}, '{PostgreSqlRenderer.PolicyCommentStart}'))";
 
     private static readonly string RolePolicy =
-        $"{PolicyNamed("$6::text")} AND {PolicyCatalog.IsFor("$5")}";
+        $"{PolicyNamed("$5::text")} AND {PolicyCatalog.IsFor("$4")}";
 
     private readonly PostgreSqlComputedColumnLookup _computed = new(session);
 
@@ -272,44 +275,62 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
 
     // A policy of another condition, or that Goodb did not write, is not that of the schema; nor is one of a role that
     // is for other roles (065).
-    private async ValueTask<IReadOnlyList<string>> PolicyLackingAsync(
+    private async ValueTask<IReadOnlyList<LackingPolicy>> PolicyLackingAsync(
         LookedTable table,
         PhysicalTable expected,
         CancellationToken cancellationToken
     )
     {
-        var lacking = new List<string>();
+        var lacking = new List<LackingPolicy>();
 
         foreach (var policy in expected.Declared.Policies)
         {
-            var names = new[]
-            {
-                table.Schema,
-                table.Name,
-                policy.Name,
-                PostgreSqlRenderer.PolicyComment(policy),
-            };
+            var found = await CommentsOfAsync(table, policy, cancellationToken)
+                .ConfigureAwait(false);
 
-            var found = policy.IsOfRoles
-                ? await FoundAsync(
-                        RolePolicy,
-                        [
-                            .. names,
-                            TextList.OfInner(policy.Roles.Select(x => x.Value)),
-                            PolicyCatalog.CommandOf(policy.Commands()),
-                        ],
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false)
-                : await FoundAsync(Policy, names, cancellationToken).ConfigureAwait(false);
-
-            if (found.Count == 0)
+            if (found.Contains(PostgreSqlRenderer.PolicyComment(policy)))
             {
-                lacking.Add(policy.Name);
+                continue;
             }
+
+            // A comment of Goodb with another condition says that the policy is another one.
+            var lacksCommentAlone = found.Any(x =>
+                !x.StartsWith(PostgreSqlRenderer.PolicyCommentStart, StringComparison.Ordinal)
+            );
+
+            lacking.Add(
+                new LackingPolicy(policy.Name)
+                {
+                    CommentToWrite = lacksCommentAlone
+                        ? PostgreSqlRenderer.Instance.CommentOnPolicy(expected.Table, policy)
+                        : null,
+                }
+            );
         }
 
         return lacking;
+    }
+
+    // The comment of the policy of that name, empty where it has none, if it is permissive and for the same command and roles.
+    private ValueTask<IReadOnlyList<string>> CommentsOfAsync(
+        LookedTable table,
+        PolicyDef policy,
+        CancellationToken cancellationToken
+    )
+    {
+        var names = new[] { table.Schema, table.Name, policy.Name };
+
+        return policy.IsOfRoles
+            ? FoundAsync(
+                RolePolicy,
+                [
+                    .. names,
+                    TextList.OfInner(policy.Roles.Select(x => x.Value)),
+                    PolicyCatalog.CommandOf(policy.Commands()),
+                ],
+                cancellationToken
+            )
+            : FoundAsync(Policy, names, cancellationToken);
     }
 
     // One with the name of a policy of the schema is that policy, or keeps it from being there.
@@ -337,11 +358,11 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
     }
 
     private static string PolicyNamed(string command) =>
-        "SELECT p.polname::text FROM pg_catalog.pg_policy p "
+        $"SELECT coalesce({PolicyCatalog.Comment}, '') FROM pg_catalog.pg_policy p "
         + "JOIN pg_catalog.pg_class c ON c.oid = p.polrelid "
         + OfTable
         + "AND p.polname = $3::name AND c.relrowsecurity "
-        + $"AND {PolicyCatalog.IsWritten("$4", command)}";
+        + $"AND {PolicyCatalog.IsShaped(command)}";
 
     private ValueTask<IReadOnlyList<string>> FoundAsync(
         string sql,

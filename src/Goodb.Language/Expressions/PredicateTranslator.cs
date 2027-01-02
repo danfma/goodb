@@ -861,6 +861,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             Absence =
                 value.CanBeNull ? fallback.Absence
+                : value.Absence.IsShownByFilter && fallback.IsWrittenAsOptional
+                    ? Absence.ShownByFilter
                 : value.Absence.IsShownNotToBe ? Absence.Shown
                 : Absence.None,
             Converted = Operand.CSharpOfEither(value, fallback, type),

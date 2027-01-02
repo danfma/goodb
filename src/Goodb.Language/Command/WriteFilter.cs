@@ -45,6 +45,7 @@ internal static class WriteFilter
             : null;
 
         scope.WriteQueries = queries;
+        var readBySet = FilterPresence.ReadByTheSet(command);
 
         foreach (var clause in command.Filters)
         {
@@ -74,7 +75,7 @@ internal static class WriteFilter
             // A condition that is wrong already is reported for what is wrong with it.
             if (scope.Errors == errorsBefore)
             {
-                RowConditions.Require(clause, scope);
+                RowConditions.Require(clause, scope, readBySet: readBySet);
             }
         }
 

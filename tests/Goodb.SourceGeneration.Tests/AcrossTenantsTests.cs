@@ -258,7 +258,14 @@ public sealed class AcrossTenantsTests
     )]
     [Arguments(
         "@unique",
-        "add 'tenant_id' to a 'unique(slug, …)' in 'rules', or 'across_tenants: true' if it is meant for all tenants"
+        "write 'unique(tenant_id, slug)' in 'rules' in place of '@unique', or 'unique(slug, across_tenants: true)' if it is "
+            + "meant for all tenants"
+    )]
+    // What the annotation says besides is not lost on the way.
+    [Arguments(
+        "@unique(name: \"one_slug\")",
+        "write 'unique(tenant_id, slug, name: \"one_slug\")' in 'rules' in place of '@unique', or "
+            + "'unique(slug, across_tenants: true, name: \"one_slug\")' if it is meant for all tenants"
     )]
     public async Task The_warning_shows_both_ways(string rule, string said)
     {
@@ -284,8 +291,8 @@ public sealed class AcrossTenantsTests
             await Assert
                 .That(Run(schema).Diagnostics.Single().GetMessage(Invariant))
                 .EndsWith(
-                    "take '@unique' off the scalar 'Note'; then, in each entity, add 'tenant_id' to a 'unique(note, …)' in "
-                        + "'rules', or 'across_tenants: true' if it is meant for all tenants"
+                    "take '@unique' off the scalar 'Note'; then, in each entity, write 'unique(tenant_id, note)' in 'rules', "
+                        + "or 'unique(note, across_tenants: true)' if it is meant for all tenants"
                 );
         }
 

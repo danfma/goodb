@@ -151,7 +151,7 @@ internal sealed class SharedPartComparisons(UnitScope scope)
     // is how a key of another tenant is refused. A member of a record (055) is written as an expression.
     private SqlBind? KnownValue(SharedPartClaim claim, SqlValue? given, StoredRow? stored) =>
         given is not null
-            ? scope.ParameterOf(given) is { } index
+            ? scope.ParameterOf(given) is { } index && !MayBeMissing(scope.Binds[index - 1])
                 ? scope.Binds[index - 1]
                 : null
             : stored
@@ -160,17 +160,15 @@ internal sealed class SharedPartComparisons(UnitScope scope)
                 .FirstOrDefault(x => ComparesAsInCSharp(claim, x));
 
     // Whether a row that the database finds equal to the value holds what C# finds equal to it.
-    private bool ComparesAsInCSharp(SharedPartClaim claim, SqlBind value)
-    {
-        // A NULL finds no row, which is not another tenant.
-        var mayBeNull =
-            value.Input is BindingInput { MayBeMissing: true }
-            || value.Input is BindingInput { Part: null } binding
-                && scope.Unit.Bindings[binding.Name] is { IsNullable: true };
+    // The conflict key gives its columns without comparing them, so the type of the column is asked here too.
+    private bool ComparesAsInCSharp(SharedPartClaim claim, SqlBind value) =>
+        value.Type == claim.Type && !claim.Stored.MayEqualAnotherText && !MayBeMissing(value);
 
-        // The conflict key gives its columns without comparing them, so the type of the column is asked here too.
-        return value.Type == claim.Type && !claim.Stored.MayEqualAnotherText && !mayBeNull;
-    }
+    // A NULL finds no row, and when the 'where' shows a parameter a missing one writes no row either (#472).
+    private bool MayBeMissing(SqlBind value) =>
+        value.Input is ParameterInput { MayBeMissing: true } or BindingInput { MayBeMissing: true }
+        || value.Input is BindingInput { Part: null } binding
+            && scope.Unit.Bindings[binding.Name] is { IsNullable: true };
 
     private void LeaveToCSharp(SharedPartClaim claim, SqlInput input, SqlBind held) =>
         _checks.Add(

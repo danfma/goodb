@@ -10,13 +10,15 @@ internal sealed record Absence
         bool isPossible,
         string? parameter,
         bool isWritten = false,
-        bool isShownNotToBe = false
+        bool isShownNotToBe = false,
+        bool isShownByFilter = false
     )
     {
         IsPossible = isPossible;
         Parameter = parameter;
         IsWritten = isWritten;
         IsShownNotToBe = isShownNotToBe;
+        IsShownByFilter = isShownByFilter;
     }
 
     /// <summary>That of a value that is always there.</summary>
@@ -30,6 +32,12 @@ internal sealed record Absence
 
     /// <summary>That of a parameter that may be missing, where a condition has shown that it is there (#423).</summary>
     public static Absence Shown { get; } = new(false, null, isShownNotToBe: true);
+
+    /// <summary>
+    /// That of a value of an <c>update</c> that may be missing, where the <c>where</c> has shown that it is there (#472).
+    /// </summary>
+    public static Absence ShownByFilter { get; } =
+        new(false, null, isShownNotToBe: true, isShownByFilter: true);
 
     /// <summary>Whether the value may be NULL.</summary>
     public bool IsPossible { get; }
@@ -47,6 +55,12 @@ internal sealed record Absence
     /// </summary>
     public bool IsShownNotToBe { get; }
 
+    /// <summary>
+    /// Whether it is the <c>where</c> of the statement that has shown it. What is computed of the value is then written as
+    /// where it may be missing, so that the SQL is the same with that condition and without.
+    /// </summary>
+    public bool IsShownByFilter { get; }
+
     /// <summary>That of a value that a row may not have, where <paramref name="isPossible"/>.</summary>
     public static Absence If(bool isPossible) => isPossible ? Possible : None;
 
@@ -59,6 +73,7 @@ internal sealed record Absence
             left.IsPossible || right.IsPossible,
             left.Parameter ?? right.Parameter,
             left.IsWritten || right.IsWritten,
-            left.IsShownNotToBe || right.IsShownNotToBe
+            left.IsShownNotToBe || right.IsShownNotToBe,
+            left.IsShownByFilter || right.IsShownByFilter
         );
 }

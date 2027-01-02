@@ -183,7 +183,12 @@ internal sealed class ReturnedMembers
             Names = names,
         };
 
-        return (new UnitScope(unit, diagnostics), called);
+        var scope = new UnitScope(unit, diagnostics)
+        {
+            Filtered = FilterPresence.AfterTheWrite(_command, _root, _entities, _convention),
+        };
+
+        return (scope, called);
     }
 
     private NameExpression ValueOf(SelectedMember member) =>
@@ -255,7 +260,10 @@ internal sealed class ReturnedMembers
 
         var mayBeMissing = Of(command, root, module, entities, convention) is { } ofReference
             ? ofReference.Alone() is { CanBeNull: true }
-            : root.Model.Properties.Any(x => x.Name == member.Name && x.IsNullable);
+            : root.Model.Properties.Any(x => x.Name == member.Name && x.IsNullable)
+                && !FilterPresence
+                    .AfterTheWrite(command, root, entities, convention)
+                    .Members.Contains(member.Name);
 
         return mayBeMissing ? member : null;
     }

@@ -48,7 +48,13 @@ internal sealed record BoundValue(
             return command.ReturnsRowList || returning.Kind != ReturningKind.Scalar ? null
                 : ReturnedMembers.Of(command, root, module, entities, convention) is { } members
                     ? OfReference(members)
-                : OfMember(root, returning.Members[0].Name);
+                : OfMember(
+                    root,
+                    FilterPresence
+                        .AfterTheWrite(command, root, entities, convention)
+                        .Marked(returning)
+                        .Members[0]
+                );
         }
 
         if (command.Kind != CommandKind.Insert || command.Conflict is { IsFromUpdate: true })
@@ -127,14 +133,14 @@ internal sealed record BoundValue(
         };
     }
 
-    private static BoundValue OfMember(CatalogEntity root, string name)
+    private static BoundValue OfMember(CatalogEntity root, SelectedMember returned)
     {
-        var member = root.Model.Properties.First(x => x.Name == name);
+        var member = root.Model.Properties.First(x => x.Name == returned.Name);
 
         return new BoundValue(
             member.DslType,
             member.TypeName,
-            member.IsNullable,
+            member.IsNullable && !returned.IsPresent,
             KeyOf: null,
             IsRowCount: false
         )

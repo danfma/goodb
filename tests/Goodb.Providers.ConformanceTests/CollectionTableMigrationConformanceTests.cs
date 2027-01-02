@@ -1,5 +1,6 @@
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Recording;
 using Goodb.Migrations.Status;
 using TUnit.Assertions;
@@ -12,6 +13,24 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>048: the tables of collections through migrations, on PostgreSQL, over rows that stay.</summary>
 public sealed class CollectionTableMigrationConformanceTests
 {
+    private const string OwnerOfAShop = """
+        create module app
+
+        create entity Shop { id: Int @primary }
+
+        create entity Order {
+          shop: Shop
+          id: Int
+          lines: List<String>(table: "order_line")
+
+          rules { primary(shop, id) }
+        }
+        """;
+
+    private const string RunOfTheKey =
+        "postgres::sql { ALTER TABLE app.order_line ADD CONSTRAINT order_line_order_shop_id_fkey "
+        + "FOREIGN KEY (order_shop_id) REFERENCES app.shop (id); }";
+
     private const string Shop = """
         create module shop
         create entity Product {
@@ -197,6 +216,108 @@ public sealed class CollectionTableMigrationConformanceTests
             );
 
         await Assert.That(seen).Contains($"rows {rowsRead}\n");
+    }
+
+    // #473: the table of a collection refers to its owner alone, so a reference as the tenant needs a key that nothing makes.
+    [Test]
+    [Arguments("", false)]
+    [Arguments(RunOfTheKey, true)]
+    public async Task A_reference_as_the_tenant_of_the_entity_needs_its_foreign_key_in_the_run(
+        string run,
+        bool isWhole
+    )
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var applier = new MigrationApplier(database.DataSource, "1");
+        await applier.ApplyAsync(Directory(OwnerOfAShop));
+
+        await database.ExecuteAsync(
+            """
+            INSERT INTO app.shop (id) VALUES (1);
+            INSERT INTO app."order" (shop_id, id) VALUES (1, 7);
+            INSERT INTO app.order_line (order_shop_id, order_id, position, value) VALUES (1, 7, 0, 'a');
+            """
+        );
+
+        var directory = Directory(OwnerOfAShop, LineAsEntity(run));
+        var report = await applier.ApplyAsync(directory, allowDestructive: true);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(report.Notes.Any(x => x.Contains("order_line_order_shop_id_fkey")))
+            .IsEqualTo(!isWhole);
+
+        var status = await new MigrationStatusReader(
+            directory.Directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
+
+        await Assert
+            .That(status.Standing)
+            .IsEqualTo(isWhole ? Standing.UpToDate : Standing.Diverged);
+
+        await Assert
+            .That(status.Divergences.Select(x => x.Code))
+            .IsEquivalentTo(!isWhole ? ["ORM645"] : Array.Empty<string>());
+
+        await Assert
+            .That(await database.RowsAsync("SELECT value FROM app.order_line"))
+            .IsEquivalentTo(["a"]);
+    }
+
+    // SQLite adds no foreign key to a table, so the 'run' writes the table again there.
+    [Test]
+    public async Task On_SQLite_the_run_writes_the_table_again_with_the_foreign_key()
+    {
+        const string again = """
+            sqlite::sql {
+              CREATE TABLE "order_line_new" (
+                "order_shop_id" INTEGER NOT NULL,
+                "order_id" INTEGER NOT NULL,
+                "position" INTEGER NOT NULL,
+                "value" TEXT NOT NULL,
+                PRIMARY KEY ("order_shop_id", "order_id", "position"),
+                FOREIGN KEY ("order_shop_id") REFERENCES "app.shop" ("id"),
+                FOREIGN KEY ("order_shop_id", "order_id") REFERENCES "app.order" ("shop_id", "id") ON DELETE CASCADE
+              );
+              INSERT INTO "order_line_new" SELECT "order_shop_id", "order_id", "position", "value" FROM "order_line";
+              DROP TABLE "order_line";
+              ALTER TABLE "order_line_new" RENAME TO "order_line";
+            }
+            """;
+
+        foreach (
+            var (run, standing) in new[] { ("", Standing.Diverged), (again, Standing.UpToDate) }
+        )
+        {
+            await using var database = SqliteAppliedDatabase.Create();
+            await database.ApplyAsync(SqliteDirectory(OwnerOfAShop));
+
+            await database.ExecuteAsync(
+                """
+                INSERT INTO "app.shop" (id) VALUES (1);
+                INSERT INTO "app.order" (shop_id, id) VALUES (1, 7);
+                INSERT INTO "order_line" (order_shop_id, order_id, position, value) VALUES (1, 7, 0, 'a');
+                """
+            );
+
+            var directory = SqliteDirectory(OwnerOfAShop, LineAsEntity(run));
+            var report = await database.ApplyAsync(directory);
+
+            await Assert.That(report.Refusal?.Message).IsNull();
+
+            var status = await new MigrationStatusReader(
+                directory.Directory,
+                SqliteMigrationDatabase.Instance
+            ).ReadAsync(database.DataSource, project: null);
+
+            await Assert.That(status.Standing).IsEqualTo(standing);
+
+            await Assert
+                .That(await database.RowsAsync("SELECT value FROM \"order_line\""))
+                .IsEquivalentTo(["a"]);
+        }
     }
 
     [Test]
@@ -507,4 +628,22 @@ public sealed class CollectionTableMigrationConformanceTests
 
         return database;
     }
+
+    private static string LineAsEntity(string run) =>
+        $$"""
+            module app
+
+            declare {
+              alter entity Order { drop lines }
+
+              create @table("order_line") entity Line {
+                shop: Shop @column("order_shop_id")
+                order: Order by (shop shared, id) @when_deleted(delete)
+                position: Int
+                value: String
+
+                rules { primary(shop, order, position) }
+              }
+            } run { {{run}} }
+            """;
 }

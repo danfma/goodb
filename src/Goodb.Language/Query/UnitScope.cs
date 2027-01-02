@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
@@ -42,6 +43,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     // The number of the parameter of each value. Uses of the same value share it, so that equal expressions are the
     // same SQL: a database takes a key of a distinct result only when it is written as what is selected.
     private readonly Dictionary<(SqlInput Input, GoodbType Type, bool IsList), int> _numbers = [];
+
+    private FilterPresence _filtered = FilterPresence.Nothing;
 
     private VisibleNames _names = unit.WithoutFrom
         ? VisibleNames.Empty
@@ -112,6 +115,12 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     {
         get => _names.Shown;
         set => _names = _names with { Shown = value };
+    }
+
+    /// <summary>What the <c>where</c> of the command has shown to be there, where the scope is of what comes after it alone (#472).</summary>
+    public FilterPresence Filtered
+    {
+        init => _filtered = value;
     }
 
     public List<SqlJoin> Joins { get; set; } = [];
@@ -693,7 +702,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         {
             SayMembers(name.Segments, held.Declarations);
 
-            return Read(held, row, name.Location);
+            return AsShownByFilter(name, row, held.Hops.Count, Read(held, row, name.Location));
         }
 
         var path = NavigationPath.Resolve(
@@ -717,7 +726,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return null;
         }
 
-        return new Operand(
+        var read = new Operand(
             unit.Entities.ColumnOf(
                 path.Owner,
                 path.Member,
@@ -729,6 +738,34 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         )
         {
             Absence = Absence.If(path.Member.IsNullable || path.MayBeAbsent || row.IsOptional),
+        };
+
+        return AsShownByFilter(name, row, path.Hops.Count, read);
+    }
+
+    // A member of the row, or a part of the key that one of its references holds, where the 'where' has shown it.
+    private Operand? AsShownByFilter(NameExpression name, RowSymbol row, int hops, Operand? read)
+    {
+        if (
+            read is not { CanBeNull: true }
+            || hops > 0
+            || !row.IsRoot
+            || name.IsOfBody
+            || !_filtered.Members.Contains(name.Segments[1].Text)
+        )
+        {
+            return read;
+        }
+
+        return read with
+        {
+            Absence = Absence.ShownByFilter,
+            Key = read.Key is { } key
+                ? key with
+                {
+                    Parts = [.. key.Parts.Select(x => x with { Absence = Absence.ShownByFilter })],
+                }
+                : null,
         };
     }
 
@@ -1615,7 +1652,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         if (
             key.Unwrapped is ParameterExpression parameter
             && MayBeMissing(parameter)
-            && !IsShown(parameter.Name)
+            && !IsShownAnywhere(parameter.Name)
         )
         {
             ReportMissing(parameter.Name, key.Location);
@@ -2613,7 +2650,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         Guards = guards;
         GuardsAround = own;
         Shown = [];
-        var operand = Parameter(parameter);
+        var operand = AfterTheFilter(FilterPresence.Nothing, () => Parameter(parameter));
         Shown = shown;
         Guards = own;
         GuardsAround = around;
@@ -2626,14 +2663,31 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         Guards.Contains(parameter) || GuardsAround.Contains(parameter);
 
     // Only a 'when' is asked in C#, before the value is bound. What a condition shows is known in the SQL alone.
-    private bool IsKnownToBeThere(string parameter) => IsGuarded(parameter) || IsShown(parameter);
+    private bool IsKnownToBeThere(string parameter) =>
+        IsGuarded(parameter) || IsShownAnywhere(parameter);
+
+    /// <summary>Reads what comes after the <c>where</c> of the command, which has shown <paramref name="presence"/>.</summary>
+    public T AfterTheFilter<T>(FilterPresence presence, System.Func<T> read)
+    {
+        var around = _filtered;
+        _filtered = presence;
+        var result = read();
+        _filtered = around;
+
+        return result;
+    }
+
+    /// <summary>Whether a condition around what is read, or the <c>where</c> of the command, has shown that the parameter is there.</summary>
+    public bool IsShownAnywhere(string parameter) =>
+        IsShown(parameter) || _filtered.Parameters.Contains(parameter);
 
     private bool IsAskedForInSql(QueryParameter declared) =>
-        declared.MayBeMissing && !IsGuarded(declared.Name) && IsShown(declared.Name);
+        declared.MayBeMissing && !IsGuarded(declared.Name) && IsShownAnywhere(declared.Name);
 
     private Absence AbsenceOf(QueryParameter declared) =>
         !declared.MayBeMissing || IsGuarded(declared.Name) ? Absence.None
         : IsShown(declared.Name) ? Absence.Shown
+        : IsShownAnywhere(declared.Name) ? Absence.ShownByFilter
         : Absence.Of(declared.Name);
 
     public override bool MayBeMissing(ParameterExpression parameter) =>

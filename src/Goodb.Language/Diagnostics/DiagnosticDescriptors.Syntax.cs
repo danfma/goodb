@@ -106,6 +106,16 @@ internal static partial class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM107 — a rule of an entity that says what another one of it says (#473).</summary>
+    public static readonly DiagnosticDescriptor RepeatedRule = new(
+        id: "ORM107",
+        title: "Repeated rule",
+        messageFormat: "{0} says what the one at {1} says, and the database has one of the two; take this one away",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM108 — nothing follows an annotation.</summary>
     public static readonly DiagnosticDescriptor AnnotationWithoutDeclaration = new(
         id: "ORM108",

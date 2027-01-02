@@ -52,15 +52,19 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
 
             foreach (var policy in found.Lacking)
             {
-                lacking.Add($"{found.Table} is not held by the policy \"{policy}\" of the schema.");
+                lacking.Add(
+                    policy.CommentToWrite is { } comment
+                        ? WithoutComment(found.Table, policy.Name, comment)
+                        : $"{found.Table} is not held by the policy \"{policy.Name}\" of the schema."
+                );
 
-                if (migrations.LastOrDefault(x => x.Gives(table.Table, policy)) is { } giver)
+                if (migrations.LastOrDefault(x => x.Gives(table.Table, policy.Name)) is { } giver)
                 {
                     givers.Add(giver);
                 }
                 else
                 {
-                    scriptless.Add(WithoutScript(found.Table, policy));
+                    scriptless.Add(WithoutScript(found.Table, policy.Name));
                 }
             }
 
@@ -171,6 +175,13 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
         + "PostgreSQL joins permissive policies with OR, so each of them shows its roles rows that the policy of the "
         + "schema keeps apart, and the program refuses a role that one of them applies to: drop it, or make it "
         + "restrictive.";
+
+    // Goodb did not compare the two, and a policy that is only alike would be taken for that of the schema: so it says.
+    private static string WithoutComment(string table, string policy, string comment) =>
+        $"{table} has a policy \"{policy}\" without the comment by which Goodb knows its own, so it is not taken for the one of "
+        + "the schema, and its condition was not compared. Compare the two: pg_policies has the one of the table, in 'qual' and "
+        + "'with_check', and the script of the migration the one of the schema. Only if they hold the same rows, run "
+        + $"'{comment};'.";
 
     // The program refuses to run over such a table, so the person is told what makes it right.
     private static string Remedy(ScriptCommand script, IEnumerable<PreparedMigration> givers)

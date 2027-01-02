@@ -198,7 +198,7 @@ internal sealed class FunctionCallTranslator(
 
     private bool WritesAgain(Operand receiver, string name) =>
         MemberOf(receiver, name) is { } member
-        && site.Judged(member).WritesOfThis(receiver.CanBeNull) > 1;
+        && site.Judged(member).WritesOfThis(receiver.IsWrittenAsOptional) > 1;
 
     private void TellMemberOf(Operand receiver, string name, LocationInfo location)
     {
@@ -239,7 +239,7 @@ internal sealed class FunctionCallTranslator(
             return null;
         }
 
-        var value = judged.IsGuarded(receiver.CanBeNull)
+        var value = judged.IsGuarded(receiver.IsWrittenAsOptional)
             ? result with
             {
                 Sql = new GuardedExpr(self.Sql, result.Sql),

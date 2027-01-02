@@ -330,7 +330,8 @@ internal sealed class AssignmentTranslator(
 
         var missing =
             isNull ? "'null' is a missing value"
-            : MayBeMissing(assignment.Value) ? $"'{assignment.Value.Text}' may be missing"
+            : MayBeMissing(assignment.Value) && !scope.IsShownAnywhere(assignment.Value.Text)
+                ? $"'{assignment.Value.Text}' may be missing"
             : null;
 
         if (missing is null || !root.Model.Requires(assignment.Column))
@@ -627,7 +628,14 @@ internal sealed class AssignmentTranslator(
         {
             if (key.CarriedPart(column.Referenced) is { } part)
             {
-                Claim(reference, column, columns, input: null, part.Sql, operand.CanBeNull);
+                Claim(
+                    reference,
+                    column,
+                    columns,
+                    input: null,
+                    part.Sql,
+                    operand.IsWrittenAsOptional
+                );
             }
         }
 
@@ -831,7 +839,7 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
-        if (assignment.IsPartAssignment && !operand.CanBeNull)
+        if (assignment.IsPartAssignment && !operand.IsWrittenAsOptional)
         {
             _parts.AddPresent(assignment);
         }

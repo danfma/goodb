@@ -93,9 +93,14 @@ internal static class MutationPlanner
         Dictionary<CommandModel, TranslatedCommand> statements
     )
     {
-        PlannedCommand Step(CommandModel command, CatalogEntity root, ReturningShape? result)
+        PlannedCommand Step(CommandModel command, CatalogEntity root, ReturningShape? shape)
         {
             var translated = statements[command];
+
+            var result = shape is null
+                ? null
+                : FilterPresence.AfterTheWrite(command, root, entities, convention).Marked(shape);
+
             var ownerKey = CommandStatements.OwnerKeyOf(root, entities, convention, translated);
 
             return new PlannedCommand(
@@ -596,15 +601,20 @@ internal static class MutationPlanner
 
         return (plainAssignments, plainCollections, plainWhere, null);
 
+        // The row that is written passed the 'where' (#472).
         List<SqlAssignment>? TranslateValues() =>
-            WriteAssignments.Translate(
-                command,
-                terminal,
-                [.. command.Assignments.Where(x => TableCollectionOf(root, x) is null)],
-                scope,
-                translator,
-                nonNegative,
-                diagnostics
+            scope.AfterTheFilter(
+                FilterPresence.BeforeTheWrite(command),
+                () =>
+                    WriteAssignments.Translate(
+                        command,
+                        terminal,
+                        [.. command.Assignments.Where(x => TableCollectionOf(root, x) is null)],
+                        scope,
+                        translator,
+                        nonNegative,
+                        diagnostics
+                    )
             );
     }
 

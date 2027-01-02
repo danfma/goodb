@@ -77,7 +77,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules
 - A composite primary key may name required references, along with other members. A reference to such an entity has
   [one column for each part](references-and-collections.md#references-to-a-composite-key). A key of one reference is not supported.
 - Only `@check` and `@index` may be written twice on one declaration, and a `rules` block may have several `check`,
-  `index`, `unique` and `policy` rules.
+  `index`, `unique` and `policy` rules. One that says the same as another of the entity is an error (`ORM107`), unless a `name:` tells them apart.
 - A `query`, a `mutation` and a `group` have no annotation yet.
 
 Errors: `ORM036` an annotation where it has no meaning (one after the name of an entity or a trait included), `ORM106` an unknown one, `ORM107` a repeated one, `ORM108` one

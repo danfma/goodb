@@ -82,7 +82,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules
   entidade assim tem [uma coluna para cada parte](references-and-collections.md#referências-a-uma-chave-composta). Uma
   chave de uma única referência não é suportada.
 - Só `@check` e `@index` podem ser escritos duas vezes na mesma declaração, e um bloco `rules` pode ter várias regras
-  `check`, `index`, `unique` e `policy`.
+  `check`, `index`, `unique` e `policy`. Uma que diz o mesmo que outra da entidade é um erro (`ORM107`), a menos que um `name:` as distinga.
 - Uma `query`, uma `mutation` e um `group` ainda não têm annotation.
 
 Erros: `ORM036` uma annotation onde ela não tem sentido (inclusive uma depois do nome de uma entidade ou de um trait),

@@ -24,16 +24,16 @@
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
   "guides/migrations.md": {
-    "source": "c2c892f27d41a5ac13d19b1eeb3896b09d307f89aeb335dda93eb37cbdb67a74",
-    "code": "94ce63ab63396049c2b49c3cf04cc8c731073c4db634e2c0978980838c0d563e"
+    "source": "e176685ec658931cd003e393b9aa2a8ed77c14f883e0bec003d9ca8746664e85",
+    "code": "118e112969582f933549f8fe7507bcd43df3abdf6826e3aad29714c707b7ebfa"
   },
   "guides/multi-tenancy.md": {
     "source": "5331575a784add4d929e0ad5605137c29e49b6fbf902acfb8e1988b257c5988f",
     "code": "360b9a282a40b6dab26c0090ebb96d6a47e6b5bc8a787064143c7a4fc0410217"
   },
   "guides/mutations.md": {
-    "source": "5907587b69595ec84b91a2673f2a402fbebf6988dff92d78805ea10d69c99fdb",
-    "code": "7abc34ac78d706532225c92a06f6f0472c566e7e0f67b5b16ece871b4ff24628"
+    "source": "b4147b5d9726a67c6cfeb318b19cc80e798ec00938287bc7f5ec3939d275403f",
+    "code": "e57f14c3f62c1ccc3bbb391f67dc629477a3c96ee9e87ba35653597cbc95dfea"
   },
   "guides/naming-and-generated-code.md": {
     "source": "59efc635c254e74a66a8d52a06639cf87b677ce075ab1a55d4a422b9de8f3b2d",
@@ -44,7 +44,7 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "36e8e27c32efb303498583499a07c2d390fc09e7fc060c90d9e581b54a3a5f08",
+    "source": "c7c7b6fc91d81b8bb59cce06d2a7ea4a0e790f22e6aa5af02f981cc773f97739",
     "code": "bc52b9066269267150c556fad9b7f817e42d6756ec981e12b8854d8766b06203"
   },
   "guides/references-and-collections.md": {
@@ -68,7 +68,7 @@
     "code": "59ea5b6645f4f187b1a55a9511d80db7ed664fbf9621cb846516c5cdd4d58807"
   },
   "guides/types-and-constraints.md": {
-    "source": "c2c5be5fc511f0477cc7f505513b3b81163c432fd318dd3db01d9ff51aafcd04",
+    "source": "42205be450c790ae047e2f968f7b1fb3c34c6c674dd7c412cb7c3112d563c9c9",
     "code": "cdc731802b8f9e6d6f1e44e172ad3f5b3ad05a6986b373a56627c3f7b2193a60"
   },
   "index.md": {

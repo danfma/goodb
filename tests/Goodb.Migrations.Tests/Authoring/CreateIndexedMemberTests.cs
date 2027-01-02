@@ -170,16 +170,6 @@ public sealed class CreateIndexedMemberTests
     }
 
     [Test]
-    public async Task One_that_is_said_twice_is_written_once()
-    {
-        var schema = Schema(Net, "index(net); index(net);");
-        var first = Created([], schema);
-
-        await Assert.That(first.Split("sale_net_idx").Length).IsEqualTo(2);
-        await Assert.That(Created([first], schema)).IsEqualTo(string.Empty);
-    }
-
-    [Test]
     public async Task A_member_that_the_expression_reads_is_renamed_with_its_column()
     {
         var first = Created([], Schema(Net, "index(net);"));

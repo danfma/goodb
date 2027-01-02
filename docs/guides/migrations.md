@@ -729,6 +729,65 @@ alter entity Address {
   without the policies.
 - A shape that read `addresses` in the order of its positions now reads a `Set`: write `order by` where the order matters.
 
+**Where the tenant is a reference**, as `shop: Shop` in place of `tenant_id: Uuid`, the entity has a foreign key that the table
+does not: the table of a collection refers to its owner alone. The member is `shop: Shop @column("order_shop_id")`, and the `run` of the `declare`
+makes the key:
+
+<!-- example:goml
+create module app;
+
+create entity Shop { id: Int @primary };
+
+create entity Order {
+  shop: Shop;
+  id: Int;
+  lines: List<String>(table: "order_line");
+
+  rules { primary(shop, id) }
+}
+-->
+```goml
+module app
+
+declare {
+  alter entity Order { drop lines }
+
+  create @table("order_line") entity Line {
+    shop: Shop @column("order_shop_id")
+    order: Order by (shop shared, id) @when_deleted(delete)
+    position: Int
+    value: String
+
+    rules { primary(shop, order, position) }
+  }
+} run {
+  postgres::sql {
+    ALTER TABLE app.order_line ADD CONSTRAINT order_line_order_shop_id_fkey
+      FOREIGN KEY (order_shop_id) REFERENCES app.shop (id);
+  }
+
+  sqlite::sql {
+    CREATE TABLE "order_line_new" (
+      "order_shop_id" INTEGER NOT NULL,
+      "order_id" INTEGER NOT NULL,
+      "position" INTEGER NOT NULL,
+      "value" TEXT NOT NULL,
+      PRIMARY KEY ("order_shop_id", "order_id", "position"),
+      FOREIGN KEY ("order_shop_id") REFERENCES "app.shop" ("id"),
+      FOREIGN KEY ("order_shop_id", "order_id") REFERENCES "app.order" ("shop_id", "id") ON DELETE CASCADE
+    );
+    INSERT INTO "order_line_new" SELECT "order_shop_id", "order_id", "position", "value" FROM "order_line";
+    DROP TABLE "order_line";
+    ALTER TABLE "order_line_new" RENAME TO "order_line";
+  }
+}
+```
+
+- The `todo` that `create` leaves names the foreign keys that the table lacks, with the SQL of PostgreSQL. With an empty `run`, `apply` warns
+  of each and `status` is `Diverged` (`ORM645`).
+- SQLite adds no foreign key to a table, so there the table is written again. Leave out the block of a database that the project does not have. Where
+  it has both, both are needed: a `declare` with nothing to run on one of them is refused there.
+
 ## SQL Blocks
 
 A migration holds SQL where `create` cannot write a change, or where only the database can say it:

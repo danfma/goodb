@@ -995,7 +995,8 @@ mutation forget(code: String, maker: String?) {
 
 It holds in a query in parentheses that is written there, and ends with that part: in `(p is not null && i.code == p) || i.maker == p`
 the last `p` may be missing, and is refused (`ORM065`). A `let` before the condition is read as it was written, without it. It is so for
-parameters alone: a member that may be missing is compared as before. `skip` and `take` still need `when`.
+parameters alone: a member that may be missing is compared as before. `skip` and `take` still need `when`. What the `where` of an
+`update` shows is there [in its `set` and its `returning` too](mutations.md#what-the-where-of-an-update-has-shown).
 
 Each form says something else of the rows without a value:
 

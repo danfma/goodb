@@ -3,7 +3,9 @@ using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Planning.Blocking;
@@ -219,6 +221,69 @@ internal static class SharedTableRule
             entity.QualifiedName,
             "What it has to say, and the policies, are in the guide Migrations, 'A Collection That Becomes An Entity'."
         );
+
+        BlockForLackingKeys(entity, KeysThatTheTableLacks(entity, other, collection), blockage);
+    }
+
+    // The table of a collection refers to its owner alone, and the 'declare' makes nothing.
+    private static List<ForeignKeyDef> KeysThatTheTableLacks(
+        EntityShape entity,
+        EntityShape other,
+        string collection
+    )
+    {
+        var held = other
+            .Model.Collections.Zip(other.CollectionForeignKeys, (x, keys) => (x.Name, Keys: keys))
+            .Where(x => x.Name == collection)
+            .SelectMany(x => x.Keys)
+            .ToList();
+
+        return
+        [
+            .. entity.ForeignKeys.Where(x =>
+                !held.Any(y => y.References == x.References && y.Columns.Equals(x.Columns))
+            ),
+        ];
+    }
+
+    private static void BlockForLackingKeys(
+        EntityShape entity,
+        List<ForeignKeyDef> lacking,
+        Blockage blockage
+    )
+    {
+        if (lacking.Count == 0)
+        {
+            return;
+        }
+
+        var names = string.Join(", ", lacking.Select(x => $"\"{x.Name}\""));
+
+        blockage.Block(
+            entity.QualifiedName,
+            $"The table lacks the foreign key {names}, as that of a collection refers to its owner alone, and `status` would say so (ORM645)."
+        );
+
+        // A 'declare' whose 'run' is for one database alone is refused on the other.
+        if (!entity.Database.IsPostgreSqlAlone())
+        {
+            blockage.Block(
+                entity.QualifiedName,
+                "SQLite adds no foreign key to a table: there the `run` has a `sqlite::sql` that writes the table again with it."
+            );
+        }
+
+        if (!entity.Database.IsSqliteAlone())
+        {
+            var made = PostgreSqlRenderer.Instance.Render(
+                new AddForeignKeysStatement(entity.Table, lacking)
+            );
+
+            blockage.Block(
+                entity.QualifiedName,
+                $"On PostgreSQL the `run` makes it: `run {{ postgres::sql {{ {made}; }} }}`."
+            );
+        }
     }
 
     private static string NameBeside(EntityShape entity, EntityShape other) =>

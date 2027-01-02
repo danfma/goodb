@@ -34,6 +34,12 @@ internal sealed record EntityShape(
     /// <summary>The tables of its collections that have one (048).</summary>
     public IReadOnlyList<TableRef> CollectionTables { get; init; } = [];
 
+    /// <summary>The foreign keys that its table is created with.</summary>
+    public IReadOnlyList<ForeignKeyDef> ForeignKeys { get; init; } = [];
+
+    /// <summary>Those of each of <see cref="CollectionTables"/>, in the same order.</summary>
+    public IReadOnlyList<IReadOnlyList<ForeignKeyDef>> CollectionForeignKeys { get; init; } = [];
+
     /// <summary>Its table and those of its collections.</summary>
     public IEnumerable<TableRef> Tables => CollectionTables.Prepend(Table);
 

@@ -996,7 +996,8 @@ mutation forget(code: String, maker: String?) {
 
 Vale em uma query entre parênteses escrita ali, e termina com aquela parte: em `(p is not null && i.code == p) || i.maker == p`
 o último `p` pode estar ausente, e é recusado (`ORM065`). Um `let` antes da condição é lido como foi escrito, sem ela. Vale só para
-parâmetros: um membro que pode estar ausente é comparado como antes. `skip` e `take` continuam precisando de `when`.
+parâmetros: um membro que pode estar ausente é comparado como antes. `skip` e `take` continuam precisando de `when`. O que o `where` de
+um `update` mostra está lá [também no `set` e no `returning` dele](mutations.md#o-que-o-where-de-um-update-mostrou).
 
 Cada forma diz outra coisa sobre as linhas quando não há valor:
 

@@ -8,6 +8,9 @@ internal static class PolicyCatalog
     /// <summary>The command of a policy for every command, as an expression of SQL.</summary>
     public const string EveryCommand = "'*'";
 
+    /// <summary>The comment of a row <c>p</c> of <c>pg_policy</c>, as an expression of SQL.</summary>
+    public const string Comment = "pg_catalog.obj_description(p.oid, 'pg_policy')";
+
     /// <summary>
     /// Whether a row <c>p</c> of <c>pg_policy</c> is the policy of a schema: permissive, for its command, and with the
     /// comment that Goodb writes, which holds the condition. The roles it governs are another question.
@@ -15,8 +18,12 @@ internal static class PolicyCatalog
     /// <param name="comment">The parameter that holds the comment, such as <c>$3</c>.</param>
     /// <param name="command">An expression with what <c>polcmd</c> holds, as <see cref="CommandOf"/> gives it.</param>
     public static string IsWritten(string comment, string command) =>
-        $"p.polpermissive AND p.polcmd::text = {command} "
-        + $"AND pg_catalog.obj_description(p.oid, 'pg_policy') = {comment}";
+        $"{IsShaped(command)} AND {Comment} = {comment}";
+
+    /// <summary>The same without the comment, by which alone the condition is known.</summary>
+    /// <param name="command">An expression with what <c>polcmd</c> holds, as <see cref="CommandOf"/> gives it.</param>
+    public static string IsShaped(string command) =>
+        $"p.polpermissive AND p.polcmd::text = {command}";
 
     /// <summary>How <c>pg_policy.polcmd</c> writes the command of a policy (069).</summary>
     /// <param name="commands">One command, or all of them.</param>
