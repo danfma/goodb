@@ -71,6 +71,7 @@ internal sealed record DeclaredSchema(
     ) =>
         files
             .SelectMany(x => SchemaReader.ProblemsOf(x, convention, target))
+            .Concat(CheckCaseWarnings.Problems(files, target))
             // The build reads the units of each file too, which says what a schema does not: that it names no module.
             .Concat(UnitProblems(sources))
             .Concat(EntityDeclarations.ClashesInTheDatabase(files, convention, target))

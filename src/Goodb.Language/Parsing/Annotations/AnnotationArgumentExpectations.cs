@@ -228,6 +228,10 @@ internal static class AnnotationArgumentExpectations
                 && target is { IsEntity: true, IsOfAView: false }
                 && TakesCallAsMember(annotation),
             IsInCondition = isInCondition,
+            ArgumentType = annotation
+                .Captured?.Expected.OfType<ExpectedCheckFunction>()
+                .FirstOrDefault()
+                ?.ArgumentType,
             ReadsParts = isInCondition && definition?.Name != AnnotationCatalog.Policy,
         };
     }

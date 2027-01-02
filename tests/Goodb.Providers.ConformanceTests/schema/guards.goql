@@ -25,6 +25,22 @@ b", "c")
   }
 }
 
+# The functions of a text in a check (124), but for those that change its case, which warn: 'folded.goql' has them.
+entity Labelled {
+  id: Int @primary
+  code: String
+  name: String @check(name == trim(name) && std.length(name) > 1, name: "labelled_name")
+  badge: String? @postgres::column_type("varchar(20)") @check(starts_with(badge, "%") || length(badge) == 2, name: "labelled_badge")
+
+  rules {
+    check(contains(name, "_") && ends_with(name, code), name: "labelled_words")
+  }
+}
+
+mutation add_labelled(id: Int, code: String, name: String, badge: String?) {
+  insert Labelled l { l.id = id; l.code = code; l.name = name; l.badge = badge } returning l
+}
+
 mutation add_guarded(id: Int, n: Int, s: String, b: Bool) {
   insert Guarded g { g.id = id; g.n = n; g.m = 1; g.big = 2; g.d = 100.0; g.price = 1.5; g.s = s; g.b = b; g.day = "2024-01-02"; g.version = "0" } returning g
 }

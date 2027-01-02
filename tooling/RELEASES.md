@@ -63,7 +63,8 @@
   none, as before.
 - A function of the module by one of these names comes first, and a `check` does not call it: the build asks for `std.lower(x)`.
 - `lower` and `upper` of SQLite change the ASCII letters only, as in a query, and the build warns of it (`ORM066`) where SQLite holds the check.
-- An editor offers the seven functions and the three durations in a `check`, also after `std.`.
+- An editor offers the seven functions in a `check`, also after `std.`, the three durations beside an instant, and inside a call
+  only what the function takes.
 - No migration comes of it: no schema that was accepted has another check. A `.goml` that calls one of them needs this version of the tools.
 
 ### Converter — plain SQL inside C# and Markdown is left as it is (#471)

@@ -5,7 +5,7 @@ entity Note {
   created_at: DateTime
   updated_at: DateTime
   id: Uuid @primary
-  title: String? @column("note_title")
+  title: String? @column("note_title") @check(std.length(trim(title)) > 0 || ends_with(title, "%"))
   body: String @max_length(4000)
   author: String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$")
   version: Int @concurrency

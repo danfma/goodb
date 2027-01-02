@@ -120,7 +120,9 @@ public sealed class FunctionInCheckConformanceTests
 
         await Assert
             .That(async () =>
-                await databases.PostgreSql.ExecuteAsync("INSERT INTO moved.item VALUES (2, '\\xc3')")
+                await databases.PostgreSql.ExecuteAsync(
+                    "INSERT INTO moved.item VALUES (2, '\\xc3')"
+                )
             )
             .Throws<Npgsql.PostgresException>()
             .And.HasMessageContaining("item_s");

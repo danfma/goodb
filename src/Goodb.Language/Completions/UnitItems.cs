@@ -209,7 +209,7 @@ internal static class UnitItems
         var values = names.Concat(parameters).Concat(bindings).Concat(functions).Concat(words);
 
         return expected.SoughtIn is { } searched ? SoughtItems.In(searched, scope, values, subject)
-            : expected.ArgumentType is { } taken ? values.Where(x => IsTakenAs(taken, x.ValueType))
+            : expected.ArgumentType is { } taken ? values.Where(x => ArgumentFit.InAUnit(taken, x))
             : values;
     }
 
@@ -229,19 +229,6 @@ internal static class UnitItems
 
         return type is "DateTime" or "LocalDateTime";
     }
-
-    // A value whose type is not known, as a row whose member may be meant, is left to the build. What is true or false may
-    // be the condition of a '? :' that gives the type.
-    private static bool IsTakenAs(string taken, string? given) =>
-        given is null or "Bool"
-        || !TypeMap.TryMap(given, out _)
-        || taken.Split([" | "], System.StringSplitOptions.None).Contains(given)
-        || HasPartOf(taken, given);
-
-    // What begins with it gives the type: 'local.date', and '(at in zone tz).date' for an instant (109). Only a function of
-    // the language says what its argument takes.
-    private static bool HasPartOf(string taken, string given) =>
-        taken is "Date" or "Time" && given is "DateTime" or "LocalDateTime";
 
     // What the session gives, which is never missing.
     private static IEnumerable<Completion> SessionValues(

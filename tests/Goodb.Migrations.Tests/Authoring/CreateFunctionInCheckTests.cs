@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -113,6 +114,24 @@ public sealed class CreateFunctionInCheckTests
         await Assert.That(second).Contains("remove check(name: \"low\")");
         await Assert.That(second).Contains("add check(upper(name) == code, name: \"low\")");
         await Assert.That(Created([first, second], schema)).IsEmpty();
+    }
+
+    // ORM066 is of the check, and not of each entity of another file that uses its scalar.
+    [Test]
+    public async Task The_warning_of_a_scalar_that_other_files_use_is_told_once()
+    {
+        const string Entity = "{ id: Int @primary; mail: Mail }\n";
+
+        var project = Project(
+            "module sales\nscalar Mail extending String @check(lower(mail) == mail)\n",
+            "module sales\nentity Shop " + Entity,
+            "module sales\nentity Store " + Entity
+        );
+
+        await Assert
+            .That(project.Diagnostics.Select(x => x.Descriptor.Id))
+            .IsEquivalentTo(["ORM066"]);
+        await Assert.That(project.HasErrors).IsFalse();
     }
 
     private static string Schema(string before, string members, string function) =>

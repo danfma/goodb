@@ -451,6 +451,37 @@ public sealed class ParityTests
         await AssertSame(files, settings);
     }
 
+    // 124: a check is carried by each member of its scalar and each heir of its entity, and is told where it is written.
+    [Test]
+    [Arguments(
+        "scalar Mail extending String @check(lower(mail) == mail)",
+        "{ id: Int @primary; mail: Mail }"
+    )]
+    [Arguments(
+        "abstract entity Named { name: String @check(lower(name) == name) }",
+        "extending Named { id: Int @primary }"
+    )]
+    [Arguments(
+        "abstract entity Named { name: String; code: String; rules { check(lower(name) == code) } }",
+        "extending Named { id: Int @primary }"
+    )]
+    public async Task Both_warn_once_of_a_check_that_other_files_use(string declared, string entity)
+    {
+        var files = new List<(string, string)>
+        {
+            ("schema/a.goql", "module app\n" + declared),
+            ("schema/b.goql", "module app\nentity First " + entity),
+            ("schema/c.goql", "module app\nentity Second " + entity),
+        };
+
+        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default);
+        var library = Reports.OfTheLibrary(files, settings);
+
+        await Assert.That(library.Select(Id)).IsEquivalentTo(["ORM066"]);
+        await Assert.That(library[0]).Contains("schema/a.goql");
+        await AssertSame(files, settings);
+    }
+
     private static async Task AssertSame(
         IReadOnlyList<(string Path, string Text)> files,
         ProjectSettings settings

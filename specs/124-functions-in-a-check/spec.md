@@ -14,7 +14,8 @@ entity Member {
 ## What is taken
 
 - **FR-001**: A `check`, in `rules`, on a member or on a scalar, calls `upper`, `lower`, `trim`, `length`, `contains`, `starts_with` and
-  `ends_with`, also as `std.name(…)`. Each takes what it takes in a query, and is refused for what it is refused for there.
+  `ends_with`, also as `std.name(…)`. Each takes what it takes in a query, and is refused for what it is refused for there. The
+  `std::name(…)` that [105](../105-one-syntax/spec.md) removed is told its new form (`ORM105`), in a migration too.
 - **FR-002**: Every other call is refused as before, with `ORM374` and a message that says what a `check` takes: a function of the
   database, with `@pure` too, one with a body, and the other functions of the language. `now()` keeps the `ORM132` that it has, and
   `session.` its own error. A policy and the `where:` of an index take no call, as before.
@@ -30,7 +31,8 @@ entity Member {
   `substr(text, length(text) - length(sought) + 1) = sought`, which is what that subquery computes.
 - **FR-012**: `lower` and `upper` of SQLite change the letters of ASCII alone. It is the `lower` of a query and of an index over
   `lower(email)`, and no third meaning: `É` passes `check(email == lower(email))` on SQLite, and is refused on PostgreSQL. The
-  build warns of it (`ORM066`) where it does for a query: not where PostgreSQL holds the check alone. A replay does not repeat it.
+  build warns of it (`ORM066`) where it does for a query: not where PostgreSQL holds the check alone. It is told once,
+  where the check is written, however many members and files use its scalar or its entity. A replay does not repeat it.
 - **FR-013**: A missing value makes the condition unknown, and the row passes, as in every `check`. `??` says otherwise.
 - **FR-014**: The build says of no `check` that it is always or never true, and does not begin to.
 

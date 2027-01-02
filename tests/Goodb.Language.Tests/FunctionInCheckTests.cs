@@ -149,6 +149,60 @@ public sealed class FunctionInCheckTests
             .That(Said("", "constraint check (lower(s) == t)"))
             .Contains("'check(lower(s) == t)' in 'rules'");
 
+    // 'std::' was removed (105), and is told what to write wherever a check is read, once for each call.
+    [Test]
+    [Arguments("s: String", "rules { check(std::lower(s) == t) }", "")]
+    [Arguments("s: String @check(std::lower(s) == \"a\")", "", "")]
+    [Arguments("s: String @check(\"std::lower(s) == \\\"a\\\"\")", "", "")]
+    [Arguments("s: Mail", "", "scalar Mail extending String @check(std::lower(s) == \"a\")")]
+    public async Task The_removed_prefix_of_the_language_is_told_its_new_form(
+        string member,
+        string members,
+        string scalar
+    )
+    {
+        var said = Said(scalar, members, "", member);
+
+        await Assert
+            .That(said)
+            .StartsWith("ORM105 'std::lower(s)' was removed; write 'std.lower(s)'");
+
+        await Assert.That(said).DoesNotContain("\n");
+    }
+
+    [Test]
+    public async Task A_removed_prefix_inside_another_is_written_anew_in_both() =>
+        await Assert
+            .That(Said("", "rules { check(std::contains(std::trim(s), \"a b\") || n > 0) }"))
+            .IsEqualTo(
+                "ORM105 'std::trim(s)' was removed; write 'std.trim(s)'\n"
+                    + "ORM105 'std::contains(std::trim(s), \"a b\")' was removed; write 'std.contains(std.trim(s), \"a b\")'"
+            );
+
+    // No database ran a migration with it, as a check called nothing before.
+    [Test]
+    [Arguments("create entity E { id: Int @primary; s: String @check(std::lower(s) == s) }")]
+    [Arguments(
+        "create entity E { id: Int @primary; s: String; rules { check(std::lower(s) == s) } }"
+    )]
+    [Arguments(
+        "create entity E { id: Int @primary; s: String }\nalter entity E { add check(std::lower(s) == s, name: \"c\") }"
+    )]
+    [Arguments(
+        "create entity E { id: Int @primary; s: String }\nalter entity E { alter s: String @check(std::lower(s) == s) }"
+    )]
+    public async Task A_migration_is_told_the_new_form_too(string statements)
+    {
+        var said = Replay(statements);
+
+        await Assert.That(said).StartsWith("ORM105 ");
+
+        await Assert
+            .That(said)
+            .EndsWith("'std::lower(s)' was removed; write 'std.lower(s)'")
+            .And.DoesNotContain("\n");
+    }
+
     // The module of the scalar decides, and not that of the entity which has a member of it.
     [Test]
     public async Task A_scalar_of_another_module_keeps_its_call()

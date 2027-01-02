@@ -13,11 +13,17 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class CheckCaseWarnings
 {
+    /// <summary>
+    /// Each call once, where it is written. The files of a project are asked together, as one may use the scalar or the
+    /// entity that another declares, and has its check then.
+    /// </summary>
     public static IEnumerable<DiagnosticInfo> Problems(
-        IEnumerable<EntityModel> entities,
+        IEnumerable<SchemaModel> schemas,
         TargetDatabase database
     ) =>
-        entities
+        schemas
+            .Where(x => x.IsValid)
+            .SelectMany(x => x.Entities)
             .SelectMany(x => x.Properties.SelectMany(y => y.Constraints).Concat(x.Constraints))
             .Where(x => x.Check is not null && x.Database != DatabaseName.PostgreSql)
             .SelectMany(x => x.Check!.DescendantsAndSelf().OfType<FunctionExpression>())
@@ -30,6 +36,6 @@ internal static class CheckCaseWarnings
                 new EquatableArray<string>([x.Written])
             ))
             .Where(x => x.IsToldFor(database))
-            // Each member of a scalar, and each entity that inherits the check, has it again.
+            // Each member of a scalar, and each entity that inherits the check, has it again, in any file.
             .Distinct();
 }

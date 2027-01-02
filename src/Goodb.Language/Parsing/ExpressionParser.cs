@@ -2094,7 +2094,7 @@ internal sealed class ExpressionParser(
 
         while (Current.Kind != TokenKind.RightParen)
         {
-            if (Current.Kind == TokenKind.Cursor && function is not null)
+            if (function is not null && (Current.Kind == TokenKind.Cursor || AsksFunctionOfCheck()))
             {
                 AskArgument(function, arguments);
             }
@@ -2274,16 +2274,24 @@ internal sealed class ExpressionParser(
                 first,
                 first.Text,
                 checkedBy,
-                ReasonsOfNoCall.InCheck(first.Text)
+                ReasonsOfNoCall.HidesOneOfCheck(first.Text)
             );
         }
 
+        var start = Position;
+        var usesColons = Next.Kind == TokenKind.DoubleColon;
+
         if (!isAlone)
         {
-            Position += 2; // 'std' and '.'
+            Position += 2; // 'std' and '.', or the '::' that was
         }
 
         var call = ParseLanguageCall(first);
+
+        if (usesColons && call is not null)
+        {
+            TellRemovedPrefix(call, start);
+        }
 
         return isAlone && DeclaresFunction is null && call is not null
             ? call with
@@ -2292,6 +2300,15 @@ internal sealed class ExpressionParser(
                 IsNamedAlone = false,
             }
             : call;
+    }
+
+    // 'std::name(…)' of a check, from the token at 'start' to the one before this: what it computes is read on.
+    private void TellRemovedPrefix(FunctionExpression call, int start)
+    {
+        var arguments = NewText(start + 4, Position - 1); // past 'std', '::', the name and '('
+        var removed = WrittenText(start, Position);
+
+        Tell(new OldForm(call.Location, removed, $"{call.Written}({arguments})"), start);
     }
 
     // A check writes no call of a function of the database.
@@ -2351,6 +2368,10 @@ internal sealed class ExpressionParser(
     private bool ReadsSession => inCheck ? conditionReadsSession : HasSession;
 
     private bool AsksSessionValue() => IsWord(SessionExpression.Library) && AsksAfterPoint();
+
+    // After 'std.' in a check (124).
+    private bool AsksFunctionOfCheck() =>
+        TakesFunctionsInCheck && IsWord(LanguageFunctions.Library) && AsksAfterPoint();
 
     private bool AsksAfterPoint() => IsAt(1, TokenKind.Dot) && IsAt(2, TokenKind.Cursor);
 
@@ -2508,10 +2529,12 @@ internal sealed class ExpressionParser(
             return new SessionExpression(SessionName.Own(name.Text), location);
         }
 
-        if (TakesFunctionsInCheck && first.Text == LanguageFunctions.Library && AsksAfterPoint())
+        if (AsksFunctionOfCheck())
         {
             Position += 2; // 'std' and '.'
-            cursor?.Takes(new ExpectedCheckFunction(IsAfterPrefix: true));
+            cursor?.Takes(
+                new ExpectedCheckFunction(IsAfterPrefix: true) { ArgumentType = _argumentType }
+            );
 
             return Fail(Current, "expected the name of a function of the language after 'std.'");
         }
@@ -2683,7 +2706,9 @@ internal sealed class ExpressionParser(
                 )
             )
             {
-                cursor?.Expects(new ExpectedCheckFunction(IsAfterPrefix: false));
+                cursor?.Expects(
+                    new ExpectedCheckFunction(IsAfterPrefix: false) { ArgumentType = _argumentType }
+                );
             }
 
             return Fail(Current, "expected a member, a parameter or a literal");

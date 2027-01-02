@@ -74,6 +74,7 @@ public sealed class NameIndexRepositoryTests
         "true",
         "false",
         "session",
+        "std",
         "extension",
         "this",
         "lock",

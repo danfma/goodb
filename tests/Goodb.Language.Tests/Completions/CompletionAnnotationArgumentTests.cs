@@ -47,11 +47,17 @@ public sealed class CompletionAnnotationArgumentTests
         }
         """;
 
-    // Derives coverage directly from the four test matrices so every catalog annotation is tested on all four targets.
     [Test]
-    [Arguments("@check(lower(|) == code)", "id,code,amount,tenant,account," + OfACheck)]
+    [Arguments("@check(lower(|) == code)", "code,upper,lower,trim")]
+    [Arguments("@check(contains(code, |))", "code,upper,lower,trim")]
+    [Arguments("@check(length(|) > 1)", "code,upper,lower,trim")]
+    [Arguments("@check(lower(code) == |)", "id,code,amount,tenant,account," + OfACheck)]
     [Arguments("@check(amount > 0 && |)", "id,code,amount,tenant,account," + OfACheck)]
     [Arguments("@check(std.|)", OfACheck)]
+    [Arguments("@check(lower(std.|) == code)", "upper,lower,trim")]
+    [Arguments("@check(contains(code, std.|))", "upper,lower,trim")]
+    [Arguments("@check(lower(code, std.|) == code)", "")]
+    [Arguments("@check(lower(code) == std.|)", OfACheck)]
     [Arguments("@check(code in |)", "")]
     public async Task A_check_offers_the_functions_that_it_calls(string annotation, string expected)
     {
@@ -65,6 +71,7 @@ public sealed class CompletionAnnotationArgumentTests
             .IsEquivalentTo(expected.Split(',', StringSplitOptions.RemoveEmptyEntries));
     }
 
+    // Derives coverage directly from the four test matrices so every catalog annotation is tested on all four targets.
     [Test]
     public async Task Every_annotation_in_the_catalog_is_covered_in_all_four_target_matrices()
     {

@@ -614,7 +614,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     .Problems([.. allSchemas], projectEntities)
                     .Concat(KeptMemberRules.Problems([.. allSchemas], projectEntities));
 
-                foreach (var diagnostic in clashes.Concat(ofRows))
+                var ofCase = CheckCaseWarnings.Problems(shared, projectEntities.Settings.Database);
+
+                foreach (var diagnostic in clashes.Concat(ofRows).Concat(ofCase))
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }

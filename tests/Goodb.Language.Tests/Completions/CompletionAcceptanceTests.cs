@@ -172,6 +172,17 @@ public sealed partial class CompletionAcceptanceTests
         "put_shift_of_venue",
         "else update { s.|note"
     )]
+    // 124: in a check as in a query, a call takes the type that its function says.
+    [Arguments(
+        "tests/Goodb.Providers.ConformanceTests/schema/guards.goql",
+        "entity Labelled",
+        "trim(|name) &&"
+    )]
+    [Arguments(
+        "tests/Goodb.Providers.ConformanceTests/schema/guards.goql",
+        "entity Labelled",
+        "ends_with(name, |code)"
+    )]
     public async Task What_is_offered_at_a_place_that_was_wrong_is_accepted(
         string path,
         string unit,

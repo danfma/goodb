@@ -66,16 +66,10 @@ internal static class ReasonsOfNoCall
         $"a check takes {LanguageFunctions.NamesTakenInCheck} of the language, and no other function";
 
     /// <summary>
-    /// Of a function that a <c>check</c> does not take (124). One with the name of a function of the language that a check
-    /// takes is that of the module, which hides it.
+    /// Of a function of the module that has the name of one that a <c>check</c> takes, which it hides (124).
     /// </summary>
     /// <param name="name">The name that is called.</param>
-    public static string InCheck(string name) =>
-        LanguageFunctions.Find(name) is { IsTakenInCheck: true }
-            ? HidesOneOfCheck(name)
-            : NotTakenInCheck;
-
-    private static string HidesOneOfCheck(string name) =>
+    public static string HidesOneOfCheck(string name) =>
         $"it is the function that the module declares, and a check calls none of those; that of the language is '{LanguageFunctions.Library}.{name}(…)'";
 
     /// <summary>

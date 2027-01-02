@@ -447,7 +447,7 @@ internal static class CheckDefinition
                 call.Location,
                 call.Written,
                 RuleNaming.Quoted(IsNamedAsRule, "check"),
-                ReasonsOfNoCall.InCheck(call.Name)
+                ReasonsOfNoCall.HidesOneOfCheck(call.Name)
             );
 
             return null;

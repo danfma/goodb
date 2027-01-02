@@ -39,9 +39,11 @@ internal static class FunctionItems
         ExpectedCheckFunction expected,
         CompletionSubject subject
     ) =>
-        expected.IsAfterPrefix
-            ? LanguageFunctions.All.Where(x => x.IsTakenInCheck).Select(x => Called(x, x.Name))
-            : OfTheLanguage(subject, x => x.IsTakenInCheck);
+        (
+            expected.IsAfterPrefix
+                ? LanguageFunctions.All.Where(x => x.IsTakenInCheck).Select(x => Called(x, x.Name))
+                : OfTheLanguage(subject, x => x.IsTakenInCheck)
+        ).Where(x => ArgumentFit.InACheck(expected.ArgumentType, x));
 
     /// <summary>The functions that give nothing, whose call is a command of a mutation (110).</summary>
     public static IEnumerable<Completion> Commands(CompletionSubject subject) =>

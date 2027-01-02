@@ -258,6 +258,7 @@ internal static class SchemaItems
                 : []
             )
             .Where(x => !IsWritten(x.Label, expected) && !brought.Contains(x.Label))
+            .Where(x => ArgumentFit.InACheck(expected.ArgumentType, x))
             .Concat(
                 expected.TakesCall
                     ? FunctionItems

@@ -404,6 +404,19 @@ create entity Gauge {
   grade: Char @one_of("a", "b")
 }
 
+create module folded
+
+create
+entity Login {
+  id: Int @primary
+  email: String @check(email == lower(email), name: "login_email")
+  region: String
+
+  rules {
+    check(std.upper(region) == region && region != email, name: "login_region")
+  }
+}
+
 create module guards
 
 create
@@ -428,6 +441,17 @@ b", "c")
     check((day) > "2000-01-01" && price < 500 && "a" == "a", name: "guarded_text")
     check(~m + big == 0 && ~m + d > 97.0, name: "guarded_complement")
     check(+price > 0 && +price < 500 && +1.5 >= price && +m < price && ~m < price, name: "guarded_plus")
+  }
+}
+create
+entity Labelled {
+  id: Int @primary
+  code: String
+  name: String @check(name == trim(name) && std.length(name) > 1, name: "labelled_name")
+  badge: String? @postgres::column_type("varchar(20)") @check(starts_with(badge, "%") || length(badge) == 2, name: "labelled_badge")
+
+  rules {
+    check(contains(name, "_") && ends_with(name, code), name: "labelled_words")
   }
 }
 

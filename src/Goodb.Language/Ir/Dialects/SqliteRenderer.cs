@@ -1309,7 +1309,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         && !SqlInspect.CallsDatabase(value)
         && !SqlInspect.MayChange(value);
 
-    /// <summary>The call of a function of a text, in a query and in a check (124), over what is already written.</summary>
+    /// <summary>
+    /// The call of a function of a text, over what is already written: in a query, and in a check (124) but for
+    /// <see cref="TextFunction.EndsWith"/>, which is a subquery here. SQLite takes none in a <c>CHECK</c>, so
+    /// <see cref="SqliteCheckSql"/> writes that one in another way.
+    /// </summary>
     public static string TextCall(TextFunction function, string text, string argument) =>
         function switch
         {
