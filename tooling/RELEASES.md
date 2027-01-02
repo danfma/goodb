@@ -64,7 +64,7 @@
 - A statement that may be either, as `$"update Item i set {values} returning i"`, is left, listed with its file and line, and the exit
   code is 1.
 - Without an option, the converter wrote `session::text`, which in SQL casts a column with the name `session`, as `session.text`, and
-  `i.Length` of a `select … from item i` as `length(i)`. Such a text is left and listed now.
+  `i.Length`, a column in `select i.Length from "Item" i`, as `length(i)`. Such a text is left and listed now.
 
 ### Language — a computed member that the table keeps (116, #410)
 

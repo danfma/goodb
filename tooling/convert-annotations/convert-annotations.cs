@@ -15886,6 +15886,9 @@ internal sealed class Decoded
             ? null
             : new Edit(start, end, Encode(text, _literals[literal]));
 
+    /// <summary>Whether the character stands for an interpolation hole in a decoded text.</summary>
+    public static bool StandsForHole(char c) => c is >= FirstHole and <= LastHole;
+
     private bool IsHole(char c) =>
         c is >= FirstHole and <= LastHole && c - FirstHole < _holes.Count;
 
@@ -17130,7 +17133,7 @@ internal static class PieceReading
 
         if (IsPlainSql(code))
         {
-            return PieceKind.Doubtful;
+            return IsProse(code) ? PieceKind.Other : PieceKind.Doubtful;
         }
 
         if (HasStatement(code))
@@ -17258,11 +17261,11 @@ internal static class PieceReading
 
         for (var i = 0; i < code.Count; i++)
         {
-            hasSelect |= code.Is(i, "select");
+            hasSelect |= IsSqlWord(code, i, "select");
 
             if (
-                (code.Is(i, "insert") && code.Is(i + 1, "into"))
-                || (code.Is(i, "delete") && code.Is(i + 1, "from"))
+                (IsSqlWord(code, i, "insert") && IsSqlWord(code, i + 1, "into"))
+                || (IsSqlWord(code, i, "delete") && IsSqlWord(code, i + 1, "from"))
                 || (code.Is(i, "=") && code.Is(i + 1, "@"))
                 || (hasSelect && IsFromOfSql(code, i))
                 || WriteReading.SetsAsSql(code, i, code.Count)
@@ -17275,9 +17278,18 @@ internal static class PieceReading
         return false;
     }
 
-    // 'select … from item', where GoodbQL has 'from i in Item' before its 'select'.
+    // 'select … from item', where GoodbQL has 'from i in Item' before its 'select'. A parameter may have the name 'from'.
     private static bool IsFromOfSql(GoqlCode code, int i) =>
-        code.Is(i, "from") && !code.Is(i - 1, ".") && code.Word(i + 1) && !code.Is(i + 2, "in");
+        IsSqlWord(code, i, "from")
+        && !code.Is(i - 1, ".")
+        && !OldCalls.IsComparison(code, i - 1)
+        && i + 1 < code.Count
+        && code[i + 1].Kind is Lexeme.Word or Lexeme.Text
+        && !code.Is(i + 2, "in");
+
+    // SQL is written in capitals too, and GoodbQL is not.
+    public static bool IsSqlWord(GoqlCode code, int i, string word) =>
+        code.Is(i, word) || code.Is(i, word.ToUpperInvariant());
 
     private static bool HasStatement(GoqlCode code)
     {
@@ -19869,7 +19881,7 @@ internal static class OneRowFile
         || (code.Is(i, "with") && code.Is(i + 2, "="));
 
     // A parameter may have the name of a clause or of a command: it has an operator beside it, or a word that takes a value.
-    private static bool IsOperand(GoqlCode code, int i) =>
+    public static bool IsOperand(GoqlCode code, int i) =>
         BeforeValues.Any(x => code.Is(i - 1, x)) || Operators.Any(x => code.Is(i + 1, x));
 
     // 'one' before what is returned, and not a row of that name.
@@ -19886,7 +19898,7 @@ internal static class WriteReading
     /// <param name="returning">Its <c>returning</c>.</param>
     public static PieceKind Of(GoqlCode code, int start, int returning)
     {
-        if (code.Is(start + 1, "from") || SetsAsSql(code, start, returning))
+        if (IsFrom(code, start + 1) || SetsAsSql(code, start, returning))
         {
             return PieceKind.Other;
         }
@@ -19909,7 +19921,7 @@ internal static class WriteReading
 
     /// <summary>Whether the <c>update</c> at <paramref name="start"/> has the <c>set a = 1</c> of SQL.</summary>
     public static bool SetsAsSql(GoqlCode code, int start, int end) =>
-        code.Is(start, "update")
+        PieceReading.IsSqlWord(code, start, "update")
         && SetOf(code, start, end) is { } set
         && !code.Is(set + 1, "{")
         && !IsHole(code, set + 1);
@@ -19939,7 +19951,12 @@ internal static class WriteReading
                     return null;
                 }
             }
-            else if (depth == 0 && code.Is(i, "set") && !code.Is(i - 1, "."))
+            else if (
+                depth == 0
+                && PieceReading.IsSqlWord(code, i, "set")
+                && !code.Is(i - 1, ".")
+                && !OneRowFile.IsOperand(code, i)
+            )
             {
                 return i;
             }
@@ -19954,11 +19971,15 @@ internal static class WriteReading
         || code.Is(i, "returning")
         || (code.Is(i, "order") && code.Is(i + 1, "by"));
 
+    // In any case: 'FROM' would be read as the name of a type.
+    private static bool IsFrom(GoqlCode code, int i) =>
+        code.Word(i) && code[i].Value.Equals("from", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsType(GoqlCode code, int i) =>
         code.Word(i) && char.IsUpper(code[i].Value[0]);
 
     private static bool IsHole(GoqlCode code, int i) =>
-        code.Word(i) && code[i].Value[0] is >= '\uE000' and <= '\uF8FF';
+        code.Word(i) && Decoded.StandsForHole(code[i].Value[0]);
 }
 
 /// <summary>A row lock, <c>lock j.owner to keep skip locked</c> (121).</summary>

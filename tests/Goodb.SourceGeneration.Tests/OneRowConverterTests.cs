@@ -110,7 +110,8 @@ public sealed class OneRowConverterTests
     [Arguments("with d as (delete from item where id = @id returning id) select id from d")]
     [Arguments("the update of a row, returning it")]
     [Arguments("Could not update the order, returning it")]
-    [Arguments("Could not update the order returning it")]
+    [Arguments("delete FROM item where id = @id returning id")]
+    [Arguments("delete From Item i where i.id = @id returning i.id")]
     [Arguments("Could not delete Item x before returning it")]
     public async Task Plain_sql_and_prose_are_left_as_they_are(string text)
     {
@@ -146,6 +147,7 @@ public sealed class OneRowConverterTests
     [Arguments("update Item i where i.id == id set { i.n = 1 } returning i")]
     [Arguments("delete Item i where i.id == id returning { i.id }")]
     [Arguments("delete shop.Item i returning i")]
+    [Arguments("update Item i where i.n == set set { i.n = 1 } returning i")]
     public async Task A_whole_statement_of_the_language_is_converted_wherever_it_stands(string text)
     {
         foreach (var (name, source) in Placed(text))
@@ -155,6 +157,7 @@ public sealed class OneRowConverterTests
             await Assert
                 .That(converted)
                 .IsEqualTo(source.Replace(" returning ", " returning one "));
+
             await Assert.That(output).DoesNotContain("left as it was");
             await Assert.That(exitCode).IsEqualTo(0);
         }
@@ -218,6 +221,7 @@ public sealed class OneRowConverterTests
         await Assert
             .That(converted)
             .IsEqualTo(source.Replace("returning i\n", "returning one i\n"));
+
         await Assert.That(exitCode).IsEqualTo(0);
     }
 
