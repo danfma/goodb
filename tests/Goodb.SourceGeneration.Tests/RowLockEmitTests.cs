@@ -83,6 +83,24 @@ public sealed class RowLockEmitTests
         await Assert.That(generated).Contains("FOR KEY SHARE OF \"w\"");
     }
 
+    // What a lock adds to a statement is its clause: the EXISTS is that of a query without one (#435).
+    [Test]
+    [Arguments("where any(a.tags)")]
+    [Arguments("where !any(from t in a.tags where t.label == a.title)")]
+    [Arguments("where all(from t in a.tags select t.label != a.title)")]
+    [Arguments("where any(from t in a.tags where any(from u in a.tags where u.id != t.id))")]
+    [Arguments("where any(a.tags) && a.writer.name == \"x\" order by a.title take 2")]
+    public async Task A_lock_leaves_the_EXISTS_of_the_where_as_it_is(string body)
+    {
+        var plain = StatementOf(Generated($"from a in Article {body} select a"));
+        var locked = StatementOf(
+            Generated($"from a in Article {body} lock a to update skip locked select a")
+        );
+
+        await Assert.That(plain).Contains("EXISTS (");
+        await Assert.That(locked).IsEqualTo(plain + " FOR NO KEY UPDATE OF \"a\" SKIP LOCKED");
+    }
+
     [Test]
     public async Task The_page_of_a_shape_with_a_collection_is_locked_in_its_own_block()
     {
@@ -130,6 +148,10 @@ public sealed class RowLockEmitTests
     }
 
     private static string Generated(string body) => UnitRun.Generated($"query q() {{ {body} }}");
+
+    // The one line of the generated code that holds the statement of the query, without what closes its literal.
+    private static string StatementOf(string generated) =>
+        generated.Split('\n').Single(x => x.Contains("FROM \"app\".\"article\" \"a\"")).TrimEnd('\r', ';', '"');
 
     private static int Occurrences(string text, string part) => text.Split(part).Length - 1;
 }

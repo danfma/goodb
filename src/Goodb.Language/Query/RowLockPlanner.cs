@@ -47,14 +47,14 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context, Q
         var aggregate = query
             .Body.WrittenInLoop.SelectMany(x => x.DescendantsAndSelf())
             .OfType<AggregateCallExpression>()
-            .FirstOrDefault(scope.IsRowAggregate);
+            .FirstOrDefault(x => scope.IsRowAggregate(x) && !AsksOtherRows(x));
 
         if (aggregate is not null)
         {
             Refuse(
                 aggregate.Location,
                 IsOfWhere(aggregate)
-                    ? $"it has a query in its 'where' ('{aggregate.Name}')"
+                    ? $"it has '{aggregate.Name}' in its 'where', where only 'any' and 'all' may ask about other rows"
                     : $"it has the aggregate '{aggregate.Name}'"
             );
         }
@@ -208,6 +208,10 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context, Q
 
         return null;
     }
+
+    // 'any' and 'all' of a condition are an EXISTS, which leaves the rows of the query those of its tables.
+    private bool AsksOtherRows(AggregateCallExpression call) =>
+        call.Kind is AggregateKind.Any or AggregateKind.All && IsOfWhere(call);
 
     private bool IsOfWhere(AggregateCallExpression aggregate) =>
         query
