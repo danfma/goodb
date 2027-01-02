@@ -415,6 +415,9 @@ internal sealed record SelectedMember(string Name, LocationInfo? Location)
     /// </summary>
     public NameExpression? Path { get; init; }
 
+    /// <summary>Whether the <c>where</c> has shown that it is there, and nothing wrote it since (#472).</summary>
+    public bool IsPresent { get; init; }
+
     /// <summary>It as it is written of the row with the alias.</summary>
     public string WrittenOf(string alias) => Path?.Path ?? $"{alias}.{Name}";
 }

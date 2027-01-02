@@ -87,6 +87,32 @@
 - `rename entity a.E to b.E` where `b` does not declare a value that `E` reads goes on with that of `a`. It was an error.
 - A table whose policies read values of two modules asks the session for both records. `PolicedTable` has `OtherValues` for it.
 
+### Language — what the `where` of an `update` shows is there in its `set` and its `returning` (052, #472)
+
+- `update Order o where o.id <= id && by is not null && o.total < by set { o.total = by }` builds with `by: Decimal?`. It was `ORM065`, and needed
+  `by ?? o.total`. So does a member of the row: `where o.nick is not null set { o.label = o.nick }`. It is what `is not null` says at the
+  top of the `where` or joined there by `&&`, and nothing under `||` or `!`.
+- **Breaking**: `returning` gives such a member without `?` in C#, where the `set` does not write it: `where o.nick is not null … returning o.nick` was
+  `string?` and is `string`, and `o.shop` was `ShopKey?` and is `ShopKey`. Take `.Value`, `.HasValue` and `?? …` off it. One that the `set`
+  writes keeps its `?`.
+- `by is not null` is no longer `ORM071` where only the `set` reads `by`, beside a condition that reads the row. Alone in the `where` it still is.
+- `returning one o.nick` is taken there, and no longer `ORM150`: `null` says that there was no row.
+- The SQL of what was built before is the same.
+
+### Language — a rule that repeats another one of its entity is an error (#473)
+
+- **Breaking**: two equal `unique`, `index`, `check` or `postgres::no_overlap` of one entity are `ORM107`, also where one comes from a trait. They were built, and
+  the database had one of the two. The message names the place of the first: take the second away. Nothing changes in the database, and
+  `goodb migration create` has nothing to write. Two with different names (`name:`) are left, and so are migrations.
+
+### Migrations and policies — three texts that lead further (#473)
+
+- `ORM554` for a table that has a policy of that name without the comment of Goodb says so, that the conditions were not compared, and which
+  `COMMENT ON POLICY` to run once you compared them. It said that the table is not held by the policy.
+- `ORM361` for a `@unique` shows the two rules whole, as `unique(tenant_id, code)` and `unique(code, across_tenants: true)`.
+- The `todo` of `goodb migration create` for a collection that becomes an entity names the foreign keys that its table lacks, as that of
+  a reference that is the tenant, with the SQL. [The guide](../docs/guides/migrations.md#a-collection-that-becomes-an-entity) has the case.
+
 ### Language — a computed member that the table keeps (116, #410)
 
 - `@stored` after the name of a computed member, or after its type, makes it a column that the database computes:

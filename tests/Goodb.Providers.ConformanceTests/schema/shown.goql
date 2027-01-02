@@ -206,3 +206,66 @@ mutation put_mark(id: Int, entry: Int, size: Int, expected: Int?) {
 }
 
 stream query marks() { from m in Mark order by m.id select { m.id; m.size } }
+
+# What the 'where' of an 'update' shows is there in its 'set' and in its 'returning' (#472).
+entity Ticket {
+  id: Int @primary
+  total: Decimal
+  label: String
+  nick: String?
+  size: Int?
+  entry: Entry?
+}
+
+mutation add_ticket(id: Int, total: Decimal, nick: String?, size: Int?, entry: Entry?) {
+  insert Ticket t { t.id = id; t.total = total; t.label = "none"; t.nick = nick; t.size = size; t.entry = entry }
+}
+
+mutation lower_total(id: Int, by: Decimal?) {
+  update Ticket t where t.id <= id && by is not null && t.total < by set { t.total = by } returning t.id
+}
+
+mutation put_label(id: Int, label: String?) {
+  update Ticket t where t.id == id && label is not null set { t.label = label }
+}
+
+# The 'set' reads the row as it was, and the 'returning' as it was left.
+mutation take_nick() {
+  update Ticket t where t.nick is not null set { t.label = t.nick; t.nick = null } returning { t.id; t.label; t.nick }
+}
+
+mutation label_by_nick() {
+  update Ticket t where t.nick is not null set { t.label = t.nick } returning { t.id; t.nick }
+}
+
+mutation nick_of(id: Int) {
+  update Ticket t where t.id == id && t.nick is not null set { t.label = "read" } returning one t.nick
+}
+
+mutation swap_sizes() {
+  update Ticket t where t.size is not null set { t.size = t.id > 1 ? null : t.size + 1 } returning { t.id; t.size }
+}
+
+mutation size_by_entry() {
+  update Ticket t where t.entry is not null set { t.size = t.entry.id } returning { t.size; t.entry }
+}
+
+mutation leave_entry() {
+  update Ticket t where t.entry is not null set { t.label = "left"; t.entry = null } returning { t.id; t.entry }
+}
+
+mutation label_first(by: String?) {
+  update Ticket t where by is not null && t.nick is not null && t.label != by
+  order by t.id take 1
+  set { t.label = by }
+  returning { t.nick; t.label }
+}
+
+mutation copy_nick(id: Int, to: Int) {
+  with nick = (
+    update Ticket t where t.id == id && t.nick is not null set { t.total += 1 } returning one t.nick
+  )
+  update Ticket t where t.id == to set { t.label = nick }
+}
+
+stream query tickets() { from t in Ticket order by t.id select t }

@@ -57,29 +57,36 @@ internal static class StepResults
         {
             var prop = entity.Properties.First(x => x.Name == shape.Members[0].Name);
             var value = ColumnRead.FromRow(prop.DslType, prop.ClrType, 0, prop.CSharp);
-            var read = prop.IsNullable ? $"reader.IsNull(0) ? null : {value}" : value;
+            var isOptional = prop.IsNullable && !shape.Members[0].IsPresent;
+            var read = isOptional ? $"reader.IsNull(0) ? null : {value}" : value;
             return new(clr, $"static reader => {read}", null);
         }
 
         if (shape.Kind == ReturningKind.Projection)
         {
-            var members = shape.Members.Select(x => x.Name).ToArray();
+            var members = shape
+                .Members.Select(x =>
+                {
+                    var prop = entity.Properties.First(y => y.Name == x.Name);
+
+                    return (x.Name, Prop: prop, IsOptional: prop.IsNullable && !x.IsPresent);
+                })
+                .ToArray();
 
             var fields = members.Select(m =>
             {
-                var prop = entity.Properties.First(x => x.Name == m);
-                var type = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
-                return $"{type} {Naming.ToPascalCase(m)}";
+                var type = m.IsOptional ? m.Prop.ClrType + "?" : m.Prop.ClrType;
+
+                return $"{type} {Naming.ToPascalCase(m.Name)}";
             });
 
             var args = members.Select(
                 (m, i) =>
                 {
-                    var prop = entity.Properties.First(x => x.Name == m);
-
+                    var prop = m.Prop;
                     var read = ColumnRead.FromRow(prop.DslType, prop.ClrType, i, prop.CSharp);
 
-                    return prop.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
+                    return m.IsOptional ? $"reader.IsNull({i}) ? null : {read}" : read;
                 }
             );
 

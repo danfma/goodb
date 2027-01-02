@@ -109,7 +109,9 @@ internal static class UnitSignature
         {
             var property = root.Model.Properties.First(x => x.Name == shape.Members[0].Name);
 
-            return property.IsNullable ? property.ClrType + "?" : property.ClrType;
+            return property.IsNullable && !shape.Members[0].IsPresent
+                ? property.ClrType + "?"
+                : property.ClrType;
         }
 
         return shape.Kind == ReturningKind.Projection ? projectionName : root.ClrName;

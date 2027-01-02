@@ -102,6 +102,9 @@ front end reaches the generator, the tool and the language server is in [the arc
   parameter asks the scope. What goes over a condition without the translator, or takes its conjuncts one by one as `WriteFilter`
   does, asks `ShownPresence` itself. It is known in the SQL and not in C#, as a `when` is: the value is still bound as one that may be
   missing. `Absence.Shown` keeps a `??` after it from being refused.
+- What the `where` of an `update` shows to its `set` and its `returning` (#472) is `FilterPresence`, which has members of the row too.
+  `BeforeTheWrite` is for the `set`, and `AfterTheWrite` leaves out what the `set` writes, by column, as references share them. What is read
+  there is `Absence.ShownByFilter`: who writes SQL asks `IsWrittenAsOptional`, so that a statement keeps its SQL.
 - A `where`, `skip` or `take` in parentheses answers for its own parameters. The clause around it answers for the rest of
   the query (`SubqueryExpression.PartsWithoutWhen`): what it selects, joins and sorts by
   ([102](../specs/102-filters-left-out/spec.md)). The `or where` clauses are inside the `WhereClause` that they follow

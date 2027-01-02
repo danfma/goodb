@@ -48,6 +48,9 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// <summary>Whether it may have no value.</summary>
     public bool CanBeNull => Absence.IsPossible;
 
+    /// <summary>Whether it is written as a value that may be NULL, which one that the <c>where</c> has shown still is (#472).</summary>
+    public bool IsWrittenAsOptional => CanBeNull || Absence.IsShownByFilter;
+
     /// <summary>Whether it is an aggregate that already has the type that the cast around it asks for.</summary>
     public bool HasAskedType { get; init; }
 
