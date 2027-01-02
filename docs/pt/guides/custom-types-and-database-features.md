@@ -506,8 +506,8 @@ query continua a ser uma só chamada.
   `goodb migration status` e `apply --project` avisam disso, com o `ALTER FUNCTION … STABLE` a executar.
 - No SQLite, registre-a com `isDeterministic: true`, e qualquer outra função sem ele. Sem ele os resultados são os mesmos, com mais
   chamadas.
-- Ela não promete um índice sobre a função, que precisa de `IMMUTABLE`, e um `check` e uma policy continuam a não chamar nenhuma
-  (`ORM374`).
+- Ela não promete um índice sobre a função, que precisa de `IMMUTABLE`, e um `check` e uma policy continuam a não chamar
+  nenhuma função do banco (`ORM374`).
 
 ### Tipos de coluna de uma função
 

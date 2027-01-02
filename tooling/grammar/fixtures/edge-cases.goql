@@ -17,7 +17,7 @@ abstract entity Timestamped {
 
 entity Note extending Timestamped {
   id: Uuid @primary
-  title: String? @column("note_title")
+  title: String? @column("note_title") @check(std.length(trim(title)) > 0 || ends_with(title, "%"))
   body: String @max_length(4000)
   author: Username
   tags: Set<Tag>(key: name)

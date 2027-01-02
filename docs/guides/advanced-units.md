@@ -261,8 +261,8 @@ it in an `insert`, or in a query without `from`.
 A parameter or a result may name the PostgreSQL type of its value, so that a column of that type is passed as it is and
 everything else is cast to it: see [column types of a function](custom-types-and-database-features.md#column-types-of-a-function).
 
-A `@check` does not call a function (`ORM374`): the database asks there that it give the same result every time, which
-the declaration does not say. A `@default` may call one, with literals as arguments: see
+A `@check` does not call a declared function (`ORM374`): the database asks there that it give the same result every time, which
+the declaration does not say. It calls [some of the language](types-and-constraints.md#check-constraints). A `@default` may call one, with literals as arguments: see
 [a default that a function gives](schema-basics.md#a-default-that-a-function-gives).
 
 ## Functions With A Body

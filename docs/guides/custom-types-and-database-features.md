@@ -634,7 +634,8 @@ still one call.
   `goodb migration status`, and `apply --project`, warn of it with the `ALTER FUNCTION … STABLE` to run.
 - On SQLite, register it with `isDeterministic: true`, and any other function without it. Without it the results are the same, with
   more calls.
-- It promises no index over the function, which needs `IMMUTABLE`, and a `check` and a policy still call none (`ORM374`).
+- It promises no index over the function, which needs `IMMUTABLE`, and a `check` and a policy still call no function of
+  the database (`ORM374`).
 
 ### Column Types Of A Function
 

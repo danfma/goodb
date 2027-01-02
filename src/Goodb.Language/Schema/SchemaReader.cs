@@ -84,7 +84,8 @@ internal static class SchemaReader
 
     /// <summary>
     /// What is wrong with one file's schema: what reading it found, and for one that reads well what its tables would
-    /// find.
+    /// find. What several files may have of one place is asked of all of them together, by
+    /// <see cref="CheckCaseWarnings"/>.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> ProblemsOf(
         SchemaModel schema,

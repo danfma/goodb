@@ -14,6 +14,9 @@ namespace Goodb.SourceGeneration.Completions;
 // option goes.
 public sealed class CompletionAnnotationArgumentTests
 {
+    // The functions of a text, which a check calls (124).
+    private const string OfACheck = "upper,lower,trim,length,contains,starts_with,ends_with";
+
     private const string Preamble = """
         module shop;
 
@@ -43,6 +46,30 @@ public sealed class CompletionAnnotationArgumentTests
             account: Account?;
         }
         """;
+
+    [Test]
+    [Arguments("@check(lower(|) == code)", "code,upper,lower,trim")]
+    [Arguments("@check(contains(code, |))", "code,upper,lower,trim")]
+    [Arguments("@check(length(|) > 1)", "code,upper,lower,trim")]
+    [Arguments("@check(lower(code) == |)", "id,code,amount,tenant,account," + OfACheck)]
+    [Arguments("@check(amount > 0 && |)", "id,code,amount,tenant,account," + OfACheck)]
+    [Arguments("@check(std.|)", OfACheck)]
+    [Arguments("@check(lower(std.|) == code)", "upper,lower,trim")]
+    [Arguments("@check(contains(code, std.|))", "upper,lower,trim")]
+    [Arguments("@check(lower(code, std.|) == code)", "")]
+    [Arguments("@check(lower(code) == std.|)", OfACheck)]
+    [Arguments("@check(code in |)", "")]
+    public async Task A_check_offers_the_functions_that_it_calls(string annotation, string expected)
+    {
+        var offered = Asked.Labels(
+            Preamble
+                + $"entity Ticket {{ id: Int @primary; code: String {annotation}; amount: Int; tenant: Int; account: Int }}"
+        );
+
+        await Assert
+            .That(offered)
+            .IsEquivalentTo(expected.Split(',', StringSplitOptions.RemoveEmptyEntries));
+    }
 
     // Derives coverage directly from the four test matrices so every catalog annotation is tested on all four targets.
     [Test]
@@ -362,7 +389,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@range(|)", "")]
     [Arguments("@range(1, |)", "")]
     [Arguments("@csharp(|)", "")]
-    [Arguments("@check(|)", "")]
+    [Arguments("@check(|)", OfACheck)]
     [Arguments("@index(where: amount is |)", "")]
     [Arguments("@index(where: amount > 0, |)", "")]
     [Arguments("@index(where: amount > 0, language: |)", "")]
@@ -618,7 +645,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@primary(|)", "name"),
             ("@concurrency(|)", "name"),
             ("@unique(|)", "name"),
-            ("@check(|)", "id,code,amount,tenant,account"),
+            ("@check(|)", "id,code,amount,tenant,account," + OfACheck),
             ("@one_of(|)", ""),
             ("@max(|)", ""),
             ("@min(|)", ""),
@@ -655,7 +682,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@primary(|)", "name"),
             ("@concurrency(|)", "name"),
             ("@unique(|)", "name"),
-            ("@check(|)", ""),
+            ("@check(|)", OfACheck),
             ("@one_of(|)", ""),
             ("@max(|)", ""),
             ("@min(|)", ""),
@@ -692,7 +719,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@primary(|)", "id,code,amount,tenant,account"),
             ("@concurrency(|)", ""),
             ("@unique(|)", "id,code,amount,tenant,account,length,lower,trim,upper"),
-            ("@check(|)", "id,code,amount,tenant,account"),
+            ("@check(|)", "id,code,amount,tenant,account," + OfACheck),
             ("@one_of(|)", ""),
             ("@max(|)", ""),
             ("@min(|)", ""),
@@ -729,7 +756,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@primary(|)", "code,amount,tenant,account"),
             ("@concurrency(|)", ""),
             ("@unique(|)", "code,amount,tenant,account,length,lower,trim,upper"),
-            ("@check(|)", "code,amount,tenant,account"),
+            ("@check(|)", "code,amount,tenant,account," + OfACheck),
             ("@one_of(|)", ""),
             ("@max(|)", ""),
             ("@min(|)", ""),

@@ -195,7 +195,7 @@ public sealed class LongerWayReplayTests
             alter entity edge.Note {
               alter updated_at: DateTime
               rename heading to title
-              alter title: String? @column("note_title")
+              alter title: String? @column("note_title") @check(std.length(trim(title)) > 0 || ends_with(title, "%"))
               alter body: String @max_length(4000) = ""
               rename writer to author
               alter author: String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$")

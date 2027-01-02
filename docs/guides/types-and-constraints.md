@@ -157,10 +157,30 @@ A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * 
 [a duration](queries.md#hours-minutes-and-seconds-of-an-instant): `check(until >= starts + minutes(5))`. `&` and `|` bind between
 comparison and `+ -`, as both databases read them, so `n & 1 == 0` is `(n & 1) == 0`. What the two databases would compute
 differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLite computes both in another way), `%` of a
-number with a fraction, `+` of two texts, a condition that is not one, and other calls, `like` and `? :`. Nor does a `check` read the parts of a date or
+number with a fraction, `+` of two texts, a condition that is not one, and `like` and `? :`. Nor does a `check` read the parts of a date or
 of a moment (`at.year`), or inside a `Json`: write those in [SQL](#checks-written-in-sql). A text that does
 not parse is a syntax error (`ORM001`, `ORM020`). A
 [schema that runs on PostgreSQL alone](custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone) computes more.
+
+A `check` calls `upper`, `lower`, `trim`, `length`, `contains`, `starts_with` and `ends_with`, with
+[the meaning that they have in a query](queries.md#text):
+
+```goql
+entity Member {
+  id: Uuid @primary
+  name: String @check(name == trim(name) && length(name) > 0)
+  email: String @check(contains(email, "@") && !ends_with(email, "@"))
+  code: String @check(starts_with(code, "BR-"))
+}
+```
+
+- **Beside these and the three durations, no function is called there** (`ORM374`), and `now()` is `ORM132`. Nor is one of your module: one that has a name of
+  these, as `function lower(…)` or `function minutes(…)`, [comes first](queries.md#the-functions-of-the-language), so the build refuses `lower(email)` and
+  asks for `std.lower(email)`.
+- **`lower` and `upper` of SQLite change the ASCII letters only**, as in a query and in an index. `É` passes
+  `@check(email == lower(email))` on SQLite, and PostgreSQL, which follows the collation of the database, refuses it. The build
+  warns of it (`ORM066`), except where PostgreSQL alone holds the check.
+- `%` and `_` in the searched text are themselves, and the case counts.
 
 A check passes where its condition is unknown, which is what a missing value makes of a comparison: a row without a
 `level` passes `@check(level <= 5)`. `??` says what a missing value counts as, with the rule of
@@ -195,7 +215,7 @@ entity Invoice {
 
   rules {
     check(issued_at <= due_at, name: "invoice_dates")
-    check("length(code) = 11", language: "sql", name: "code_length")
+    check("replace(code, ' ', '') = code", language: "sql", name: "code_no_spaces")
     postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "code_digits")
   }
 }
@@ -819,8 +839,7 @@ entity Attachment {
 ```
 
 - `==` and `!=` compare the content in the database, and `x in list` takes a `List<Bytes>` parameter. `length(a.content)` counts
-  bytes; a `@check` calls no `length`, so bound it with `@max_length`,
-  `@min_length` or `@length`, which count bytes too.
+  bytes, in a `@check` too; `@max_length`, `@min_length` and `@length` bound them.
 - An empty value is not a missing one.
 - There is no literal, so no `@default`: pass a parameter. For a required `Bytes` column, `migration create` writes three
   steps: the column as optional, a `todo` to replace by the SQL that fills it, and the column as required.

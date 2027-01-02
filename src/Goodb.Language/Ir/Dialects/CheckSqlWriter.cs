@@ -64,6 +64,11 @@ internal sealed class CheckSqlWriter
             ComplementExpr x => ArithmeticTranslator.Symbol(PrefixOperator.Complement)
                 + " "
                 + Arithmetic(x.Operand),
+            TextFunctionExpr x => _dialect.TextCall(
+                x,
+                Text(x.Text),
+                x.Argument is null ? null : Text(x.Argument)
+            ),
             // Only a project of PostgreSQL alone joins texts in a definition (077).
             ConcatExpr x => AsText(x.Left) + " || " + AsText(x.Right),
             // Where a wider number needs a word in a definition, the operation that needs it writes it.

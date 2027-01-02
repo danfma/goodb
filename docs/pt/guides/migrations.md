@@ -1398,8 +1398,9 @@ com `drop view`, `drop function distinct` e `create view`, nesta ordem, e conced
 
 O mesmo vale para um nome [da linguagem](queries.md#as-funções-da-linguagem): `lower(s.name)` em uma view é a chamada de uma
 `function lower` onde o módulo tem uma, e a da linguagem nos outros lugares. Onde o schema abre mão da própria
-`function lower`, escreva `std.lower(s.name)` na view e execute o `create` de novo. Um índice, um `unique` e um `@default`
-ficam como estão no schema: o `create` escreve `std.lower(name)` e `std.now()` na migration enquanto a função existir ali.
+`function lower`, escreva `std.lower(s.name)` na view e execute o `create` de novo. Um índice, um `unique`, um `check` e um
+`@default` ficam como estão no schema: o `create` escreve `std.lower(name)` e `std.now()` na migration enquanto a função
+existir ali.
 
 A própria função precisa estar no banco antes da coluna: coloque o bloco `sql` que a cria acima do comando que a usa, no
 mesmo arquivo ou em um anterior. Um membro obrigatório com um default assim é acrescentado a uma tabela com linhas sem

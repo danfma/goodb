@@ -199,7 +199,10 @@ public sealed class CompletionIndexTests
 
     [Test]
     [Arguments("postgres::policy(|);", "id,tenant,name,account,session.tenant")]
-    [Arguments("check(|);", "id,tenant,name,account,ticket.code,ticket.number")]
+    [Arguments(
+        "check(|);",
+        "id,tenant,name,account,ticket.code,ticket.number,upper,lower,trim,length,contains,starts_with,ends_with"
+    )]
     [Arguments("index(name, where: |);", "id,tenant,name,account,ticket.code,ticket.number")]
     [Arguments("unique(name, where: |);", "id,tenant,name,account,ticket.code,ticket.number")]
     public async Task A_condition_offers_only_what_is_a_single_value(string rule, string expected)

@@ -26,6 +26,13 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
     // '@postgres::column_type' (044).
     public override string AsText(ColumnExpr column, string sql) => sql;
 
+    // SQLite takes no subquery in a CHECK, so 'ends_with' computes there what the one of a query does, with the text and
+    // what is sought written twice.
+    public override string TextCall(TextFunctionExpr call, string text, string? sought) =>
+        call.Function == TextFunction.EndsWith
+            ? $"(substr({text}, length({text}) - length({sought}) + 1) = {sought})"
+            : SqliteRenderer.TextCall(call.Function, text, sought ?? string.Empty);
+
     public override string ComparedLiteral(ColumnExpr column, string sql) => sql;
 
     public override (string Left, string Right) Sides(

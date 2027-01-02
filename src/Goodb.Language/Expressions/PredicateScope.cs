@@ -265,6 +265,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     public virtual bool IsForPostgreSqlAlone => false;
 
     /// <summary>
+    /// Whether a change of case is told of what SQLite makes of it. A schema says it apart (124), since any warning among
+    /// the problems of its model would leave it unread.
+    /// </summary>
+    public virtual bool WarnsOfCase => true;
+
+    /// <summary>
     /// Returns <see cref="GoodbType.Json"/> or <see cref="GoodbType.JsonText"/> when <paramref name="receiver"/>
     /// resolves to a JSON value without emitting diagnostics or parameter binds (089); otherwise <see langword="null"/>.
     /// </summary>

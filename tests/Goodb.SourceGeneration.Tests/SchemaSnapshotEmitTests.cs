@@ -77,7 +77,7 @@ public sealed class SchemaSnapshotEmitTests
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText(
                 "schema/app.goql",
-                "module app; entity E { id: Int @primary; code: String; rules { check(\"length(code) == 1\", name: \"c\"); } }"
+                "module app; entity E { id: Int @primary; code: String; rules { check(\"length(code) = 1\", name: \"c\"); } }"
             )
         );
 

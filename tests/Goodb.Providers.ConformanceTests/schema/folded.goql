@@ -1,0 +1,18 @@
+# Checks that change the case of a text (124), one of them of a scalar. The build warns of each (ORM066).
+module folded
+
+scalar FoldedEmail extending String @check(email == lower(email), name: "login_email")
+
+entity Login {
+  id: Int @primary
+  email: FoldedEmail
+  region: String
+
+  rules {
+    check(std.upper(region) == region && region != email, name: "login_region")
+  }
+}
+
+mutation add_login(id: Int, email: String, region: String) {
+  insert Login l { l.id = id; l.email = email; l.region = region } returning l
+}

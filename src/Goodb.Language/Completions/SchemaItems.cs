@@ -212,6 +212,12 @@ internal static class SchemaItems
             Written = x + ": ",
         });
 
+        // Nothing but a duration stands there (126), which is offered with the functions of the check.
+        if (MovedInstant.Is(expected.AddedTo, expected.Entity, scalarType: null, subject))
+        {
+            return [];
+        }
+
         if (expected.IsDefaultValue)
         {
             return DefaultValues(expected, subject);
@@ -258,6 +264,7 @@ internal static class SchemaItems
                 : []
             )
             .Where(x => !IsWritten(x.Label, expected) && !brought.Contains(x.Label))
+            .Where(x => ArgumentFit.InACheck(expected.ArgumentType, x))
             .Concat(
                 expected.TakesCall
                     ? FunctionItems

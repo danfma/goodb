@@ -75,7 +75,7 @@ public sealed class DiagnosingTests
         await using var session = await EditorSession.Open(new SampleProject());
 
         const string text =
-            "module shop;\nentity A { id: Int @primary; name: String; rules { check(\"length(name) == 1\", name: \"c\"); } }\n";
+            "module shop;\nentity A { id: Int @primary; name: String; rules { check(\"length(name) = 1\", name: \"c\"); } }\n";
 
         var found = await session.OpenDocument("shop.goql", text);
 

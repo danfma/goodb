@@ -77,11 +77,37 @@ internal static class AnnotationArgumentExpectations
             return;
         }
 
-        tokens.Asked?.Replay(asked.Captured);
-
         var entity = target is null ? string.Empty : target.Entity ?? target.Name;
+        tokens.Asked?.Replay(Declared(asked.Captured, entity, target));
         tokens.Asked?.Takes(ArgumentOf(definition, asked, entity, target));
     }
+
+    // A check was read before its declaration: who says what a function may stand beside asks the types of its members.
+    private static CapturedExpectations? Declared(
+        CapturedExpectations? captured,
+        string entity,
+        AnnotationTarget? target
+    ) =>
+        captured is null
+            ? null
+            : captured with
+            {
+                Expected =
+                [
+                    .. captured.Expected.Select(x =>
+                        x is ExpectedCheckFunction function
+                            ? function with
+                            {
+                                Entity = entity,
+                                ScalarType =
+                                    target?.Kind == DeclarationKind.Scalar
+                                        ? target.ValueType
+                                        : null,
+                            }
+                            : x
+                    ),
+                ],
+            };
 
     private static Expectation ArgumentOf(
         AnnotationDefinition? definition,
@@ -228,9 +254,14 @@ internal static class AnnotationArgumentExpectations
                 && target is { IsEntity: true, IsOfAView: false }
                 && TakesCallAsMember(annotation),
             IsInCondition = isInCondition,
+            ArgumentType = CheckFunctionOf(annotation)?.ArgumentType,
+            AddedTo = CheckFunctionOf(annotation)?.AddedTo,
             ReadsParts = isInCondition && definition?.Name != AnnotationCatalog.Policy,
         };
     }
+
+    private static ExpectedCheckFunction? CheckFunctionOf(Annotation annotation) =>
+        annotation.Captured?.Expected.OfType<ExpectedCheckFunction>().FirstOrDefault();
 
     // An index calls a function where it is written over its members, before what has a name (101).
     private static bool TakesCallAsMember(Annotation annotation) =>

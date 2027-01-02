@@ -53,6 +53,20 @@
   `in_hours`, and read that (`t.length.in_hours`). A member of a row, as `extension Task { hours { this.length / 60 } }`, keeps its name.
 - SQLite computes with `goodb_add_seconds`, which the provider registers. Another tool that writes to a table with such a `check` needs it.
 
+### Language — a `check` calls the functions of a text (124, #436)
+
+- `upper`, `lower`, `trim`, `length`, `contains`, `starts_with` and `ends_with` may be called in a `check`, on both databases, with the SQL of
+  the same call in a query: `name: String @check(name == trim(name) && length(name) > 0)`. Before, each was `ORM374`, and the rule had to be
+  written in SQL.
+- Every other function but the durations of 126 stays refused, and the
+  message of `ORM374` now lists what a `check` takes. A policy and the `where:` of an index take
+  none, as before.
+- A function of the module by one of these names comes first, and a `check` does not call it: the build asks for `std.lower(x)`.
+- `lower` and `upper` of SQLite change the ASCII letters only, as in a query, and the build warns of it (`ORM066`) where SQLite holds the check.
+- An editor offers the seven functions in a `check`, also after `std.`, the three durations beside an instant, and inside a call
+  only what the function takes.
+- No migration comes of it: no schema that was accepted has another check. A `.goml` that calls one of them needs this version of the tools.
+
 ### Converter — plain SQL inside C# and Markdown is left as it is (#471)
 
 - `convert-annotations --one-row` wrote `one` in plain SQL too, as in `"delete from item where id = @id returning id"`, and in a sentence

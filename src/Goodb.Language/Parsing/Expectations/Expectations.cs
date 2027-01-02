@@ -162,6 +162,15 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
     /// <summary>Whether it stands inside a condition (<c>@check</c>, <c>@policy</c>, or <c>where:</c>).</summary>
     public bool IsInCondition { get; init; }
 
+    /// <summary>The type that a function takes there, where it is an argument of one that a check calls (124).</summary>
+    public string? ArgumentType { get; init; }
+
+    /// <summary>
+    /// What a check has before the <c>+</c> or the <c>-</c> that the cursor follows: after an instant only a duration
+    /// stands (126).
+    /// </summary>
+    public Expression? AddedTo { get; init; }
+
     /// <summary>Whether the condition is of a check or of an index, which reads a part of a reference (096).</summary>
     public bool ReadsParts { get; init; }
 
@@ -497,6 +506,23 @@ internal sealed record ExpectedFunction(string Module) : Expectation
 
     /// <summary>Whether a <c>@default</c> calls it.</summary>
     public bool IsOfDefault { get; init; }
+}
+
+/// <summary>A function of the language that a <c>check</c> calls (124).</summary>
+/// <param name="IsAfterPrefix">Whether <c>std.</c> is already written.</param>
+internal sealed record ExpectedCheckFunction(bool IsAfterPrefix) : Expectation
+{
+    /// <summary>The type that the function takes there, where it is an argument of another.</summary>
+    public string? ArgumentType { get; init; }
+
+    /// <summary>What stands before the <c>+</c> or the <c>-</c> that the cursor follows, or null.</summary>
+    public Expression? AddedTo { get; init; }
+
+    /// <summary>The entity whose members the check reads, known once its declaration is.</summary>
+    public string? Entity { get; init; }
+
+    /// <summary>The type of <c>value</c> in the check of a scalar, or null.</summary>
+    public string? ScalarType { get; init; }
 }
 
 /// <summary>The call of a function that gives nothing, where a command of a mutation starts (110).</summary>

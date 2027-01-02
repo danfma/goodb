@@ -172,6 +172,17 @@ public sealed partial class CompletionAcceptanceTests
         "put_shift_of_venue",
         "else update { s.|note"
     )]
+    // 124: in a check as in a query, a call takes the type that its function says.
+    [Arguments(
+        "tests/Goodb.Providers.ConformanceTests/schema/guards.goql",
+        "entity Labelled",
+        "trim(|name) &&"
+    )]
+    [Arguments(
+        "tests/Goodb.Providers.ConformanceTests/schema/guards.goql",
+        "entity Labelled",
+        "ends_with(name, |code)"
+    )]
     public async Task What_is_offered_at_a_place_that_was_wrong_is_accepted(
         string path,
         string unit,
@@ -659,10 +670,21 @@ public sealed partial class CompletionAcceptanceTests
         Completion item,
         int start
     ) =>
-        diagnostic.Descriptor.Id == "ORM065"
-        && item.Kind == CompletionKind.Function
+        item.Kind == CompletionKind.Function
         && diagnostic.Location?.TextSpan.Start == start
-        && diagnostic.Message.StartsWith($"'{item.Label}' takes ", StringComparison.Ordinal)
+        && diagnostic.Descriptor.Id switch
+        {
+            "ORM065" => diagnostic.Message.StartsWith(
+                $"'{item.Label}' takes ",
+                StringComparison.Ordinal
+            ),
+            // In a check (124), which says first whose it is.
+            "ORM132" => diagnostic.Message.Contains(
+                $": '{item.Label}' takes ",
+                StringComparison.Ordinal
+            ),
+            _ => false,
+        }
         && diagnostic.Message.Contains(", as in '", StringComparison.Ordinal);
 
     // A reference is no source, and is right where the path goes on from it to one: the build takes some path of what is
