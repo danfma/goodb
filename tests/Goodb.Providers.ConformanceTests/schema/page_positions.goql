@@ -210,8 +210,36 @@ query locked(at: DateTime?, last: Int?, count: Int) {
   from p in Post
   order by p.at after at, p.id after last when at && last
   take count
-  for update
+  lock p to delete
   select p
+}
+
+# The key of the order is of a row that is joined by a path (120). Each post has one author, so the post's key ends the order.
+query by_author_name(name: String?, last: Int?, count: Int) {
+  from p in Post
+  join w in p.author
+  order by w.name after name, p.id after last when name && last
+  take count
+  select { p.id; name = w.name }
+}
+
+# A collection repeats the writer, so the keys of both rows end the order.
+query posts_by_writer(name: String?, writer: Int?, last: Int?, count: Int) {
+  from w in Writer
+  join p in w.posts
+  order by w.name after name, w.id after writer, p.id after last when name && writer && last
+  take count
+  select { p.id; writer = w.id; name = w.name }
+}
+
+# The rows of a page are locked (121), and what is joined to them is not.
+query locked_by_author(name: String?, last: Int?, count: Int) {
+  from p in Post
+  join w in p.author
+  order by w.name after name, p.id after last when name && last
+  take count
+  lock p to update
+  select { p.id; name = w.name }
 }
 
 # A page of each writer, after the same row.
@@ -295,5 +323,5 @@ query writers_page(name: String?, last: Int?, count: Int) {
 # What is counted is every pair of the writers after the position, and no page is cut of them.
 query posts_after_writer(last: Int) {
   let writers = (from w in Writer order by w.id after last select w)
-  select { posts = count(from w in writers join p in Post on p.author.id == w.id) }
+  select { posts = count(from w in writers join p in w.posts) }
 }

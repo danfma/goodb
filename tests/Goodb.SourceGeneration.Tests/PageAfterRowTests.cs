@@ -87,9 +87,7 @@ public sealed class PageAfterRowTests
     [Arguments(
         "from a in Article where a.words > n order by a.writer.id after last, a.id after last"
     )]
-    [Arguments(
-        "from a in Article join w in Author on w.id == a.writer.id order by w.name after text, a.id after last"
-    )]
+    [Arguments("from a in Article join w in a.writer order by w.name after text, a.id after last")]
     [Arguments("from a in Article order by length(a.title) after n, a.id after last")]
     [Arguments(
         "from a in Article order by a.title pick 1 per a.writer order by a.created after at, a.id after last"
@@ -126,7 +124,10 @@ public sealed class PageAfterRowTests
         "let t = max(from b in Article where b.id == last select b.created) ?? now() from a in Article order by a.created after t, a.id after last"
     )]
     [Arguments("from a in Article order by a.created after (at), a.id after last")]
-    [Arguments("from a in Article order by a.created after at, a.id after last for update")]
+    [Arguments("from a in Article order by a.created after at, a.id after last lock a to delete")]
+    [Arguments(
+        "from a in Article join w in a.writer order by w.name after text, a.id after last lock a to update"
+    )]
     public async Task It_is_taken_where_the_pages_are_the_whole_list(string clauses)
     {
         var unit = Unit($"{clauses} select {{ a.id }}");

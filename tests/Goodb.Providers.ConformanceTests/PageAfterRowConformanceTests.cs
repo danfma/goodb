@@ -259,6 +259,35 @@ public sealed class PageAfterRowConformanceTests
                 .IsEquivalentTo(Ids(whole.Skip(31)), CollectionOrdering.Matching);
         });
 
+    [Test]
+    [Arguments(1)]
+    [Arguments(4)]
+    [Arguments(7)]
+    public async Task A_key_of_a_row_joined_by_a_path_pages_the_list(int size) =>
+        await OnBothAsync(async session =>
+        {
+            var byAuthor = await session.ByAuthorName(null, null, Everything);
+
+            var byAuthorWalked = await PagesAsync(
+                await session.ByAuthorName(null, null, size),
+                x => session.ByAuthorName(x.Name, x.Id, size)
+            );
+
+            var byWriter = await session.PostsByWriter(null, null, null, Everything);
+
+            var byWriterWalked = await PagesAsync(
+                await session.PostsByWriter(null, null, null, size),
+                x => session.PostsByWriter(x.Name, x.Writer, x.Id, size)
+            );
+
+            await Assert.That(byAuthor.Select(x => x.Id).Distinct().Count()).IsEqualTo(Posts);
+            await Assert.That(byWriter.Select(x => x.Id).Distinct().Count()).IsEqualTo(Posts);
+
+            await Assert.That(byAuthorWalked).IsEquivalentTo(byAuthor, CollectionOrdering.Matching);
+
+            await Assert.That(byWriterWalked).IsEquivalentTo(byWriter, CollectionOrdering.Matching);
+        });
+
     // SQLite has no lock of a row.
     [Test]
     public async Task Locked_rows_have_pages_too()
@@ -273,6 +302,49 @@ public sealed class PageAfterRowConformanceTests
         await transaction.CommitAsync();
 
         await Assert.That(walked).IsEquivalentTo(whole, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Rows_locked_after_a_key_of_a_joined_row_have_pages_too()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await FillAsync(session);
+
+        await using var transaction = await session.BeginTransactionAsync();
+        var whole = await session.LockedByAuthor(null, null, Everything);
+
+        var walked = await PagesAsync(
+            await session.LockedByAuthor(null, null, 7),
+            x => session.LockedByAuthor(x.Name, x.Id, 7)
+        );
+
+        await transaction.CommitAsync();
+
+        await Assert.That(whole.Count).IsEqualTo(Posts);
+
+        await Assert
+            .That(walked.Select(x => x.Id))
+            .IsEquivalentTo(whole.Select(x => x.Id), CollectionOrdering.Matching);
+    }
+
+    // The pages that follow the first, each after the last row of the one before.
+    private static async Task<List<T>> PagesAsync<T>(
+        IReadOnlyList<T> first,
+        Func<T, ValueTask<IReadOnlyList<T>>> next
+    )
+    {
+        var rows = new List<T>();
+        var page = first;
+
+        // A position that does not move would go on without an end.
+        while (page.Count > 0 && rows.Count <= Posts)
+        {
+            rows.AddRange(page);
+            page = await next(page[^1]);
+        }
+
+        return rows;
     }
 
     private static async Task<List<Post>> WalkAsync(

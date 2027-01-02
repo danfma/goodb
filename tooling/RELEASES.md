@@ -12,6 +12,11 @@
   is no parameter and no `let` before the `from`, or a `skip`, a `group` or a `pick` that it does not stand with.
 - `after` is a word only there. Members, parameters and rows may have that name.
 - The grammars of Tree-sitter and of TextMate read it, and the plugin of Orca is 0.2.10.
+- **A change of SQL since 0.1.0-alpha.8**: a key that is computed is there too, where the `where` compares or tests that very expression. So
+  on PostgreSQL `where length(p.nick) is not null order by length(p.nick)` no longer says `NULLS FIRST`, with or without `after`. The rows and their
+  order are the same. **Before you update, look at your indexes**: one that you made by hand over such an expression, with `NULLS FIRST` (or
+  `DESC NULLS LAST`), no longer serves that query, and PostgreSQL sorts the rows. Make the index in the usual order first, which `index(…)`
+  declares, apply its migration, and only then update. Keep the one made by hand only if a query still takes the rows without a value.
 
 ### Language — a `join` follows a reference or a collection (120, #459)
 
@@ -145,8 +150,7 @@
 - On PostgreSQL the SQL says `NULLS FIRST` or `NULLS LAST` for a key that may be missing, which an index in the usual order does not serve. It
   no longer says so where every row has to pass a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`), an `in` or an `is not null` over that very member, as in
   `where p.shop_id == shop && p.published_at >= since order by p.published_at descending`. `index(shop_id, published_at desc)` then gives a page
-  row by row. The rows and their order are the same, and so is the SQL of SQLite. A key that is computed, as `length(p.nick)`, is one where the
-  condition is over the same expression (122).
+  row by row. The rows and their order are the same, and so is the SQL of SQLite.
 - **Before you update, look at your indexes.** The guide advised to make an index by hand with `NULLS FIRST`. If you did so, and the `where` of
   the query shows that the member is there, that index no longer serves the query after the update, and PostgreSQL sorts the rows. Make the
   usual index first, which `index(…)` declares, apply its migration, and only then update.
