@@ -50,6 +50,29 @@ public sealed class FunctionInCheckTests
             .IsEqualTo($"\"id\" > 0 OR {sqlite}");
     }
 
+    // With the durations of 126 in one condition.
+    [Test]
+    public async Task A_check_calls_a_function_of_a_text_and_moves_an_instant()
+    {
+        var constraint = LoweredSchemas
+            .TableOf(
+                "module app; entity E { id: Int @primary; code: String; starts: DateTime; until: DateTime; rules { check(length(trim(code)) > 0 && until > starts + minutes(5)) } }"
+            )
+            .TableConstraints!.Single();
+
+        await Assert
+            .That(PostgreSqlRenderer.Instance.CheckCondition(constraint))
+            .StartsWith("length(btrim(\"code\", ")
+            .And.EndsWith(
+                "\"until\" > (((\"starts\") AT TIME ZONE 'UTC' + make_interval(mins => 5)) AT TIME ZONE 'UTC')"
+            );
+
+        await Assert
+            .That(SqliteRenderer.Instance.CheckCondition(constraint))
+            .StartsWith("length(trim(\"code\", ")
+            .And.Contains("goodb_add_seconds(\"starts\", ");
+    }
+
     [Test]
     public async Task What_trim_takes_away_is_what_it_takes_away_in_a_query()
     {
@@ -201,6 +224,19 @@ public sealed class FunctionInCheckTests
             .That(said)
             .EndsWith("'std::lower(s)' was removed; write 'std.lower(s)'")
             .And.DoesNotContain("\n");
+    }
+
+    [Test]
+    public async Task The_removed_prefix_of_a_duration_is_told_as_that_of_a_text()
+    {
+        var said = Said(
+            "",
+            "at: DateTime; other: DateTime; rules { check(at + std::minutes(5) > other) }"
+        );
+
+        await Assert
+            .That(said)
+            .IsEqualTo("ORM105 'std::minutes(5)' was removed; write 'std.minutes(5)'");
     }
 
     // The module of the scalar decides, and not that of the entity which has a member of it.

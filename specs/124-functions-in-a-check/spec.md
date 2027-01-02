@@ -17,7 +17,8 @@ entity Member {
   `ends_with`, also as `std.name(…)`. Each takes what it takes in a query, and is refused for what it is refused for there. The
   `std::name(…)` that [105](../105-one-syntax/spec.md) removed is told its new form (`ORM105`), in a migration too.
 - **FR-002**: Every other call is refused as before, with `ORM374` and a message that says what a `check` takes: a function of the
-  database, with `@pure` too, one with a body, and the other functions of the language. `now()` keeps the `ORM132` that it has, and
+  database, with `@pure` too, one with a body, and the other functions of the language, but for the durations of
+  [126](../126-durations/spec.md), which stand beside an instant. `now()` keeps the `ORM132` that it has, and
   `session.` its own error. A policy and the `where:` of an index take no call, as before.
 - **FR-003**: A function of the module with one of these names wins over that of the language, as in a query, so that the `check`
   is refused (`ORM374`). `std.lower(x)` is always that of the language. In a migration, what the module has at that statement decides.

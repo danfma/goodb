@@ -74,6 +74,45 @@ public sealed class CompletionDurationTests
             )
             .Contains("std.minutes");
 
+    // A check has no scope of a unit, and asks the types of its entity.
+    [Test]
+    [Arguments("rules { check(until > until + |) }")]
+    [Arguments("rules { check(shown - | < shown) }")]
+    [Arguments("rules { check(until > (until) + |) }")]
+    [Arguments("rules { check(until > until + minutes(1) + |) }")]
+    [Arguments("rules { check(until > (until ?? until) - |) }")]
+    [Arguments("rules { check(until > until + std.|) }")]
+    [Arguments("moved: DateTime @check(moved > until + |)")]
+    public async Task A_check_offers_the_durations_alone_beside_an_instant(string written) =>
+        await Assert
+            .That(
+                string.Join(
+                    ' ',
+                    LabelsAt($"entity Visit {{ until: DateTime; shown: LocalDateTime; {written} }}")
+                )
+            )
+            .IsEqualTo("hours minutes seconds");
+
+    [Test]
+    public async Task A_check_of_a_scalar_offers_them_beside_its_value() =>
+        await Assert
+            .That(string.Join(' ', LabelsAt("scalar Moment extending DateTime @check(value + |)")))
+            .IsEqualTo("hours minutes seconds");
+
+    [Test]
+    [Arguments("rules { check(until > |) }")]
+    [Arguments("rules { check(id + | > 0) }")]
+    [Arguments("rules { check(id > length(|)) }")]
+    [Arguments("rules { check(until > until + minutes(|)) }")]
+    [Arguments("rules { check(until > std.|) }")]
+    public async Task A_check_offers_no_duration_where_no_instant_is_moved(string written)
+    {
+        var labels = LabelsAt($"entity Visit {{ id: Int; until: DateTime; {written} }}");
+
+        await Assert.That(labels).IsNotEmpty();
+        await Assert.That(labels).DoesNotContain("minutes");
+    }
+
     private static string[] LabelsAt(string unit) =>
         [.. Asked.At(Header + unit).Items.Select(x => x.Label).Order()];
 }

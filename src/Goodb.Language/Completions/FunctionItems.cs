@@ -34,16 +34,34 @@ internal static class FunctionItems
             .Where(x => FitsDefault(x, expected.DefaultValueType, expected.IsDefaultNullable))
             .Select(x => Called(x, x.Name, subject));
 
-    /// <summary>The functions of the language that a <c>check</c> calls (124).</summary>
+    /// <summary>
+    /// The functions of the language that a <c>check</c> calls (124): the durations beside an instant (126), and the others
+    /// everywhere else.
+    /// </summary>
     public static IEnumerable<Completion> OfACheck(
         ExpectedCheckFunction expected,
         CompletionSubject subject
-    ) =>
-        (
-            expected.IsAfterPrefix
-                ? LanguageFunctions.All.Where(x => x.IsTakenInCheck).Select(x => Called(x, x.Name))
-                : OfTheLanguage(subject, x => x.IsTakenInCheck)
-        ).Where(x => ArgumentFit.InACheck(expected.ArgumentType, x));
+    )
+    {
+        var movesAnInstant = MovedInstant.Is(
+            expected.AddedTo,
+            expected.Entity,
+            expected.ScalarType,
+            subject
+        );
+
+        bool IsOffered(LanguageFunction x) =>
+            x.IsTakenInCheck && x.Duration is not null == movesAnInstant;
+
+        var functions = expected.IsAfterPrefix
+            ? LanguageFunctions.All.Where(IsOffered).Select(x => Called(x, x.Name))
+            : OfTheLanguage(subject, IsOffered);
+
+        // A duration is no value of an argument, and stands there only beside an instant.
+        return movesAnInstant
+            ? functions
+            : functions.Where(x => ArgumentFit.InACheck(expected.ArgumentType, x));
+    }
 
     /// <summary>The functions that give nothing, whose call is a command of a mutation (110).</summary>
     public static IEnumerable<Completion> Commands(CompletionSubject subject) =>

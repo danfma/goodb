@@ -116,6 +116,29 @@ public sealed class CreateFunctionInCheckTests
         await Assert.That(Created([first, second], schema)).IsEmpty();
     }
 
+    // A function of a text and a duration (126) in one condition, also beside functions of the module by their names.
+    [Test]
+    [Arguments("", "check(length(trim(code)) > 0 && until > starts + minutes(5), name: \"open\")")]
+    [Arguments(
+        "function length(value: String): Int = \"length\"\nfunction minutes(n: Int): Int = \"abs\"",
+        "check(std.length(trim(code)) > 0 && until > starts + std.minutes(5), name: \"open\")"
+    )]
+    public async Task A_function_of_a_text_and_a_duration_are_replayed(
+        string functions,
+        string written
+    )
+    {
+        var prefix = functions.Length == 0 ? string.Empty : "std.";
+
+        var schema =
+            $"module sales\n{functions}\nentity Shop {{ id: Int @primary; code: String; starts: DateTime; until: DateTime; rules {{ check({prefix}length(trim(code)) > 0 && until > starts + {prefix}minutes(5), name: \"open\") }} }}\n";
+
+        var first = Created([], schema);
+
+        await Assert.That(first).Contains(written);
+        await Assert.That(Created([first], schema)).IsEmpty();
+    }
+
     // ORM066 is of the check, and not of each entity of another file that uses its scalar.
     [Test]
     public async Task The_warning_of_a_scalar_that_other_files_use_is_told_once()

@@ -2531,9 +2531,15 @@ internal sealed class ExpressionParser(
 
         if (AsksFunctionOfCheck())
         {
+            var addedTo = AddedHere();
             Position += 2; // 'std' and '.'
+
             cursor?.Takes(
-                new ExpectedCheckFunction(IsAfterPrefix: true) { ArgumentType = _argumentType }
+                new ExpectedCheckFunction(IsAfterPrefix: true)
+                {
+                    ArgumentType = _argumentType,
+                    AddedTo = addedTo,
+                }
             );
 
             return Fail(Current, "expected the name of a function of the language after 'std.'");
@@ -2685,6 +2691,9 @@ internal sealed class ExpressionParser(
         };
     }
 
+    // What the value that starts here is added to, or taken from.
+    private Expression? AddedHere() => _addedTo.Start == Position ? _addedTo.Left : null;
+
     private Expression? ExpectValue()
     {
         // What a check names is asked of the annotation that holds it; a policy takes a value of the session too.
@@ -2707,7 +2716,11 @@ internal sealed class ExpressionParser(
             )
             {
                 cursor?.Expects(
-                    new ExpectedCheckFunction(IsAfterPrefix: false) { ArgumentType = _argumentType }
+                    new ExpectedCheckFunction(IsAfterPrefix: false)
+                    {
+                        ArgumentType = _argumentType,
+                        AddedTo = AddedHere(),
+                    }
                 );
             }
 
@@ -2726,7 +2739,7 @@ internal sealed class ExpressionParser(
                 SoughtBefore = followsIn ? _soughtBefore : null,
                 SoughtIn = _searched ?? CollectionAfterIn(),
                 ArgumentType = _argumentType,
-                AddedTo = _addedTo.Start == Position ? _addedTo.Left : null,
+                AddedTo = AddedHere(),
                 AssignedTo = Position == _start ? AssignedTo : null,
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
                 AllowsAggregates = parseSubquery is not null,

@@ -212,6 +212,12 @@ internal static class SchemaItems
             Written = x + ": ",
         });
 
+        // Nothing but a duration stands there (126), which is offered with the functions of the check.
+        if (MovedInstant.Is(expected.AddedTo, expected.Entity, scalarType: null, subject))
+        {
+            return [];
+        }
+
         if (expected.IsDefaultValue)
         {
             return DefaultValues(expected, subject);

@@ -4,11 +4,11 @@
     "code": "9b1fed04f024124c59591d1f7fb18050289ec347a4644271ad3c7e364efc6f2d"
   },
   "guides/advanced-units.md": {
-    "source": "072e81a42ad53997118ebe4babd112bef163cf05ce49d97f8471dd0261e0d302",
+    "source": "bac2a00d2b096fa29c28f10c1e723094249eb19366a2d942616b4fa63748d9ca",
     "code": "633420d5e7628c6828d1d0a1b2de8c73a43c8240d34f194456447d760b4b9ace"
   },
   "guides/custom-types-and-database-features.md": {
-    "source": "15eb1702b5ce185bffe28215f445ecc29126032afe4404df219f4d3a7a7548b7",
+    "source": "e90ed50dcdb24b4b78185de40c5529f6a741e683e4735a974c3de439af03b97e",
     "code": "d5eae65f42736a4ca4123374666d8a191b4c50b86f1cd62485fb542888bed9b1"
   },
   "guides/existing-databases.md": {
@@ -24,7 +24,7 @@
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
   "guides/migrations.md": {
-    "source": "c2c892f27d41a5ac13d19b1eeb3896b09d307f89aeb335dda93eb37cbdb67a74",
+    "source": "59eea6c60d6270c056415b102d714f3ba2ec4ca185d8f7dac1437dc10ae205c8",
     "code": "94ce63ab63396049c2b49c3cf04cc8c731073c4db634e2c0978980838c0d563e"
   },
   "guides/multi-tenancy.md": {
@@ -44,7 +44,7 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "36e8e27c32efb303498583499a07c2d390fc09e7fc060c90d9e581b54a3a5f08",
+    "source": "b10569aba0929ae6dda9e4762fd57f748d60d11623edd55be2356380987da94a",
     "code": "bc52b9066269267150c556fad9b7f817e42d6756ec981e12b8854d8766b06203"
   },
   "guides/references-and-collections.md": {
@@ -68,8 +68,8 @@
     "code": "59ea5b6645f4f187b1a55a9511d80db7ed664fbf9621cb846516c5cdd4d58807"
   },
   "guides/types-and-constraints.md": {
-    "source": "c2c5be5fc511f0477cc7f505513b3b81163c432fd318dd3db01d9ff51aafcd04",
-    "code": "cdc731802b8f9e6d6f1e44e172ad3f5b3ad05a6986b373a56627c3f7b2193a60"
+    "source": "85793ee1e6e0b21dabf095a6ad026a507fdd975613478aa68649ff46a6eaa05f",
+    "code": "15604ad658f4573e75cb27995ae73f215998c64453b1eef1732297cf4f874a06"
   },
   "index.md": {
     "source": "f98a7379c32713a8a7ce9851071239e988e4354d5547419cf1eb48b2a52001fb",

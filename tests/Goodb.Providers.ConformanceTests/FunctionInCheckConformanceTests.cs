@@ -1,3 +1,5 @@
+using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Recording;
 using Goodb.Migrations.Status;
 using TUnit.Assertions;
@@ -100,6 +102,64 @@ public sealed class FunctionInCheckConformanceTests
         {
             await databases.RefusesAsync("item_s", $"INSERT INTO ITEM VALUES ({++id}, {value})");
         }
+    }
+
+    // A function of a text and a duration (126) in the checks of one entity.
+    [Test]
+    public async Task A_function_of_a_text_and_a_duration_hold_one_row()
+    {
+        using var project = new AuthoredProject();
+
+        const string Schema = """
+            module moved
+            entity Item {
+              id: Int @primary
+              code: String @check(trim(code) == code, name: "item_code")
+              starts: DateTime
+              until: DateTime @check(until > starts + seconds(30), name: "item_lasts")
+
+              rules { check(length(trim(code)) > 0 && until > starts + minutes(5), name: "item_open") }
+            }
+            """;
+
+        project.Create(Schema);
+
+        await Assert.That(project.Create(Schema)).IsEqualTo(string.Empty);
+
+        await using var databases = await BothAsync.CreateAsync();
+        await databases.ApplyAsync(project);
+
+        // Open through the provider so SQLite has 'goodb_add_seconds' registered.
+        await using var sqlite = await databases.Sqlite.DataSource.OpenAsync();
+
+        const string Starts = "'2026-03-01 12:00:00.000000'";
+
+        await TakesWithDurationsAsync(
+            databases,
+            sqlite,
+            $"INSERT INTO ITEM VALUES (1, 'a', {Starts}, '2026-03-01 12:05:00.000001')"
+        );
+
+        await RefusesWithDurationsAsync(
+            databases,
+            sqlite,
+            "item_open",
+            $"INSERT INTO ITEM VALUES (2, 'a', {Starts}, '2026-03-01 12:05:00.000000')"
+        );
+
+        await RefusesWithDurationsAsync(
+            databases,
+            sqlite,
+            "item_open",
+            $"INSERT INTO ITEM VALUES (3, '', {Starts}, '2026-03-01 13:00:00.000000')"
+        );
+
+        await RefusesWithDurationsAsync(
+            databases,
+            sqlite,
+            "item_code",
+            $"INSERT INTO ITEM VALUES (4, ' a', {Starts}, '2026-03-01 13:00:00.000000')"
+        );
     }
 
     // 'length' of a 'Bytes' counts bytes, as in a query.
@@ -248,6 +308,55 @@ public sealed class FunctionInCheckConformanceTests
                 + "s TEXT NOT NULL CONSTRAINT item_s CHECK (trim(s) = s AND instr(s, '_') > 0), "
                 + "k TEXT NOT NULL CONSTRAINT item_k CHECK (instr(k, 'a') = 1))"
         );
+    }
+
+    private static async Task TakesWithDurationsAsync(
+        BothAsync databases,
+        IDbSession sqlite,
+        string statement
+    )
+    {
+        await databases.PostgreSql.ExecuteAsync(
+            statement.Replace("ITEM", "moved.item", StringComparison.Ordinal)
+        );
+
+        await sqlite.ExecuteAsync(
+            new AdmittedStatement(
+                new SqlStatement(
+                    statement.Replace("ITEM", "\"moved.item\"", StringComparison.Ordinal)
+                )
+            )
+        );
+    }
+
+    private static async Task RefusesWithDurationsAsync(
+        BothAsync databases,
+        IDbSession sqlite,
+        string constraint,
+        string statement
+    )
+    {
+        await Assert
+            .That(async () =>
+                await databases.PostgreSql.ExecuteAsync(
+                    statement.Replace("ITEM", "moved.item", StringComparison.Ordinal)
+                )
+            )
+            .Throws<Npgsql.PostgresException>()
+            .And.HasMessageContaining(constraint);
+
+        await Assert
+            .That(async () =>
+                await sqlite.ExecuteAsync(
+                    new AdmittedStatement(
+                        new SqlStatement(
+                            statement.Replace("ITEM", "\"moved.item\"", StringComparison.Ordinal)
+                        )
+                    )
+                )
+            )
+            .Throws<Microsoft.Data.Sqlite.SqliteException>()
+            .And.HasMessageContaining(constraint);
     }
 
     private static string[] Values(string listed) => listed.Length == 0 ? [] : listed.Split(", ");
