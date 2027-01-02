@@ -45,6 +45,11 @@ internal sealed class ReturnedMembers
 
     private LocationInfo Location => _command.AliasLocation!;
 
+    // A plain 'insert … else keep' runs both the insert and a follow-up select in one batch (080),
+    // so both statements compute 'returning'. List 'else keep' computes it in the select alone.
+    private bool ComputesReturningTwice =>
+        _command is { Kind: CommandKind.Insert, Rows: null, Conflict.KeepsRefusedRow: true };
+
     /// <summary>What is wrong with them, where the row does not hold one.</summary>
     public IReadOnlyList<DiagnosticInfo> Problems()
     {
@@ -163,6 +168,18 @@ internal sealed class ReturnedMembers
                 DiagnosticDescriptors.InvalidOperand,
                 value.Location,
                 $"'{ExpressionText.Shown(value)}' reads other rows, and 'returning' gives what is made of the row that was written; read it in a query"
+            );
+
+            return null;
+        }
+
+        if (ComputesReturningTwice && SqlInspect.CallsImpure(operand.Sql))
+        {
+            scope.Report(
+                DiagnosticDescriptors.ArgumentNotHeld,
+                value.Location,
+                $"'{ExpressionText.Shown(value)}' calls a function of the database, and 'else keep' computes 'returning' in two statements; compute it in C# or in a query"
+                    + PureAdvice.For(SqlInspect.KeptByPure(operand.Sql))
             );
 
             return null;

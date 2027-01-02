@@ -33,7 +33,7 @@ internal sealed partial class UnitParser
 
         if (!IsAtComputedValue())
         {
-            return ParseReturnedMember(alias);
+            return ParseReturnedMember(alias, isInList: true);
         }
 
         if (ParseExpression(place: OfTheWrittenRow) is not null)
@@ -56,7 +56,7 @@ internal sealed partial class UnitParser
     }
 
     // A member of the row, or what the row holds of one that it refers to, as 'o.shop.id'.
-    private SelectedMember? ParseReturnedMember(string alias)
+    private SelectedMember? ParseReturnedMember(string alias, bool isInList)
     {
         var goesOn =
             Current.Kind == TokenKind.Identifier
@@ -70,9 +70,23 @@ internal sealed partial class UnitParser
 
         var row = Current;
 
-        if (ParseExpression(place: OfTheWrittenRow) is not NameExpression path)
+        if (ParseExpression(place: OfTheWrittenRow) is not { } parsed)
         {
             return null;
+        }
+
+        if (parsed is not NameExpression path)
+        {
+            if (isInList)
+            {
+                _diagnostics.Add(
+                    Located(DiagnosticDescriptors.SyntaxError, row, ComputedMemberIsNamed)
+                );
+
+                return null;
+            }
+
+            return new SelectedMember(QueryModel.OneValueName, LocationOf(row)) { Value = parsed };
         }
 
         if (row.Text != alias)
@@ -89,13 +103,20 @@ internal sealed partial class UnitParser
         return new SelectedMember(last.Text, last.Location) { Value = path.NamedByItself() };
     }
 
-    // 'session.tenant_id', a parameter or a member of a record.
+    // 'session.tenant_id', 'module.session.tenant_id', a parameter or a member of a record.
     private bool IsAtValueOfTheCaller(string alias) =>
         Current.Kind == TokenKind.Identifier
         && Current.Text != alias
         && (
             _parameterNames.Contains(Current.Text)
-            || (Current.Text == "session" && Peek().Kind == TokenKind.Dot)
+            || (Current.Text == SessionExpression.Library && Peek().Kind == TokenKind.Dot)
+            || (
+                !IsNameOfTheCommand(Current.Text)
+                && _names.Find(Current.Text) is null
+                && Peek().Kind == TokenKind.Dot
+                && PeekAt(2) is { Kind: TokenKind.Identifier, Text: SessionExpression.Library }
+                && PeekAt(3).Kind == TokenKind.Dot
+            )
         );
 
     private bool IsAtNamedValue() =>

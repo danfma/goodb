@@ -407,6 +407,98 @@ public sealed class ReturningValueTests
         await Assert.That(diagnostics.Single()).Contains("write 'a.words'");
     }
 
+    [Test]
+    [Arguments("", "else keep returning { t.id; s = slug(t.label) }")]
+    [Arguments("", "else keep returning slug(t.label)")]
+    [Arguments(
+        "",
+        "else update same if t.label != label else keep returning { t.id; s = slug(t.label) }"
+    )]
+    [Arguments(
+        "function wrapped(s: String) { slug(s) }\n",
+        "else keep returning { t.id; s = wrapped(t.label) }"
+    )]
+    [Arguments(
+        "extension Tag { folded { slug(this.label) } }\n",
+        "else keep returning { t.id; s = t.folded }"
+    )]
+    public async Task An_impure_database_function_in_plain_else_keep_returning_is_ORM703(
+        string extra,
+        string tail
+    )
+    {
+        var unit =
+            Extensions
+            + extra
+            + "mutation m(id: Uuid, label: String, article: Article) { insert Tag t matched by t.id { t.id = id; t.label = label; t.article = article } "
+            + tail
+            + " }";
+
+        var diagnostics = UnitRun.Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+
+        await Assert
+            .That(diagnostics[0])
+            .StartsWith("ORM703 ")
+            .And.Contains("'else keep' computes 'returning' in two statements")
+            .And.EndsWith(
+                "; or write '@pure' before 'function slug', if it gives the same for the same arguments"
+            );
+    }
+
+    [Test]
+    [Arguments("else keep returning { t.id; s = pure_slug(t.label) }")]
+    [Arguments("else keep returning { t.id; at = now() }")]
+    [Arguments(
+        "else update { t.label = label } returning { t.id; s = slug(t.label); made = new_id(); at = now() }"
+    )]
+    [Arguments("else discard returning { t.id; s = slug(t.label); made = new_id(); at = now() }")]
+    public async Task Pure_functions_now_and_single_statement_returns_stay_allowed(string tail)
+    {
+        var unit =
+            Extensions
+            + "@pure function pure_slug(value: String): String = postgres::\"app.slug\", sqlite::\"slug\"\n"
+            + "mutation m(id: Uuid, label: String, article: Article) { insert Tag t matched by t.id { t.id = id; t.label = label; t.article = article } "
+            + tail
+            + " }";
+
+        await Assert.That(UnitRun.Diagnostics(unit)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Plain_insert_without_else_and_list_else_keep_allow_impure_functions_in_returning()
+    {
+        var plain =
+            Extensions
+            + "mutation m(id: Uuid, label: String, article: Article) { insert Tag t { t.id = id; t.label = label; t.article = article } returning { t.id; s = slug(t.label); made = new_id(); at = now() } }";
+
+        var listKeep =
+            Extensions
+            + "record NewTag { id: Uuid; label: String; article: Article }\n"
+            + "mutation m(items: List<NewTag>) { insert Tag t from i in items matched by t.id { t.id = i.id; t.label = i.label; t.article = i.article } else keep returning { t.id; s = slug(t.label); made = new_id() } }";
+
+        await Assert.That(UnitRun.Diagnostics(plain)).IsEmpty();
+        await Assert.That(UnitRun.Diagnostics(listKeep)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_result_member_named_old_in_upsert_returning_is_allowed_while_old_row_is_refused()
+    {
+        var allowed =
+            "mutation m(id: Uuid, label: String, article: Article) { insert Tag t matched by t.id { t.id = id; t.label = label; t.article = article } else update { t.label = label } returning { t.id; old = t.label } }";
+
+        var refused =
+            "mutation m(id: Uuid, label: String, article: Article) { insert Tag t matched by t.id { t.id = id; t.label = label; t.article = article } else update { t.label = label } returning { old = old.label } }";
+
+        await Assert.That(UnitRun.Diagnostics(allowed)).IsEmpty();
+        await Assert.That(UnitRun.Generated(allowed)).Contains("string Old");
+        await Assert
+            .That(UnitRun.Diagnostics(refused).Single())
+            .StartsWith("ORM093")
+            .And.Contains("previous row ('old')");
+    }
+
     private static string Record(string unit) =>
         Regex.Match(UnitRun.Generated(unit), @"record (class |struct )?MResult\b[^;]*;").Value;
 }

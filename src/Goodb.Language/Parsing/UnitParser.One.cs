@@ -9,7 +9,13 @@ internal sealed partial class UnitParser
 
     // 'one' is a word here alone, and a row, a 'let' or a parameter may have the name: what 'select one.id' says is said of
     // it as before. Returns false after reporting a text that is of both.
-    private bool TakeOneOfSelect(string alias, bool isNested, out LocationInfo? one)
+    private bool TakeOneOfSelect(string alias, out LocationInfo? one) =>
+        TakeOne(alias, clause: "select", takesShape: true, out one);
+
+    private bool TakeOneOfReturning(string alias, out LocationInfo? one) =>
+        TakeOne(alias, clause: "returning", takesShape: false, out one);
+
+    private bool TakeOne(string alias, string clause, bool takesShape, out LocationInfo? one)
     {
         one = null;
 
@@ -32,8 +38,9 @@ internal sealed partial class UnitParser
 
         var isWord = next.Kind switch
         {
-            TokenKind.Identifier => !isNested || !FollowsValue(next.Text),
-            TokenKind.LeftBrace => alias != OneWord,
+            TokenKind.Identifier => !FollowsValue(next.Text)
+                && (takesShape || !EndsReturningWord(next)),
+            TokenKind.LeftBrace => !takesShape || alias != OneWord,
             TokenKind.LeftParen => !IsCallOfOne(),
             TokenKind.Number
             or TokenKind.ExponentNumber
@@ -50,32 +57,31 @@ internal sealed partial class UnitParser
             return true;
         }
 
-        return !EndsSelectedName(next.Kind) || RefuseOneOfTwoReadings("select", alias);
+        var isAmbiguous =
+            EndsSelectedName(next.Kind)
+            || (!takesShape && (StartsNextCommand(next) || IsOrderByAt(next)));
+
+        return !isAmbiguous || RefuseOneOfTwoReadings(clause, alias);
     }
 
-    private bool TakeOneOfReturning(string alias, out LocationInfo? one)
-    {
-        one = null;
+    private bool EndsReturningWord(Token next) =>
+        StartsNextCommand(next)
+        || IsOrderByAt(next)
+        || next.Text == "else"
+        || (next.Text == "on" && PeekAt(2) is { Kind: TokenKind.Identifier, Text: "conflict" });
 
-        if (!IsKeyword(OneWord) || Peek().Kind == TokenKind.Dot)
-        {
-            return true;
-        }
+    private bool StartsNextCommand(Token next) =>
+        ItemEnd.IsNewLine(Current, next)
+        && (
+            next.Text is "insert" or "update" or "delete" or RefreshWord or "with"
+            || (
+                next.Text == AtomicWord
+                && PeekAt(2).Kind is TokenKind.LeftBrace or TokenKind.LeftParen
+            )
+        );
 
-        // What follows the row may be the next command of a block.
-        if (
-            alias == OneWord
-            && Peek().Kind != TokenKind.LeftBrace
-            && !(Peek().Kind == TokenKind.Identifier && Peek().Text == OneWord)
-        )
-        {
-            return RefuseOneOfTwoReadings("returning", alias);
-        }
-
-        one = Take();
-
-        return true;
-    }
+    private bool IsOrderByAt(Token next) =>
+        next.Text == "order" && PeekAt(2) is { Kind: TokenKind.Identifier, Text: "by" };
 
     private LocationInfo Take()
     {
@@ -116,7 +122,7 @@ internal sealed partial class UnitParser
 
     // The words that go on with a value: 'one is null', 'one in (…)', 'one as Long'.
     private static bool FollowsValue(string word) =>
-        word is "is" or "in" or "as" or "not" or "into";
+        word is "is" or "in" or "as" or "not" or "like" or "into";
 
     private bool RefuseOneOfTwoReadings(string clause, string alias)
     {

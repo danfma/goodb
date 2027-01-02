@@ -532,8 +532,10 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
   `postgres::sql`, though not a deferrable one). Violations of `NOT NULL`, checks, or
   foreign keys still fail.
 - **`else keep`**: leaves the existing row untouched and returns it (the second statement of the batch, in the same round
-  trip). Requires `returning` or a `with` binding (`ORM581`). Does not increment `@concurrency`. Over a list, optional
-  target members (unless the `unique` says `distinct_nulls: false`) and partial unique indexes are refused (`ORM582`).
+  trip). Requires `returning` or a `with` binding (`ORM581`). Does not increment `@concurrency`. On a plain `insert … else keep`
+  (and `else update … if … else keep`), both statements compute `returning`, so a function of the database without
+  [`@pure`](custom-types-and-database-features.md#a-pure-function) there is `ORM703` (over a list, one statement computes it).
+  Over a list, optional target members (unless the `unique` says `distinct_nulls: false`) and partial unique indexes are refused (`ORM582`).
 - **`else update`**: every block is whole. Write `same` to copy the `insert` assignments (excluding primary key members,
   `matched by` members, and `overwrite` assignments); an assignment in `{ … }` wins over the copied one, and
   `except alias.member, …` leaves a copied member out (`ORM591` for a member not copied or assigned in the block). Neither

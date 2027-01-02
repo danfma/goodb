@@ -880,7 +880,7 @@ internal sealed partial class UnitParser
     }
 
     // The row that 'old' would name is the one the database holds before the update.
-    private bool RefusePreviousRow(string alias, int start, int end)
+    private bool RefusePreviousRow(string alias, int start, int end, bool allowResultName = false)
     {
         // Unless the mutation itself gives the name a meaning.
         var isDeclared =
@@ -890,7 +890,15 @@ internal sealed partial class UnitParser
         {
             var isName = _tokens[i] is { Kind: TokenKind.Identifier, Text: "old" };
 
-            if (isName && _tokens[i - 1].Kind != TokenKind.Dot)
+            if (
+                isName
+                && _tokens[i - 1].Kind != TokenKind.Dot
+                && !(
+                    allowResultName
+                    && i + 1 < _tokens.Count
+                    && _tokens[i + 1].Kind == TokenKind.Equals
+                )
+            )
             {
                 Unsupported(
                     _tokens[i],
@@ -920,7 +928,12 @@ internal sealed partial class UnitParser
             }
         }
 
-        return RefusePreviousRow(alias, _pos, end);
+        return RefusePreviousRow(
+            alias,
+            _pos,
+            end,
+            allowResultName: Current.Kind == TokenKind.LeftBrace
+        );
     }
 
     // An insert writes one row; these are the ways one would write several.

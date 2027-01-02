@@ -293,6 +293,60 @@ public sealed class SessionOfModuleTests
             .Contains("share 'tenant_id shared'");
     }
 
+    [Test]
+    public async Task Returning_a_session_value_of_another_module_in_a_list_without_a_name_is_refused_at_its_place()
+    {
+        var mutation =
+            "mutation m(id: Uuid) { delete Order o where o.id == id returning { common.session.tenant_id } }";
+
+        var query =
+            "query m(id: Uuid) { from o in Order where o.id == id select { common.session.tenant_id } }";
+
+        var problems = Problems(Common, Orders + "\n" + mutation);
+        var queryProblems = Problems(Common, Orders + "\n" + query);
+
+        await Assert.That(problems).Count().IsEqualTo(1);
+        await Assert.That(problems[0].Id).IsEqualTo("ORM001");
+
+        await Assert
+            .That(problems[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains("a computed member is named, as in 'total = …'")
+            .And.DoesNotContain("unexpected '}'");
+
+        await Assert
+            .That(problems[0].Location.GetLineSpan().StartLinePosition.Character)
+            .IsEqualTo(mutation.IndexOf("common", StringComparison.Ordinal));
+
+        await Assert
+            .That(queryProblems[0].GetMessage(CultureInfo.InvariantCulture))
+            .IsEqualTo(problems[0].GetMessage(CultureInfo.InvariantCulture));
+    }
+
+    [Test]
+    [Arguments(
+        "mutation m(id: Uuid) { delete Order o where o.id == id returning common.session.tenant_id }",
+        "IReadOnlyList<global::System.Guid>"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid) { delete Order o where o.id == id returning one common.session.tenant_id }",
+        "ValueTask<global::System.Guid?>"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid) { delete Order o where o.id == id returning { o.id; tenant = common.session.tenant_id } }",
+        "MResult"
+    )]
+    public async Task Returning_reads_a_session_value_of_another_module(
+        string unit,
+        string expected
+    )
+    {
+        var problems = Problems(Common, Orders + "\n" + unit);
+        var generated = Generated(Common, Orders + "\n" + unit);
+
+        await Assert.That(problems).IsEmpty();
+        await Assert.That(generated).Contains(expected).And.Contains("CommonSessionValues>();");
+    }
+
     private static async Task AssertUnknownAsync(
         ImmutableArray<Diagnostic> problems,
         string said,

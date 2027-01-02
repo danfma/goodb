@@ -21,6 +21,8 @@
 - `select one` and `returning one` of any value that may be missing are `ORM150`, which says how to write it in a list.
 - A parameter alone with the name of a member of the row, as `select name`, is `ORM072`: write `c.name`, or rename the parameter.
 - Two members of one name in a `returning` (`ORM028`) are told the form with a name, as `order_id = o.id`.
+- In a plain `insert … else keep` (and `else update … if … else keep`), two statements compute `returning`, so a function of the database without
+  `@pure` there is `ORM703` (`now()` stays allowed, and over a list one statement computes `returning`).
 - Nothing that was built before has another SQL or C#.
 
 ### Language — a `join` follows a reference or a collection (120, #459)

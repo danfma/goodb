@@ -4,11 +4,11 @@
     "code": "9b1fed04f024124c59591d1f7fb18050289ec347a4644271ad3c7e364efc6f2d"
   },
   "guides/advanced-units.md": {
-    "source": "072e81a42ad53997118ebe4babd112bef163cf05ce49d97f8471dd0261e0d302",
+    "source": "257fdd2ef0e4df64df1249f1439553140c512eed820f6273e4b4a0c3ed91bd14",
     "code": "633420d5e7628c6828d1d0a1b2de8c73a43c8240d34f194456447d760b4b9ace"
   },
   "guides/custom-types-and-database-features.md": {
-    "source": "15eb1702b5ce185bffe28215f445ecc29126032afe4404df219f4d3a7a7548b7",
+    "source": "6db467ae9a6945e02df5d7891c5a387a109c0eb7e9b5d895741d4d094ba2d56f",
     "code": "d5eae65f42736a4ca4123374666d8a191b4c50b86f1cd62485fb542888bed9b1"
   },
   "guides/existing-databases.md": {
@@ -32,7 +32,7 @@
     "code": "360b9a282a40b6dab26c0090ebb96d6a47e6b5bc8a787064143c7a4fc0410217"
   },
   "guides/mutations.md": {
-    "source": "4e2ec94005f96a767045398fd317564710ab140a2cd7427845a8130bfb041fd8",
+    "source": "daedbd63efeb6173c584298a7fdda6a2444f30db9e69f120f61bf5ce401bc631",
     "code": "c979f2e1b4d2a5738606fe50e0901626929b804703997483bc83a2176dddb501"
   },
   "guides/naming-and-generated-code.md": {
@@ -44,8 +44,8 @@
     "code": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "guides/queries.md": {
-    "source": "36e8e27c32efb303498583499a07c2d390fc09e7fc060c90d9e581b54a3a5f08",
-    "code": "bc52b9066269267150c556fad9b7f817e42d6756ec981e12b8854d8766b06203"
+    "source": "df702e3ce88844bd36fa398f93553d092bebf1808307db178c9561788447ae8f",
+    "code": "66e866f77f541b5b200a63db80fcc3f9194b3a91a7d6c2425627e10879b0388c"
   },
   "guides/references-and-collections.md": {
     "source": "303d7f5605f5b66a7f5619d9a5765b44c9878da1c703d858ed9cd15d9b9f8f8a",
@@ -68,7 +68,7 @@
     "code": "59ea5b6645f4f187b1a55a9511d80db7ed664fbf9621cb846516c5cdd4d58807"
   },
   "guides/types-and-constraints.md": {
-    "source": "c2c5be5fc511f0477cc7f505513b3b81163c432fd318dd3db01d9ff51aafcd04",
+    "source": "4986efdefe187a34ef518a79352af55e6a728a884e228e74726422beac36a2df",
     "code": "cdc731802b8f9e6d6f1e44e172ad3f5b3ad05a6986b373a56627c3f7b2193a60"
   },
   "index.md": {
