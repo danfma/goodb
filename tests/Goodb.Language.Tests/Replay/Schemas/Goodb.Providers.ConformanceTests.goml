@@ -3568,6 +3568,21 @@ create entity Blank {
   notes: Set<String>(table: "blank_notes")
 }
 create entity Numbered { id: Int @primary @default(smaller_of(-41)); what: String }
+create entity Rack {
+  region: Int
+  id: Int
+
+  rules {
+    primary(region, id)
+  }
+}
+create entity Crate {
+  id: Int @primary
+  region: Int @default(7)
+  rack: Rack by (region shared, id)
+  place: Int
+  label: String @default("plain")
+}
 create entity Slot {
   id: Int @primary
   code: String

@@ -687,14 +687,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             .Append(") END");
     }
 
-    private static bool NamesRowId(ConflictResolution conflict, PrimaryKeyColumn key) =>
-        conflict.Key.Contains(key.Column) && NumbersRows(key.DslType);
-
-    /// <summary>
-    /// Whether a key of one column of the type is the number of the row, which SQLite gives to a row that has none, whatever
-    /// the <c>DEFAULT</c> of the column says.
-    /// </summary>
-    public static bool NumbersRows(string dslType) => Instance.TypeName(dslType) == "INTEGER";
+    private bool NamesRowId(ConflictResolution conflict, PrimaryKeyColumn key) =>
+        conflict.Key.Contains(key.Column) && TypeName(key.DslType) == "INTEGER";
 
     protected override string RenderFilled(string literal) =>
         literal == ColumnDefaults.Now ? NativeFunc("now")

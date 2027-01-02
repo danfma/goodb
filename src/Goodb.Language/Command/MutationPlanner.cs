@@ -98,15 +98,32 @@ internal static class MutationPlanner
             var translated = statements[command];
             var ownerKey = CommandStatements.OwnerKeyOf(root, entities, convention, translated);
 
+            var statement = CommandStatements.Of(
+                command,
+                root,
+                entities,
+                convention,
+                result,
+                translated
+            );
+
             return new PlannedCommand(
                 command,
                 root,
                 result,
-                CommandStatements.Of(command, root, entities, convention, result, translated),
+                statement,
                 translated.Binds,
                 translated.Omitted
             )
             {
+                LeftToTheTable = statement is InsertStatement { LeftColumns: var left }
+                    ?
+                    [
+                        .. translated.Omitted.BySchema.Where(x =>
+                            left.Contains(EntityColumns.ValueColumn(x, convention))
+                        ),
+                    ]
+                    : [],
                 Collections = translated.Collections,
                 OwnerKey = ownerKey,
                 ResultColumns = result is null

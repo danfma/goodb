@@ -1,5 +1,6 @@
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.Applying;
 
@@ -47,34 +48,83 @@ internal sealed record ExpectedDefault(TableRef Table, ColumnDef Column, string 
         ];
 }
 
+/// <summary>What a column of a database has; the text is empty for no <c>DEFAULT</c>.</summary>
+/// <param name="Sql">The <c>DEFAULT</c>, as the database writes it.</param>
+/// <param name="IsComputed">Whether the database gives the column a value of its own, generated or numbered.</param>
+internal readonly record struct FoundDefault(string Sql, bool IsComputed);
+
 /// <summary>How a <c>DEFAULT</c> of a database and that of the migrations stand to each other.</summary>
-/// <param name="IsSame">Whether both give one value.</param>
-/// <param name="Unread">Why they were not compared, or null.</param>
-internal readonly record struct DefaultComparison(bool IsSame, string? Unread)
+internal readonly record struct DefaultComparison
 {
+    private DefaultComparison(bool isSame, string? unread) => (IsSame, Unread) = (isSame, unread);
+
+    /// <summary>Whether both give one value.</summary>
+    public bool IsSame { get; }
+
+    /// <summary>Why they were not compared, or null.</summary>
+    public string? Unread { get; }
+
     public static DefaultComparison Of(bool isSame) => new(isSame, null);
 
     public static DefaultComparison NotCompared(string why) => new(false, why);
 }
 
-/// <summary>What is said of a <c>DEFAULT</c> that is not that of the migrations.</summary>
-internal static class DefaultFindings
+/// <summary>Gathers what is said of each column whose <c>DEFAULT</c> is not that of the migrations.</summary>
+internal sealed class DefaultFindings
 {
-    public static string Missing(string table, string column, string declared, string remedy) =>
-        $"{table} has no DEFAULT for {column}, and an insert that leaves the column out expects {declared} there. {remedy}";
+    private readonly List<string> _differing = [];
 
-    public static string Another(
-        string table,
-        string column,
-        string actual,
-        string declared,
-        string remedy
-    ) =>
-        $"{table} has another DEFAULT for {column}: {actual}, and the migrations have {declared}. {remedy}";
+    private readonly List<string> _warnings = [];
 
-    public static string Computed(string table, string column, string declared) =>
-        $"{table} gives {column} a value of its own, generated or numbered, and the migrations have DEFAULT {declared}.";
+    public DefaultReview Review => new(_differing, _warnings);
 
-    public static string NotCompared(string table, string column, string why) =>
-        $"The DEFAULT of {column} of {table} was not compared with that of the migrations: {why}";
+    /// <param name="renderer">How the database writes names.</param>
+    /// <param name="declared">The column, with the default of the migrations.</param>
+    /// <param name="found">What the table has.</param>
+    /// <param name="remedyFor">What gives a column, of a table, the default of the migrations.</param>
+    /// <param name="compare">Compares both, where the table has one.</param>
+    public async ValueTask AddAsync(
+        SqlDialectRendererBase renderer,
+        ExpectedDefault declared,
+        FoundDefault found,
+        Func<string, string, string> remedyFor,
+        Func<ValueTask<DefaultComparison>> compare
+    )
+    {
+        var table = renderer.QualifyTable(declared.Table);
+        var column = renderer.Quote(declared.Column.Name);
+
+        if (found.IsComputed)
+        {
+            _differing.Add(
+                $"{table} gives {column} a value of its own, generated or numbered, and the migrations have DEFAULT {declared.Sql}."
+            );
+
+            return;
+        }
+
+        if (found.Sql.Length == 0)
+        {
+            _differing.Add(
+                $"{table} has no DEFAULT for {column}, and an insert that leaves the column out expects {declared.Sql} there. {remedyFor(table, column)}"
+            );
+
+            return;
+        }
+
+        var comparison = await compare().ConfigureAwait(false);
+
+        if (comparison.Unread is { } why)
+        {
+            _warnings.Add(
+                $"The DEFAULT of {column} of {table} was not compared with that of the migrations: {why}"
+            );
+        }
+        else if (!comparison.IsSame)
+        {
+            _differing.Add(
+                $"{table} has another DEFAULT for {column}: {found.Sql}, and the migrations have {declared.Sql}. {remedyFor(table, column)}"
+            );
+        }
+    }
 }

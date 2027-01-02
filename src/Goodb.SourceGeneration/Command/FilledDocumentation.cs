@@ -40,13 +40,10 @@ internal static class FilledDocumentation
             {
                 database.AddRange(step.Omitted.ByDatabase.Select(x => Name(entity, x)));
 
-                // What the database has a DEFAULT for, beside what it has to be given (125).
+                // What the insert leaves to the DEFAULT of the table, beside what it writes itself (125).
                 foreach (var member in step.Omitted.BySchema)
                 {
-                    var isByTheDatabase =
-                        member.Fill == MemberFill.Default && member.Default?.Session is null;
-
-                    (isByTheDatabase ? database : schema).Add(
+                    (step.LeftToTheTable.Contains(member) ? database : schema).Add(
                         Name(entity, member) + " = " + Value(member)
                     );
                 }

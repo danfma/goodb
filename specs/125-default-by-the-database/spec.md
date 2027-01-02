@@ -25,7 +25,8 @@ INSERT INTO "library"."note" ("id", "what") VALUES ($1, $2) RETURNING …
 
 - **FR-001**: An `insert` that leaves out a member with `@default`, or a collection in a column, leaves the column out. It is so for a
   literal, `now()` and a function, in every form of `insert` and in the data statements of a `.goml` file. No option, and no new word.
-- **FR-002**: An `insert` with no column left is `INSERT INTO … DEFAULT VALUES`.
+- **FR-002**: An `insert` with no column left is `INSERT INTO … DEFAULT VALUES`. It is one that gives only a collection with a table of its own, as
+  an `insert` that gives nothing is an error.
 - **FR-003**: What `returning` gives, and what a `with` holds, is read from the row. There is no statement more.
 - **FR-004**: A function is called by the table, once for each row that gives it no value, as it was by the statement.
 
@@ -44,6 +45,8 @@ No table has these, or the one of some database does not use what it has:
   value of the schema, and the table might write another.
 - **FR-009**: A function without a name in a database gives its table no `DEFAULT` there. A unit that would leave the member to it throws,
   as before.
+- **FR-013**: The XML documentation of a mutation names under "Filled by the database" what the insert leaves out, and not what this section
+  has it write.
 
 `matched by … else update` of one row reads nothing of this: the database knows the row that it was to insert, with its defaults.
 
@@ -52,10 +55,11 @@ No table has these, or the one of some database does not use what it has:
 - **FR-010**: `status`, `apply` and `baseline` say when a table lacks a `DEFAULT` that the migrations have, or has another one
   (`ORM645`), with the `ALTER TABLE … SET DEFAULT …` to run, or on SQLite what to rebuild. It is a difference like that of a constraint:
   `status` is `Diverged`, and `apply` says it after it ran and does not stop for it.
-- **FR-011**: The two are compared by the value that they give in that column, and not by their text: `'plain'::text`, `CURRENT_TIMESTAMP` for
-  `now()`, and `ARRAY[]::text[]` for the empty collection are the same. Only constants and the clock are computed for it, and no function of
-  the database is ever called. The call of a function is compared as PostgreSQL writes it, over a temporary copy of the table. Where that
-  copy cannot be made, a warning says that it was not compared.
+- **FR-011**: The two are compared by the value that they give, and not by their text: `'plain'::text`, `CURRENT_TIMESTAMP` for `now()`,
+  and `ARRAY[]::text[]` for the empty collection are the same. Only constants of the types that PostgreSQL brings and the clock are
+  computed for it. Nothing that somebody may have defined, as a function, an operator or a domain, is ever run: such a default is compared
+  as PostgreSQL writes it, over a temporary copy of the table. Where that copy cannot be made, a warning says that it was not compared.
+  The size of the column takes no part, as a cast to it would cut two texts to the same one.
 - **FR-012**: Nothing is said of what FR-005 to FR-007 name, of a kept column, or of an `external entity`, whose table `ORM436` looks at.
 
 ## What was looked for

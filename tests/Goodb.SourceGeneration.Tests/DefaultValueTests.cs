@@ -219,6 +219,7 @@ public sealed class DefaultValueTests
         await Assert
             .That(generated)
             .Contains("(\"id\", \"total\", \"status\") VALUES ($1, $2, $3)");
+
         await Assert
             .That(generated)
             .Contains("(\"id\", \"total\", \"status\") VALUES (@p1, @p2, @p3)");

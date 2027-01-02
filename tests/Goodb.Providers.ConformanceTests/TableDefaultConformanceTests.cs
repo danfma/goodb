@@ -30,6 +30,7 @@ public sealed class TableDefaultConformanceTests
 
         await Assert.That(Text(memo)).IsEqualTo(OfTheSchema);
         await Assert.That(memo.Version).IsEqualTo(0);
+
         await Assert
             .That((DateTime.UtcNow - memo.CreatedAt).Duration())
             .IsLessThan(TimeSpan.FromMinutes(5));
@@ -168,6 +169,36 @@ public sealed class TableDefaultConformanceTests
         await Assert.That(second.Place).IsEqualTo(first.Place + 1);
         await Assert.That(second.Kind).IsEqualTo("plain");
         await Assert.That(second.Tags).IsEmpty();
+    }
+
+    // The key that is given is held to the region, and the place is looked for in that region.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_default_that_a_reference_shares_is_written(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+
+        await harness.ExecuteAsync(
+            provider == "postgres"
+                ? "ALTER TABLE table_defaults.crate ALTER COLUMN region SET DEFAULT 8, ALTER COLUMN label SET DEFAULT 'table'"
+                : """
+                DROP TABLE "table_defaults.crate";
+                CREATE TABLE "table_defaults.crate" (
+                  "id" INTEGER NOT NULL PRIMARY KEY, "region" INTEGER NOT NULL DEFAULT 8, "rack_id" INTEGER NOT NULL,
+                  "place" INTEGER NOT NULL, "label" TEXT NOT NULL DEFAULT 'table')
+                """
+        );
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddRack(7, 1);
+
+        var first = await session.RackCrate(1, new RackKey(7, 1));
+        var second = await session.RackCrate(2, new RackKey(7, 1));
+
+        await Assert.That(first.Region).IsEqualTo(7);
+        await Assert.That(first.Label).IsEqualTo("table");
+        await Assert.That(second.Place).IsEqualTo(first.Place + 1);
     }
 
     [Test]

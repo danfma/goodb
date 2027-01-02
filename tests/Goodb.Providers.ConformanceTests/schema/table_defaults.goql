@@ -56,6 +56,25 @@ entity Slot {
   }
 }
 
+entity Rack {
+  region: Int
+  id: Int
+  crates: List<Crate>(index: place)
+
+  rules {
+    primary(region, id)
+  }
+}
+
+# The region is a part of the key of the rack, and has a default of its own.
+entity Crate {
+  id: Int @primary
+  region: Int @default(7)
+  rack: Rack by (region shared, id)
+  place: Int
+  label: String @default("plain")
+}
+
 record NewMemo {
   id: Int
   what: String
@@ -120,6 +139,10 @@ mutation add_memo_as(id: Int, next: Int, what: String) {
 mutation shelve(id: Int, shelf: Shelf) {
   insert Line l { l.id = id; l.shelf = shelf } returning l
 }
+
+mutation add_rack(region: Int, id: Int) { insert Rack r { r.region = region; r.id = id } returning r }
+
+mutation rack_crate(id: Int, rack: Rack) { insert Crate c { c.id = id; c.rack = rack } returning c }
 
 mutation add_blank(notes: Set<String>) { insert Blank b { b.notes = notes } returning b }
 

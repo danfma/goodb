@@ -11,8 +11,8 @@ namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <summary>
 /// Tells whether two defaults of one column give it the same value (125). PostgreSQL writes a default back in words of its
-/// own, so constants and the clock are compared by what the column would hold, and the call of a function by what PostgreSQL
-/// writes of both. A function that may do something is never called.
+/// own, so constants and the clock are compared by their value, and anything else by what PostgreSQL writes of both. Nothing that
+/// somebody may have defined, as a function, an operator or a type, is ever run.
 /// </summary>
 internal sealed class PostgreSqlDefaultComparison(IDbSession session)
 {
@@ -21,19 +21,56 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
         + "JOIN pg_catalog.pg_class c ON c.oid = d.adrelid "
         + "WHERE c.relnamespace = pg_catalog.pg_my_temp_schema() AND c.relname = $1::name";
 
-    // What may stand before a parenthesis in a default that is computed here: the clock, and types with a size.
-    private static readonly HashSet<string> Computable = new(StringComparer.OrdinalIgnoreCase)
+    // The words of a constant and of the clock. A name of a schema or in quotes is none of them.
+    private static readonly HashSet<string> Words = new(StringComparer.OrdinalIgnoreCase)
     {
-        "now",
-        "transaction_timestamp",
-        "numeric",
+        "null",
+        "true",
+        "false",
+        "array",
+        "current_timestamp",
+        "text",
         "character",
-        "varying",
         "bpchar",
+        "smallint",
+        "integer",
+        "bigint",
+        "real",
+        "numeric",
+        "boolean",
+        "json",
+        "jsonb",
+        "uuid",
+        "bytea",
+        "date",
         "time",
         "timestamp",
         "interval",
-        "bit",
+    };
+
+    // The words of a type of several, which alone may name a type that somebody defined.
+    private static readonly (string First, string Second)[] Pairs =
+    [
+        ("character", "varying"),
+        ("double", "precision"),
+        ("with", "time"),
+        ("without", "time"),
+        ("time", "zone"),
+    ];
+
+    private static readonly HashSet<string> Clock = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "now",
+        "transaction_timestamp",
+    };
+
+    private static readonly HashSet<string> Sized = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "numeric",
+        "character",
+        "varying",
+        "time",
+        "timestamp",
     };
 
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
@@ -42,12 +79,12 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
 
     /// <param name="declared">The default of the migrations.</param>
     /// <param name="actual">That of the table, as PostgreSQL writes it.</param>
-    /// <param name="type">The type of the column.</param>
+    /// <param name="builtInType">The type of the column, without a size, or empty for one that PostgreSQL does not bring.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public async ValueTask<DefaultComparison> CompareAsync(
         ExpectedDefault declared,
         string actual,
-        string type,
+        string builtInType,
         CancellationToken cancellationToken
     )
     {
@@ -56,35 +93,10 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
             return DefaultComparison.Of(true);
         }
 
-        if (declared.IsCall)
-        {
-            return await CompareAsWrittenAsync(declared, actual, cancellationToken)
+        return declared.IsCall || builtInType.Length == 0 || !IsComputable(actual)
+            ? await CompareAsWrittenAsync(declared, actual, cancellationToken).ConfigureAwait(false)
+            : await CompareValuesAsync(declared, actual, builtInType, cancellationToken)
                 .ConfigureAwait(false);
-        }
-
-        return IsComputable(actual)
-            ? await CompareValuesAsync(declared, actual, type, cancellationToken)
-                .ConfigureAwait(false)
-            : DefaultComparison.Of(false);
-    }
-
-    private static bool IsComputable(string sql)
-    {
-        var pieces = WrittenPieces.PiecesOf(sql, DatabaseName.PostgreSql);
-
-        return !pieces.Where((x, i) => IsCallOfAnother(pieces, x, i)).Any();
-    }
-
-    private static bool IsCallOfAnother(List<WrittenPiece> pieces, WrittenPiece piece, int at)
-    {
-        if (piece.Kind is not (SqlPieceKind.Word or SqlPieceKind.QuotedName))
-        {
-            return false;
-        }
-
-        var next = WrittenPieces.NextOf(pieces, at);
-
-        return next < pieces.Count && pieces[next].Text == "(" && !Computable.Contains(piece.Text);
     }
 
     private async ValueTask<DefaultComparison> CompareValuesAsync(
@@ -102,27 +114,34 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
                 ? $"{one}::numeric = {other}::numeric"
                 : $"{one}::text = {other}::text";
 
-        var answer = session.QueryAsync(
-            new AdmittedStatement(new SqlStatement($"SELECT coalesce({isSame}, false)")),
-            static x => x.GetValue<bool>(0),
-            cancellationToken
-        );
-
-        var same = false;
-
         try
         {
-            await foreach (var row in answer.ConfigureAwait(false))
-            {
-                same = row;
-            }
+            return DefaultComparison.Of(
+                await HoldsAsync(isSame, cancellationToken).ConfigureAwait(false)
+            );
         }
         catch (DbException failure)
         {
             return DefaultComparison.NotCompared(failure.Message);
         }
+    }
 
-        return DefaultComparison.Of(same);
+    private async ValueTask<bool> HoldsAsync(string condition, CancellationToken cancellationToken)
+    {
+        var answer = session.QueryAsync(
+            new AdmittedStatement(new SqlStatement($"SELECT coalesce({condition}, false)")),
+            static x => x.GetValue<bool>(0),
+            cancellationToken
+        );
+
+        var holds = false;
+
+        await foreach (var row in answer.ConfigureAwait(false))
+        {
+            holds = row;
+        }
+
+        return holds;
     }
 
     private async ValueTask<DefaultComparison> CompareAsWrittenAsync(
@@ -168,5 +187,45 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
                 )
                 .ConfigureAwait(false)
             ?? string.Empty;
+    }
+
+    private static bool IsComputable(string sql)
+    {
+        var pieces = WrittenPieces
+            .PiecesOf(sql, DatabaseName.PostgreSql)
+            .Where(x => x.Kind != SqlPieceKind.Blank)
+            .ToList();
+
+        return !pieces.Where((x, i) => !IsOfAConstant(pieces, x, i)).Any();
+    }
+
+    private static bool IsOfAConstant(List<WrittenPiece> pieces, WrittenPiece piece, int at)
+    {
+        var previous = at > 0 ? pieces[at - 1] : default;
+        var next = at + 1 < pieces.Count ? pieces[at + 1] : default;
+        var afterNext = at + 2 < pieces.Count ? pieces[at + 2] : default;
+
+        return piece.Kind switch
+        {
+            SqlPieceKind.String or SqlPieceKind.Number => true,
+            SqlPieceKind.Symbol => piece.Text is "(" or ")" or "[" or "]" or "," or ":"
+                || next.Kind == SqlPieceKind.Number
+                    && (
+                        piece.Text == "." && previous.Kind == SqlPieceKind.Number
+                        // A sign. Between two values it is an operator, which somebody may have defined.
+                        || piece.Text == "-" && previous.Text is null or "(" or "[" or ","
+                    ),
+            SqlPieceKind.Word when next.Text == "(" => Clock.Contains(piece.Text)
+                && afterNext.Text == ")"
+                || Sized.Contains(piece.Text)
+                    && (previous.Kind == SqlPieceKind.Word || previous.Text == ":")
+                    && afterNext.Kind == SqlPieceKind.Number,
+            SqlPieceKind.Word => Words.Contains(piece.Text)
+                || Pairs.Any(x =>
+                    previous.Is(x.First) && piece.Is(x.Second)
+                    || piece.Is(x.First) && next.Is(x.Second)
+                ),
+            _ => false,
+        };
     }
 }

@@ -14,7 +14,7 @@ internal sealed class PostgreSqlDefaultLookup(IDbSession session) : IDefaultLook
         "SELECT t.ord::integer, "
         + "coalesce(pg_catalog.pg_get_expr(d.adbin, d.adrelid), y.typdefault, ''), "
         + "a.attgenerated <> '' OR a.attidentity <> '', "
-        + "pg_catalog.format_type(a.atttypid, a.atttypmod) "
+        + "CASE WHEN b.typnamespace = 'pg_catalog'::regnamespace THEN pg_catalog.format_type(b.oid, -1) ELSE '' END "
         + "FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY "
         + "AS t(schema_name, table_name, column_name, ord) "
         + "JOIN pg_catalog.pg_namespace n "
@@ -24,6 +24,8 @@ internal sealed class PostgreSqlDefaultLookup(IDbSession session) : IDefaultLook
         + "JOIN pg_catalog.pg_attribute a "
         + "ON a.attrelid = c.oid AND a.attname = t.column_name::name AND NOT a.attisdropped "
         + "JOIN pg_catalog.pg_type y ON y.oid = a.atttypid "
+        // That of a domain over another is not built in, and is compared as it is written.
+        + "JOIN pg_catalog.pg_type b ON b.oid = CASE y.typtype WHEN 'd' THEN y.typbasetype ELSE y.oid END "
         + "LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum "
         + "ORDER BY t.ord";
 
@@ -45,52 +47,34 @@ internal sealed class PostgreSqlDefaultLookup(IDbSession session) : IDefaultLook
             return DefaultReview.Empty;
         }
 
-        var differing = new List<string>();
-        var warnings = new List<string>();
+        var findings = new DefaultFindings();
 
         foreach (var found in await FoundAsync(expected, cancellationToken).ConfigureAwait(false))
         {
             var declared = expected[found.Ordinal - 1];
-            var table = Renderer.QualifyTable(declared.Table);
-            var column = Renderer.Quote(declared.Column.Name);
 
-            var remedy =
-                $"Run: ALTER TABLE {table} ALTER COLUMN {column} SET DEFAULT {declared.Sql};";
-
-            if (found.IsComputed)
-            {
-                differing.Add(DefaultFindings.Computed(table, column, declared.Sql));
-
-                continue;
-            }
-
-            if (found.Sql.Length == 0)
-            {
-                differing.Add(DefaultFindings.Missing(table, column, declared.Sql, remedy));
-
-                continue;
-            }
-
-            var comparison = await _comparison
-                .CompareAsync(declared, found.Sql, found.Type, cancellationToken)
+            await findings
+                .AddAsync(
+                    Renderer,
+                    declared,
+                    found.Default,
+                    (table, column) =>
+                        $"Run: ALTER TABLE {table} ALTER COLUMN {column} SET DEFAULT {declared.Sql};",
+                    () =>
+                        _comparison.CompareAsync(
+                            declared,
+                            found.Default.Sql,
+                            found.BuiltInType,
+                            cancellationToken
+                        )
+                )
                 .ConfigureAwait(false);
-
-            if (comparison.Unread is { } why)
-            {
-                warnings.Add(DefaultFindings.NotCompared(table, column, why));
-            }
-            else if (!comparison.IsSame)
-            {
-                differing.Add(
-                    DefaultFindings.Another(table, column, found.Sql, declared.Sql, remedy)
-                );
-            }
         }
 
-        return new DefaultReview(differing, warnings);
+        return findings.Review;
     }
 
-    private async ValueTask<List<FoundDefault>> FoundAsync(
+    private async ValueTask<List<FoundColumn>> FoundAsync(
         IReadOnlyList<ExpectedDefault> expected,
         CancellationToken cancellationToken
     )
@@ -111,16 +95,15 @@ internal sealed class PostgreSqlDefaultLookup(IDbSession session) : IDefaultLook
 
         var rows = session.QueryAsync(
             new AdmittedStatement(statement),
-            static x => new FoundDefault(
+            static x => new FoundColumn(
                 x.GetValue<int>(0),
-                x.GetValue<string>(1),
-                x.GetValue<bool>(2),
+                new FoundDefault(x.GetValue<string>(1), x.GetValue<bool>(2)),
                 x.GetValue<string>(3)
             ),
             cancellationToken
         );
 
-        var found = new List<FoundDefault>();
+        var found = new List<FoundColumn>();
 
         await foreach (var row in rows.ConfigureAwait(false))
         {
@@ -130,11 +113,10 @@ internal sealed class PostgreSqlDefaultLookup(IDbSession session) : IDefaultLook
         return found;
     }
 
-    // What a column has; its text is empty for none.
-    private readonly record struct FoundDefault(
+    // The type is that which a domain is over, without a size, and empty for one that PostgreSQL does not bring.
+    private readonly record struct FoundColumn(
         int Ordinal,
-        string Sql,
-        bool IsComputed,
-        string Type
+        FoundDefault Default,
+        string BuiltInType
     );
 }

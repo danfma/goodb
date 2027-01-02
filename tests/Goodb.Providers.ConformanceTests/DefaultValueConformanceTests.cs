@@ -37,11 +37,11 @@ public sealed class DefaultValueConformanceTests
         await harness.ExecuteAsync(TableWithoutDefaults(provider));
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        // The table fills it (125), so 'status' of 'goodb migration' says a table like this one before.
+        // The table fills the column (125), and this one has nothing for it.
         await Assert
             .That(async () => await session.AddEntry("one"))
             .Throws<DbException>()
-            .WithMessageContaining("status");
+            .WithMessageContaining(provider == "postgres" ? "23502" : "NOT NULL constraint failed");
     }
 
     [Test]

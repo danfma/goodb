@@ -146,6 +146,9 @@ internal sealed record InsertStatement(
     /// <summary>How an insert from a list orders its returned rows by their input items (080); null without <c>order by</c>.</summary>
     public OrderedInsert? OrderByItem { get; init; }
 
+    /// <summary>The columns that an insert leaves out, for the <c>DEFAULT</c> of the table to fill in every database (125).</summary>
+    public IReadOnlyList<string> LeftColumns { get; init; } = [];
+
     /// <summary>Whether the table calls a function of the database for a column that the insert leaves to it (125).</summary>
     public bool HasTableCall { get; init; }
 

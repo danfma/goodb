@@ -67,8 +67,9 @@ public sealed class DataStatementDefaultTests
         await Assert.That(Written(renderer, data.Plan)).IsEqualTo(Written(renderer, mutation));
     }
 
+    // The table gives the other value: DefaultDriftConformanceTests runs it.
     [Test]
-    public async Task A_function_that_changes_gives_the_table_another_default_before_the_next_line()
+    public async Task An_insert_is_the_same_after_the_function_of_its_default_changes()
     {
         var result = Replayed.Run(
             Plans,

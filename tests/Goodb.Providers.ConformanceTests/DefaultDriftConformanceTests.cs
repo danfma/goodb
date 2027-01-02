@@ -125,6 +125,7 @@ public sealed class DefaultDriftConformanceTests
         await Assert
             .That(await databases.PostgreSql.RowsAsync("SELECT size::text FROM app.note"))
             .IsEquivalentTo(["-3"]);
+
         await Assert
             .That(await databases.Sqlite.RowsAsync("SELECT CAST(size AS TEXT) FROM \"app.note\""))
             .IsEquivalentTo(["-1"]);
@@ -141,6 +142,7 @@ public sealed class DefaultDriftConformanceTests
             await database.ExecuteAsync($"ALTER TABLE app.note ALTER COLUMN {column} DROP DEFAULT");
 
             var message = await OnlyDifferenceAsync(database, Notes);
+
             var remedy =
                 $"ALTER TABLE \"app\".\"note\" ALTER COLUMN \"{column}\" SET DEFAULT {sql};";
 
@@ -150,6 +152,7 @@ public sealed class DefaultDriftConformanceTests
                 .And.Contains(remedy);
 
             await database.ExecuteAsync(remedy);
+
             await Assert
                 .That((await StatusAsync(database, Notes)).Standing)
                 .IsEqualTo(Standing.UpToDate);
@@ -186,7 +189,7 @@ public sealed class DefaultDriftConformanceTests
               code text NOT NULL DEFAULT replace('a-b', '-', '+'),
               tags text[] NOT NULL DEFAULT ARRAY[]::text[],
               labels jsonb NOT NULL DEFAULT '{"{ }"}'::jsonb,
-              created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)
+              created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP::timestamp(6) with time zone)
             """
         );
 
@@ -206,13 +209,34 @@ public sealed class DefaultDriftConformanceTests
     [Arguments("tags", "'{a}'")]
     [Arguments("created_at", "clock_timestamp()")]
     [Arguments("created_at", "'2027-01-01Z'")]
+    [Arguments("created_at", "app.now()")]
+    [Arguments("kind", "'plain'::app.word")]
+    [Arguments("size", "app.numeric(3)")]
+    [Arguments("size", "3 OPERATOR(app.-) 0")]
+    [Arguments("kind", "'plain'::text - 1")]
+    [Arguments("kind", "'plain'::zone")]
     public async Task PostgreSql_says_a_default_that_is_another_one(string column, string other)
     {
         await using var database = await AppliedDatabase.CreateAsync();
         await ApplyAsync(database, Notes);
 
         await database.ExecuteAsync(
-            $"CREATE SEQUENCE app.sizes; ALTER TABLE app.note ALTER COLUMN {column} SET DEFAULT {other}"
+            $"""
+            CREATE SEQUENCE app.sizes;
+            CREATE FUNCTION app.now() RETURNS timestamptz LANGUAGE sql
+              AS $$ SELECT pg_catalog.now() FROM nextval('app.sizes') $$;
+            CREATE FUNCTION app.numeric(integer) RETURNS integer LANGUAGE sql
+              AS $$ SELECT $1 FROM nextval('app.sizes') $$;
+            CREATE FUNCTION app.less(integer, integer) RETURNS integer LANGUAGE sql
+              AS $$ SELECT $1 FROM nextval('app.sizes') $$;
+            CREATE OPERATOR app.- (FUNCTION = app.less, LEFTARG = integer, RIGHTARG = integer);
+            CREATE FUNCTION app.cut(text, integer) RETURNS text LANGUAGE sql
+              AS $$ SELECT $1 FROM nextval('app.sizes') $$;
+            CREATE OPERATOR public.- (FUNCTION = app.cut, LEFTARG = text, RIGHTARG = integer);
+            CREATE DOMAIN public.zone AS text CHECK (nextval('app.sizes') > 0);
+            CREATE DOMAIN app.word AS text CHECK (nextval('app.sizes') > 0);
+            ALTER TABLE app.note ALTER COLUMN {column} SET DEFAULT {other}
+            """
         );
 
         await Assert
@@ -224,6 +248,25 @@ public sealed class DefaultDriftConformanceTests
         await Assert
             .That(await database.RowsAsync("SELECT is_called::text FROM app.sizes"))
             .IsEquivalentTo(["false"]);
+    }
+
+    // A cast to the type with its size would cut both to the same text.
+    [Test]
+    public async Task PostgreSql_says_a_default_that_only_the_size_of_the_column_makes_the_same()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notes);
+
+        await database.ExecuteAsync(
+            """
+            ALTER TABLE app.note ALTER COLUMN kind DROP DEFAULT, ALTER COLUMN kind TYPE varchar(4);
+            ALTER TABLE app.note ALTER COLUMN kind SET DEFAULT 'plai'
+            """
+        );
+
+        await Assert
+            .That(await OnlyDifferenceAsync(database, Notes))
+            .Contains("another DEFAULT for \"kind\"");
     }
 
     [Test]
@@ -250,6 +293,7 @@ public sealed class DefaultDriftConformanceTests
         ).BaselineAsync(through: 2);
 
         await Assert.That(recorded.Refusal).IsNull();
+
         await Assert
             .That(recorded.Notes.Single(x => x.Contains("DEFAULT", StringComparison.Ordinal)))
             .Contains("has no DEFAULT for \"mood\"");
@@ -293,6 +337,7 @@ public sealed class DefaultDriftConformanceTests
         var lines = status.Divergences.Single().Message.Split('\n');
 
         await Assert.That(lines.Length).IsEqualTo(6);
+
         await Assert
             .That(lines.Single(x => x.Contains("\"mood\"", StringComparison.Ordinal)))
             .Contains("\"app.note\" has no DEFAULT for \"mood\"")
@@ -313,6 +358,34 @@ public sealed class DefaultDriftConformanceTests
         }
     }
 
+    // SQLite stores what it cannot turn into the type of the column as it is.
+    [Test]
+    [Arguments("Bool @default(false)", "'true'")]
+    [Arguments("Int @default(0)", "'abc'")]
+    [Arguments("Int @default(3)", "3.7")]
+    public async Task Sqlite_says_a_default_that_a_cast_would_make_the_same(
+        string member,
+        string other
+    )
+    {
+        var schema = $$"""
+            create module app
+            create entity Note { id: Int @primary; value: {{member}} }
+            """;
+
+        await using var database = SqliteAppliedDatabase.Create();
+
+        await database.ExecuteAsync(
+            $"CREATE TABLE \"app.note\" (id INTEGER NOT NULL PRIMARY KEY, value INTEGER NOT NULL DEFAULT {other})"
+        );
+
+        await BaselineAsync(database, schema);
+
+        await Assert
+            .That((await StatusAsync(database, schema)).Divergences.Single().Message)
+            .Contains($"another DEFAULT for \"value\": {other}");
+    }
+
     [Test]
     public async Task Sqlite_asks_for_no_default_of_a_key_that_is_the_number_of_the_row()
     {
@@ -323,9 +396,11 @@ public sealed class DefaultDriftConformanceTests
             """;
 
         await using var database = SqliteAppliedDatabase.Create();
+
         await database.ExecuteAsync(
             "CREATE TABLE \"app.note\" (id INTEGER NOT NULL PRIMARY KEY, what TEXT NOT NULL)"
         );
+
         await BaselineAsync(database, schema);
 
         await Assert
@@ -348,6 +423,7 @@ public sealed class DefaultDriftConformanceTests
         await database.ExecuteAsync(
             $"CREATE TABLE \"app.note\" (id INTEGER NOT NULL PRIMARY KEY, version INTEGER NOT NULL, {columns})"
         );
+
         await BaselineAsync(database, Notes);
 
         return database;

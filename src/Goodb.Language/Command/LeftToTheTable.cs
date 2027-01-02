@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
@@ -33,16 +32,7 @@ internal static class LeftToTheTable
         TranslatedCommand translated
     )
     {
-        var known = new HashSet<string>(
-            translated.KnownColumns.Concat(ReadByConflict(statement, command, translated)),
-            StringComparer.Ordinal
-        );
-
-        var left = translated
-            .Omitted.BySchema.Where(x => x.Fill == MemberFill.Default && x.Default?.Session is null)
-            .Select(x => (Member: x, Column: EntityColumns.ValueColumn(x, convention)))
-            .Where(x => !known.Contains(x.Column))
-            .ToDictionary(x => x.Column, x => x.Member, StringComparer.Ordinal);
+        var left = LeftMembers(statement, command, convention, translated);
 
         if (left.Count == 0)
         {
@@ -55,6 +45,8 @@ internal static class LeftToTheTable
 
         var written = values.Where(x => !left.ContainsKey(x.Column)).ToList();
 
+        var number = RowNumberOf(values, left, root);
+
         return statement with
         {
             Columns = [.. written.Select(x => x.Column)],
@@ -66,15 +58,40 @@ internal static class LeftToTheTable
                 }
                 : null,
             HasTableCall = left.Values.Any(x => x.Default?.Call is not null),
-            RowNumber =
-                EntityColumns.SingleKey(root.Model) is { } key
-                && SqliteRenderer.NumbersRows(key.DslType)
-                    ? values.FirstOrDefault(x =>
-                        left.TryGetValue(x.Column, out var member) && member == key
-                    )
-                    : null,
+            LeftColumns = [.. left.Keys.Where(x => x != number?.Column)],
+            RowNumber = number,
         };
     }
+
+    private static Dictionary<string, PropertyModel> LeftMembers(
+        InsertStatement statement,
+        CommandModel command,
+        NamingConvention convention,
+        TranslatedCommand translated
+    )
+    {
+        var known = new HashSet<string>(
+            translated.KnownColumns.Concat(ReadByConflict(statement, command, translated)),
+            StringComparer.Ordinal
+        );
+
+        return translated
+            .Omitted.BySchema.Where(x => x.Fill == MemberFill.Default && x.Default?.Session is null)
+            .Select(x => (Member: x, Column: EntityColumns.ValueColumn(x, convention)))
+            .Where(x => !known.Contains(x.Column))
+            .ToDictionary(x => x.Column, x => x.Member, StringComparer.Ordinal);
+    }
+
+    private static SqlAssignment? RowNumberOf(
+        List<SqlAssignment> values,
+        Dictionary<string, PropertyModel> left,
+        CatalogEntity root
+    ) =>
+        RowIdKey.Of(root.Model) is { } key
+            ? values.FirstOrDefault(x =>
+                left.TryGetValue(x.Column, out var member) && member == key
+            )
+            : null;
 
     // What tells the row that is there, and the items of a list from each other, before a row is written.
     private static IEnumerable<string> ReadByConflict(
@@ -85,7 +102,7 @@ internal static class LeftToTheTable
     {
         var isOfList = command.Rows is not null;
 
-        IEnumerable<string> key =
+        var key =
             isOfList || command.Conflict is { KeepsRefusedRow: true } ? translated.ConflictKey : [];
 
         // The rows of a list are held to the condition of the index before they are written.
@@ -123,25 +140,11 @@ internal static class LeftToTheTable
             BoundCondition x => [x.Column.Column],
             OneOfCondition x => [x.Column.Column],
             LengthCondition x => [x.Column.Column],
-            ExpressionCondition x => ColumnsOf(x.Expression),
+            ExpressionCondition x =>
+            [
+                .. IndexedExpression.ColumnsOf(x.Expression).Select(column => column.Column),
+            ],
             // Nothing here reads the SQL of an author.
             _ => all,
         };
-
-    private static List<string> ColumnsOf(SqlExpr expression)
-    {
-        var columns = new List<string>();
-
-        new SqlRewriter(x =>
-        {
-            columns.Add(x.Column);
-
-            return x;
-        })
-        {
-            ReplacesColumnsOfNoSource = true,
-        }.Rewrite(expression);
-
-        return columns;
-    }
 }
