@@ -49,9 +49,12 @@ internal static class RepeatedRules
 
     // A check of a member has a name of its own, and its other constraints are written once (ORM107, ORM623).
     private static WrittenRule? OfMember(ConstraintModel constraint, string member) =>
-        constraint is { Kind: ConstraintKind.Check, Scalar: null }
-            ? OfEntity(constraint, $"@{member}")
-            : null;
+        constraint switch
+        {
+            { Kind: ConstraintKind.Check, Scalar: null } => OfEntity(constraint, $"@{member}"),
+            { Kind: ConstraintKind.Unique, Scalar: null } => OfEntity(constraint, member),
+            _ => null,
+        };
 
     private static WrittenRule? OfEntity(ConstraintModel constraint, string about)
     {

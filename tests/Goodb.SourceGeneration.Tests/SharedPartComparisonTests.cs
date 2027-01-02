@@ -735,6 +735,28 @@ public sealed class SharedPartComparisonTests
             .IsEmpty();
     }
 
+    // A nullable parameter that 'where' shows writes no row when null, so C# must not compare it before the statement (#472).
+    [Test]
+    [Arguments(
+        "mutation m(t: Int?, p: Pair) { update U u where u.id == 1 && t is not null set { u.tenant_id = t; u.p = p } }"
+    )]
+    [Arguments(
+        "mutation m(t: Int?, p: Pair) { update U u where u.id == 1 && t is not null && u.tenant_id == t set { u.p = p } }"
+    )]
+    [Arguments(
+        "mutation m(t: Int?, p: Pair?) { update U u where u.id == 1 && t is not null && p is not null set { u.tenant_id = t; u.p = p } }"
+    )]
+    [Arguments(
+        "mutation m(r: Double?, t: Time?, o: Odd) { update W w where w.id == 1 && r is not null && t is not null set { w.ratio = r; w.time = t; w.odd = o } }"
+    )]
+    public async Task A_nullable_parameter_shown_by_where_is_left_to_the_statement(string unit)
+    {
+        var generated = Generated(unit);
+
+        await LeftToTheStatement(generated);
+        await Assert.That(GeneratedCodeCompilation.Errors(Schema + unit, string.Empty)).IsEmpty();
+    }
+
     private static async Task ComparedInCSharp(string generated, string difference)
     {
         await Assert.That(generated).Contains($"if ({difference})");

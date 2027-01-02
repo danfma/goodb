@@ -269,3 +269,26 @@ mutation copy_nick(id: Int, to: Int) {
 }
 
 stream query tickets() { from t in Ticket order by t.id select t }
+
+entity Shift { tenant: Int; at: Time; id: Int; rules { primary(tenant, at, id) } }
+entity Assignment { id: Int @primary; tenant: Int; at: Time; shift: Shift by (tenant shared, at shared, id) }
+
+mutation add_shift(tenant: Int, at: Time, id: Int) {
+  insert Shift s { s.tenant = tenant; s.at = at; s.id = id }
+}
+
+mutation add_assignment(id: Int, tenant: Int, at: Time, shift: Shift) {
+  insert Assignment a { a.id = id; a.tenant = tenant; a.at = at; a.shift = shift }
+}
+
+mutation move_assignment(id: Int, tenant: Int?, at: Time?, shift: Shift) {
+  update Assignment a where a.id == id && tenant is not null && at is not null
+  set { a.tenant = tenant; a.at = at; a.shift = shift }
+}
+
+mutation move_assignment_in_tenant(id: Int, tenant: Int?, shift: Shift) {
+  update Assignment a where a.id == id && tenant is not null && a.tenant == tenant
+  set { a.shift = shift }
+}
+
+stream query assignments() { from a in Assignment order by a.id select { a.id; a.tenant; a.at; a.shift } }

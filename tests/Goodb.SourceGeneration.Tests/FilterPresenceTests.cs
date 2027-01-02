@@ -91,6 +91,7 @@ public sealed class FilterPresenceTests
     [Arguments("by is not null", "o.total = by", false)]
     [Arguments("o.id == 1 && by is not null", "o.total = 1", false)]
     [Arguments("o.id == 1 && by is null", "o.low = by", false)]
+    [Arguments("o.id == 1 && by is not null && by is null", "o.total = by", false)]
     public async Task A_test_that_only_the_set_needs_stands_beside_one_that_chooses_the_rows(
         string condition,
         string set,

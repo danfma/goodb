@@ -125,6 +125,46 @@ public sealed class FilterPresenceConformanceTests
         await Assert.That(string.Join(" ", labels)).IsEqualTo("one eva one");
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_shown_nullable_parameter_in_a_shared_part_writes_no_row_when_missing(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await Filled(harness);
+
+        var morning = new TimeOnly(9, 0);
+        var late = new TimeOnly(10, 0);
+        var shift1 = new ShiftKey(1, morning, 1);
+        var shift2 = new ShiftKey(2, late, 2);
+
+        await session.AddShift(1, morning, 1);
+        await session.AddShift(2, late, 2);
+        await session.AddAssignment(1, 1, morning, shift1);
+
+        await Assert.That(await session.MoveAssignment(1, null, late, shift2)).IsEqualTo(0);
+        await Assert.That(await session.MoveAssignment(1, 2, null, shift2)).IsEqualTo(0);
+        await Assert.That(await session.MoveAssignmentInTenant(1, null, shift2)).IsEqualTo(0);
+
+        await Assert
+            .That(async () => await session.MoveAssignment(1, 1, late, shift2))
+            .Throws<SharedPartMismatchException>();
+
+        await Assert
+            .That(async () => await session.MoveAssignmentInTenant(1, 1, shift2))
+            .Throws<SharedPartMismatchException>();
+
+        await Assert.That(await session.MoveAssignment(1, 2, late, shift2)).IsEqualTo(1);
+
+        var saved = (await session.Assignments().ToArrayAsync()).Single();
+
+        await Assert
+            .That((saved.Id, saved.Tenant, saved.At, saved.Shift))
+            .IsEqualTo((1, 2, late, shift2));
+    }
+
     private static async Task<ISession> Filled(ProviderHarness harness)
     {
         var session = await harness.Factory.OpenSessionAsync();

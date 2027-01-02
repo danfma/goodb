@@ -35,7 +35,7 @@ internal static class RowConditions
         bool IsForTheSet(Expression condition) =>
             choosesRows
             && readBySet is not null
-            && condition is NullTestExpression { Operand: ParameterExpression asked }
+            && condition is NullTestExpression { Negated: true, Operand: ParameterExpression asked }
             && readBySet.Contains(asked.Name);
 
         for (var i = 0; i < conditions.Count; i++)

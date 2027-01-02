@@ -93,6 +93,21 @@ public sealed class RepeatedRuleTests
             .IsEquivalentTo(["ORM107"]);
     }
 
+    [Test]
+    public async Task An_inherited_unique_member_repeated_in_rules_is_refused()
+    {
+        const string schema =
+            "module app\n"
+            + "trait Coded { code: String @unique }\n"
+            + "entity A extending Coded { id: Int @primary; rules { unique(code) } }";
+
+        var found = GeneratedOutput.Run(schema).Diagnostics.Single();
+
+        await Assert.That(found.Id).IsEqualTo("ORM107");
+        await Assert.That(found.Location.GetLineSpan().StartLinePosition.Line).IsEqualTo(2);
+        await Assert.That(found.GetMessage(null)).Contains("schema/app.goql(2)");
+    }
+
     private static string Item(string rules) =>
         "module app\nentity Item {\nid: Int @primary\nshop: Int\ncode: String?\nopen: Bool\nrules {\n"
         + $"{rules}\n}}\n}}";
