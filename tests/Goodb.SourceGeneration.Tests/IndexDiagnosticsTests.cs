@@ -51,7 +51,6 @@ public sealed class IndexDiagnosticsTests
     }
 
     [Test]
-    [Arguments("index(b); index(b);")]
     [Arguments("index(b asc, s desc);")]
     [Arguments("index(other);")]
     [Arguments("postgres::index(tags, using: \"gin\");")]
@@ -136,7 +135,7 @@ public sealed class IndexDiagnosticsTests
     [Arguments("unique(b, where: s == \"x\");", "e.b", null)]
     [Arguments("unique(b, where: s == \"x\");", "e.b where e.s == \"x\"", null)]
     [Arguments("unique(b); unique(b, where: s == \"x\", name: \"x\");", "e.b", null)]
-    [Arguments("unique(b, where: s == \"x\"); unique(b, where: s == \"x\");", "e.b", null)]
+    [Arguments("unique(b, where: s == \"x\"); unique(b, where: s == \"x\");", "e.b", "ORM107")]
     [Arguments(
         "unique(b, where: s == \"x\"); unique(b, where: s == \"y\", name: \"y\");",
         "e.b",

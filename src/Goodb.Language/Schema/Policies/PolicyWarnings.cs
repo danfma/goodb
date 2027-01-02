@@ -230,10 +230,7 @@ internal static class PolicyWarnings
     {
         const string word = $"'{AnnotationArguments.AcrossTenants}: true'";
 
-        var place =
-            rule.IsNamedAsRule ? "the rule"
-            : rule.Members is [var member] ? $"a 'unique({member}, …)' in 'rules'"
-            : "a 'unique' in 'rules'";
+        var place = rule.IsNamedAsRule ? "the rule" : "a 'unique' in 'rules'";
 
         if (rule.IsOfPeriods && lacking.Count > 0)
         {
@@ -245,9 +242,32 @@ internal static class PolicyWarnings
             ? $"take '@{rule.Name}' off the scalar '{scalar}'; then, in each entity, "
             : string.Empty;
 
+        if (!rule.IsNamedAsRule && rule.Members is [var member])
+        {
+            return first + AdviceOnMember(rule, member, lacking);
+        }
+
         return lacking.Count == 0
             ? $"{first}if it is meant for all tenants, write {word} in {place}"
             : $"{first}add {Listed(lacking)} to {place}, or {word} if it is meant for all tenants";
+    }
+
+    // '@unique' takes neither another member nor the word (ORM624), so the whole rule that takes its place is shown.
+    private static string AdviceOnMember(
+        UniqueRule rule,
+        string member,
+        IReadOnlyList<string> lacking
+    )
+    {
+        var instead = rule.Scalar is null ? $" in place of '@{rule.Name}'" : string.Empty;
+        var acrossTenants = InRules([member, $"{AnnotationArguments.AcrossTenants}: true"]);
+
+        return lacking.Count == 0
+            ? $"if it is meant for all tenants, write {acrossTenants} in 'rules'{instead}"
+            : $"write {InRules([.. lacking, member])} in 'rules'{instead}, or {acrossTenants} if it is meant for all tenants";
+
+        string InRules(IEnumerable<string> said) =>
+            $"'{rule.Name}({string.Join(", ", said.Concat(rule.Options))})'";
     }
 
     // What refuses a row for the sake of another one, which may be of another tenant.
@@ -289,6 +309,7 @@ internal static class PolicyWarnings
         )
         {
             Scalar = constraint.Scalar,
+            Options = OptionsOf(constraint.SqlName),
         };
 
     private static UniqueRule Index(
@@ -302,7 +323,13 @@ internal static class PolicyWarnings
             name,
             index.IsNamedAsRule,
             index.IsAcrossTenants
-        );
+        )
+        {
+            Options = OptionsOf(index.SqlName),
+        };
+
+    private static IReadOnlyList<string> OptionsOf(string? name) =>
+        name is null ? [] : [$"name: {TextLiteral.QuoteSchema(name)}"];
 
     private static string Listed(IEnumerable<string> members) =>
         string.Join(", ", members.Select(x => $"'{x}'"));
@@ -359,6 +386,9 @@ internal static class PolicyWarnings
     {
         /// <summary>The scalar that the member has it from, or null.</summary>
         public string? Scalar { get; init; }
+
+        /// <summary>What else the rule says, as it is written.</summary>
+        public IReadOnlyList<string> Options { get; init; } = [];
 
         public bool IsOfPeriods => Name == NoOverlap;
 

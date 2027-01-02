@@ -87,6 +87,13 @@ internal static class EntityShapes
                     .Schema.CollectionTables.Of(entity)
                     .Select(x => EntityTables.Of(x, moduleSchema, convention)),
             ],
+            ForeignKeys = table.ForeignKeys ?? [],
+            CollectionForeignKeys =
+            [
+                .. SourceGeneration
+                    .Schema.CollectionTables.Of(entity)
+                    .Select(x => ForeignKeys.Of(x, targets, moduleSchema, convention)),
+            ],
             Indexes = WithRepeats([
                 .. Indexes(
                     entity,

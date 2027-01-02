@@ -675,6 +675,9 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + PolicyComment(policy).Replace("'", "''")
         + "'";
 
+    /// <summary>What every <see cref="PolicyComment"/> starts with.</summary>
+    public const string PolicyCommentStart = "goodb: ";
+
     /// <summary>
     /// What Goodb writes on a policy of its own, by which the policy of the database is known to be the one of the
     /// schema. The parts of the condition are in one order, whatever the order in which they were declared.
@@ -685,7 +688,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             .Select(x => CheckSqlWriter.Write(x, PostgreSqlPolicyMark.Instance))
             .OrderBy(x => x, StringComparer.Ordinal);
 
-        return "goodb: " + string.Join(" AND ", parts);
+        return PolicyCommentStart + string.Join(" AND ", parts);
     }
 
     protected override string RenderAddPolicy(AddPolicyStatement add) =>

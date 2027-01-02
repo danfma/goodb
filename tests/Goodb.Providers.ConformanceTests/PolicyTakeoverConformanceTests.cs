@@ -1,5 +1,7 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Recording;
+using Goodb.Migrations.Status;
 using static Goodb.Providers.ConformanceTests.LanguageMigrations;
 
 namespace Goodb.Providers.ConformanceTests;
@@ -110,6 +112,82 @@ public sealed class PolicyTakeoverConformanceTests
             .That(string.Join('\n', report.Notes))
             .Contains("is not held by the policy \"note_policy\"");
     }
+
+    // #473: the policy is there and only the comment is missing, which a person writes after comparing the two. Nothing says
+    // that they are equal, as nothing compared them: the same is said of one that holds no row apart.
+    [Test]
+    [Arguments("COMMENT ON POLICY note_policy ON app.note IS NULL")]
+    [Arguments("COMMENT ON POLICY note_policy ON app.note IS 'ours'")]
+    [Arguments(
+        "DROP POLICY note_policy ON app.note; CREATE POLICY note_policy ON app.note USING (true)"
+    )]
+    public async Task A_policy_without_the_comment_is_told_apart_from_one_that_is_not_there(
+        string change
+    )
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var directory = Directory(Policed);
+        await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+        await database.ExecuteAsync(change);
+
+        var status = await StatusOfAsync(database, directory);
+        var said = status.Divergences.Single();
+
+        await Assert.That(said.Code).IsEqualTo("ORM554");
+
+        await Assert
+            .That(said.Message)
+            .Contains("\"app\".\"note\" has a policy \"note_policy\" without the comment")
+            .And.Contains("its condition was not compared")
+            .And.DoesNotContain("is not held by the policy");
+
+        var from = said.Message.IndexOf("COMMENT ON POLICY", StringComparison.Ordinal);
+        await database.ExecuteAsync(
+            said.Message[from..(said.Message.IndexOf(";'", from, StringComparison.Ordinal))]
+        );
+
+        await Assert
+            .That((await StatusOfAsync(database, directory)).Standing)
+            .IsEqualTo(Standing.UpToDate);
+    }
+
+    // One that the comment would not make the one of the schema is no such case.
+    [Test]
+    [Arguments(
+        "DROP POLICY note_policy ON app.note; CREATE POLICY note_policy ON app.note FOR SELECT USING (true)"
+    )]
+    [Arguments(
+        "DROP POLICY note_policy ON app.note; CREATE POLICY note_policy ON app.note TO pg_monitor USING (true); "
+            + "COMMENT ON POLICY note_policy ON app.note IS 'goodb: another'"
+    )]
+    [Arguments(
+        "COMMENT ON POLICY note_policy ON app.note IS NULL; ALTER TABLE app.note DISABLE ROW LEVEL SECURITY"
+    )]
+    public async Task No_comment_is_offered_for_a_policy_that_it_would_not_make_the_one_of_the_schema(
+        string change
+    )
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var directory = Directory(Policed);
+        await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+        await database.ExecuteAsync(change);
+
+        var status = await StatusOfAsync(database, directory);
+
+        await Assert
+            .That(status.Divergences.Single().Message)
+            .Contains("is not held by the policy \"note_policy\"")
+            .And.DoesNotContain("COMMENT ON POLICY");
+    }
+
+    private static async Task<MigrationStatus> StatusOfAsync(
+        AppliedDatabase database,
+        PreparedDirectory directory
+    ) =>
+        await new MigrationStatusReader(
+            directory.Directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, project: null);
 
     [Test]
     public async Task Removing_a_policy_that_the_database_never_had_is_no_failure()

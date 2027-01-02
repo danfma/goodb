@@ -114,6 +114,7 @@ internal static class SchemaReader
                         schema.SeenSessions
                     )
                 )
+                .Concat(RepeatedRules.Problems([.. schema.Declared]))
                 .Concat(
                     KeyColumnWarnings.Problems(
                         schema.Entities,
