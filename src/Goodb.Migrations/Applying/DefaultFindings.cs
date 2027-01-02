@@ -105,10 +105,13 @@ internal sealed class DefaultFindings
 
         if (found.IsComputed)
         {
+            var remedy = declared.IsExternal
+                ? "Declare the member '@generated' in place of '@default', have the table changed by who owns it, or assign the member."
+                : "Declare the member '@generated' in place of '@default', or take the identity or the expression away from the column "
+                    + "and give it that DEFAULT.";
+
             said.Add(
-                $"{table} gives {column} a value of its own, generated or numbered, and {WhoHas(declared)} DEFAULT {declared.Sql}. "
-                    + "Declare the member '@generated' in place of '@default', or take the identity or the expression away from the column "
-                    + "and give it that DEFAULT."
+                $"{table} gives {column} a value of its own, generated or numbered, and {WhoHas(declared)} DEFAULT {declared.Sql}. {remedy}"
             );
 
             return;

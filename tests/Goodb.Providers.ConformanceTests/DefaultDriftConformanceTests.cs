@@ -41,6 +41,16 @@ public sealed class DefaultDriftConformanceTests
         external @table("tags") entity app.Tag { id: Int @primary; kind: String @default("plain"); mood: String? @default("calm") }
         """;
 
+    private const string Readings = """
+        create module app
+        create entity Reading {
+          id: Int @primary
+          tiny: Double @default(0.00001)
+          huge: Double @default(100000000000000000000.0)
+          small_float: Float @default(0.00001)
+        }
+        """;
+
     private const string OtherDefaultOfKind = "has another DEFAULT for \"kind\"";
 
     private const string AdoptedColumns = """
@@ -486,6 +496,34 @@ public sealed class DefaultDriftConformanceTests
                 .That(await database.RowsAsync("SELECT is_called::text FROM app.ran"))
                 .IsEquivalentTo(["false"]);
         }
+
+        await database.ExecuteAsync(
+            """
+            CREATE DOMAIN app.stamp AS timestamptz DEFAULT app.now();
+            ALTER TABLE app.note ALTER COLUMN created_at DROP DEFAULT, ALTER COLUMN created_at TYPE app.stamp;
+            """
+        );
+
+        var domainDiverged = await reader.ReadAsync(dataSource, project: null);
+
+        await Assert
+            .That(domainDiverged.Divergences.Single().Message)
+            .Contains("another DEFAULT for \"created_at\": app.now()");
+
+        await Assert
+            .That(await database.RowsAsync("SELECT is_called::text FROM app.ran"))
+            .IsEquivalentTo(["false"]);
+
+        await database.ExecuteAsync("ALTER DOMAIN app.stamp SET DEFAULT pg_catalog.now()");
+
+        var domainCurrent = await reader.ReadAsync(dataSource, project: null);
+
+        await Assert.That(domainCurrent.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(domainCurrent.Warnings).IsEmpty();
+
+        await Assert
+            .That(await database.RowsAsync("SELECT is_called::text FROM app.ran"))
+            .IsEquivalentTo(["false"]);
     }
 
     [Test]
@@ -546,6 +584,298 @@ public sealed class DefaultDriftConformanceTests
         await Assert.That(status.Warnings.Single()).Contains(OtherDefaultOfKind);
     }
 
+    [Test]
+    public async Task A_scientific_notation_default_that_gives_the_same_value_is_the_same_on_both_databases()
+    {
+        await using var pg = await AppliedDatabase.CreateAsync();
+
+        await pg.ExecuteAsync(
+            """
+            CREATE SCHEMA app;
+            CREATE TABLE app.reading (
+              id integer NOT NULL PRIMARY KEY,
+              tiny double precision NOT NULL DEFAULT '1e-05'::double precision,
+              huge double precision NOT NULL DEFAULT '1e+20'::double precision,
+              small_float real NOT NULL DEFAULT '1e-05'::real)
+            """
+        );
+
+        await BaselineAsync(pg, Readings);
+
+        var pgStatus = await StatusAsync(pg, Readings);
+
+        await Assert.That(pgStatus.Divergences.Select(x => x.Message)).IsEmpty();
+        await Assert.That(pgStatus.Warnings).IsEmpty();
+
+        await using var pgReadOnly = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(pgReadOnly, Readings);
+
+        var role = "goodb_ro_" + Guid.NewGuid().ToString("N")[..8];
+
+        await pgReadOnly.ExecuteAsync(
+            $"""
+            CREATE ROLE "{role}" LOGIN PASSWORD 'secret';
+            ALTER ROLE "{role}" SET default_transaction_read_only = on;
+            GRANT USAGE ON SCHEMA goodb, app TO "{role}";
+            GRANT SELECT ON goodb.migration_history, app.reading TO "{role}";
+            """
+        );
+
+        var connection = new NpgsqlConnectionStringBuilder(pgReadOnly.ConnectionString)
+        {
+            Username = role,
+            Password = "secret",
+        };
+
+        await using var dataSource = GoodbPostgres.CreateDataSource(connection.ConnectionString);
+
+        var reader = new MigrationStatusReader(
+            Directory(Readings).Directory,
+            PostgreSqlMigrationDatabase.Instance
+        );
+
+        var readOnlyStatus = await reader.ReadAsync(dataSource, project: null);
+
+        await Assert.That(readOnlyStatus.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(readOnlyStatus.Warnings).IsEmpty();
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+
+        await sqlite.ExecuteAsync(
+            """
+            CREATE TABLE "app.reading" (
+              id INTEGER NOT NULL PRIMARY KEY,
+              tiny REAL NOT NULL DEFAULT 0.00001,
+              huge REAL NOT NULL DEFAULT 100000000000000000000.0,
+              small_float REAL NOT NULL DEFAULT 9.9999997473787516E-06)
+            """
+        );
+
+        await BaselineAsync(sqlite, Readings);
+
+        var sqliteStatus = await StatusAsync(sqlite, Readings);
+
+        await Assert.That(sqliteStatus.Divergences.Select(x => x.Message)).IsEmpty();
+        await Assert.That(sqliteStatus.Warnings).IsEmpty();
+    }
+
+    [Test]
+    public async Task Baseline_warns_of_another_default_on_an_external_entity_before_a_pending_module_rename()
+    {
+        const string rename = "rename module app to core";
+
+        const string implicitTags = """
+            create module app
+            external entity app.Tag { id: Int @primary; kind: String @default("plain") }
+            """;
+
+        await using var pgExplicit = await AppliedDatabase.CreateAsync();
+
+        await pgExplicit.ExecuteAsync(
+            "CREATE SCHEMA app; CREATE TABLE app.tags (id integer PRIMARY KEY, kind text NOT NULL DEFAULT 'other', mood text DEFAULT 'calm')"
+        );
+
+        var pgExplicitReport = await BaselineAsync(pgExplicit, through: 1, Tags, rename);
+
+        await Assert.That(pgExplicitReport.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(
+                pgExplicitReport.Notes.Single(x => x.Contains("DEFAULT", StringComparison.Ordinal))
+            )
+            .Contains(OtherDefaultOfKind);
+
+        await using var pgImplicit = await AppliedDatabase.CreateAsync();
+
+        await pgImplicit.ExecuteAsync(
+            "CREATE SCHEMA app; CREATE TABLE app.tag (id integer PRIMARY KEY, kind text NOT NULL DEFAULT 'other')"
+        );
+
+        var pgImplicitReport = await BaselineAsync(pgImplicit, through: 1, implicitTags, rename);
+
+        await Assert.That(pgImplicitReport.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(
+                pgImplicitReport.Notes.Single(x => x.Contains("DEFAULT", StringComparison.Ordinal))
+            )
+            .Contains(OtherDefaultOfKind);
+
+        await using var sqliteExplicit = SqliteAppliedDatabase.Create();
+
+        await sqliteExplicit.ExecuteAsync(
+            "CREATE TABLE \"tags\" (id INTEGER NOT NULL PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'other', mood TEXT DEFAULT 'calm')"
+        );
+
+        var sqliteExplicitReport = await BaselineAsync(sqliteExplicit, through: 1, Tags, rename);
+
+        await Assert.That(sqliteExplicitReport.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(
+                sqliteExplicitReport.Notes.Single(x =>
+                    x.Contains("DEFAULT", StringComparison.Ordinal)
+                )
+            )
+            .Contains(OtherDefaultOfKind);
+
+        await using var sqliteImplicit = SqliteAppliedDatabase.Create();
+
+        await sqliteImplicit.ExecuteAsync(
+            "CREATE TABLE \"app.tag\" (id INTEGER NOT NULL PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'other')"
+        );
+
+        var sqliteImplicitReport = await BaselineAsync(
+            sqliteImplicit,
+            through: 1,
+            implicitTags,
+            rename
+        );
+
+        await Assert.That(sqliteImplicitReport.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(
+                sqliteImplicitReport.Notes.Single(x =>
+                    x.Contains("DEFAULT", StringComparison.Ordinal)
+                )
+            )
+            .Contains(OtherDefaultOfKind);
+    }
+
+    [Test]
+    public async Task Status_warns_of_another_default_on_an_applied_external_entity_before_a_pending_adoption()
+    {
+        const string adopt = """
+            module app
+            adopt @table("tags") entity Tag { id: Int @primary; kind: String @default("plain"); mood: String? @default("calm") }
+            """;
+
+        await using var pg = await AppliedDatabase.CreateAsync();
+
+        await pg.ExecuteAsync(
+            "CREATE SCHEMA app; CREATE TABLE app.tags (id integer PRIMARY KEY, kind text NOT NULL DEFAULT 'other', mood text DEFAULT 'calm')"
+        );
+
+        var pgReport = await BaselineAsync(pg, through: 1, Tags, adopt);
+
+        await Assert.That(pgReport.Refusal?.Message).IsNull();
+
+        var pgStatus = await StatusAsync(pg, Tags, adopt);
+
+        await Assert
+            .That(pgStatus.Warnings.Single(x => x.Contains("DEFAULT", StringComparison.Ordinal)))
+            .Contains(OtherDefaultOfKind);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+
+        await sqlite.ExecuteAsync(
+            "CREATE TABLE \"tags\" (id INTEGER NOT NULL PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'other', mood TEXT DEFAULT 'calm')"
+        );
+
+        var sqliteReport = await BaselineAsync(sqlite, through: 1, Tags, adopt);
+
+        await Assert.That(sqliteReport.Refusal?.Message).IsNull();
+
+        var sqliteStatus = await StatusAsync(sqlite, Tags, adopt);
+
+        await Assert
+            .That(
+                sqliteStatus.Warnings.Single(x => x.Contains("DEFAULT", StringComparison.Ordinal))
+            )
+            .Contains(OtherDefaultOfKind);
+    }
+
+    [Test]
+    public async Task Baseline_compares_an_external_entity_against_the_applied_default_not_a_pending_redeclaration()
+    {
+        const string redeclared = """
+            module app
+            external @table("tags") entity Tag { id: Int @primary; kind: String @default("other"); mood: String? @default("calm") }
+            """;
+
+        await using var pg = await AppliedDatabase.CreateAsync();
+
+        await pg.ExecuteAsync(
+            "CREATE SCHEMA app; CREATE TABLE app.tags (id integer PRIMARY KEY, kind text NOT NULL DEFAULT 'plain', mood text DEFAULT 'calm')"
+        );
+
+        var pgReport = await BaselineAsync(pg, through: 1, Tags, redeclared);
+
+        await Assert.That(pgReport.Refusal?.Message).IsNull();
+        await Assert.That(pgReport.Notes).IsEmpty();
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+
+        await sqlite.ExecuteAsync(
+            "CREATE TABLE \"tags\" (id INTEGER NOT NULL PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'plain', mood TEXT DEFAULT 'calm')"
+        );
+
+        var sqliteReport = await BaselineAsync(sqlite, through: 1, Tags, redeclared);
+
+        await Assert.That(sqliteReport.Refusal?.Message).IsNull();
+        await Assert.That(sqliteReport.Notes).IsEmpty();
+    }
+
+    [Test]
+    public async Task External_entity_warns_with_external_remedy_when_column_is_generated_or_identity()
+    {
+        const string sizedTags = """
+            create module app
+            external @table("tags") entity app.Tag { id: Int @primary; size: Int @default(3) }
+            """;
+
+        await using var pg = await AppliedDatabase.CreateAsync();
+
+        await pg.ExecuteAsync(
+            "CREATE SCHEMA app; CREATE TABLE app.tags (id integer PRIMARY KEY, size integer NOT NULL GENERATED BY DEFAULT AS IDENTITY)"
+        );
+
+        var pgBaseline = await BaselineAsync(pg, through: 1, sizedTags);
+
+        await Assert.That(pgBaseline.Refusal?.Message).IsNull();
+
+        var pgStatus = await StatusAsync(pg, sizedTags);
+
+        await Assert.That(pgStatus.Standing).IsEqualTo(Standing.UpToDate);
+
+        await Assert
+            .That(pgStatus.Warnings.Single())
+            .Contains("gives \"size\" a value of its own")
+            .And.Contains(
+                "Declare the member '@generated' in place of '@default', have the table changed by who owns it, or assign the member."
+            );
+
+        await Assert
+            .That(pgStatus.Warnings.Single())
+            .DoesNotContain("take the identity or the expression away");
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+
+        await sqlite.ExecuteAsync(
+            "CREATE TABLE \"tags\" (id INTEGER NOT NULL PRIMARY KEY, size INTEGER NOT NULL GENERATED ALWAYS AS (id + 1) STORED)"
+        );
+
+        var sqliteBaseline = await BaselineAsync(sqlite, through: 1, sizedTags);
+
+        await Assert.That(sqliteBaseline.Refusal?.Message).IsNull();
+
+        var sqliteStatus = await StatusAsync(sqlite, sizedTags);
+
+        await Assert.That(sqliteStatus.Standing).IsEqualTo(Standing.UpToDate);
+
+        await Assert
+            .That(sqliteStatus.Warnings.Single())
+            .Contains("gives \"size\" a value of its own")
+            .And.Contains(
+                "Declare the member '@generated' in place of '@default', have the table changed by who owns it, or assign the member."
+            );
+
+        await Assert
+            .That(sqliteStatus.Warnings.Single())
+            .DoesNotContain("take the identity or the expression away");
+    }
+
     private static async Task<ApplyReport> ApplyAsync(
         AppliedDatabase database,
         params string[] texts
@@ -567,27 +897,41 @@ public sealed class DefaultDriftConformanceTests
         return database;
     }
 
-    private static async Task BaselineAsync(AppliedDatabase database)
+    private static async Task BaselineAsync(AppliedDatabase database, string schema = Notes)
     {
-        var report = await new MigrationRecorder(
-            Directory(Notes),
-            database.DataSource,
-            AppliedDatabase.ToolVersion
-        ).BaselineAsync();
+        var report = await BaselineAsync(database, through: 1, schema);
 
         await Assert.That(report.Refusal?.Message).IsNull();
     }
+
+    private static async Task<RecordingReport> BaselineAsync(
+        AppliedDatabase database,
+        int through,
+        params string[] texts
+    ) =>
+        await new MigrationRecorder(
+            Directory(texts),
+            database.DataSource,
+            AppliedDatabase.ToolVersion
+        ).BaselineAsync(through: through);
 
     private static async Task BaselineAsync(SqliteAppliedDatabase database, string schema)
     {
-        var report = await new MigrationRecorder(
-            SqliteDirectory(schema),
-            database.DataSource,
-            SqliteAppliedDatabase.ToolVersion
-        ).BaselineAsync();
+        var report = await BaselineAsync(database, through: 1, schema);
 
         await Assert.That(report.Refusal?.Message).IsNull();
     }
+
+    private static async Task<RecordingReport> BaselineAsync(
+        SqliteAppliedDatabase database,
+        int through,
+        params string[] texts
+    ) =>
+        await new MigrationRecorder(
+            SqliteDirectory(texts),
+            database.DataSource,
+            SqliteAppliedDatabase.ToolVersion
+        ).BaselineAsync(through: through);
 
     private static async Task<string> OnlyDifferenceAsync(AppliedDatabase database, string schema)
     {

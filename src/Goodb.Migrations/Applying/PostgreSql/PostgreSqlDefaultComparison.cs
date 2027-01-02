@@ -234,19 +234,34 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
 
     private static bool IsComputable(string sql)
     {
-        var pieces = WrittenPieces
-            .PiecesOf(sql, DatabaseName.PostgreSql)
-            .Where(x => x.Kind != SqlPieceKind.Blank)
-            .ToList();
+        var raw = WrittenPieces.PiecesOf(sql, DatabaseName.PostgreSql);
+        var pieces = new List<AdjacentPiece>(raw.Count);
+
+        for (var i = 0; i < raw.Count; i++)
+        {
+            if (raw[i].Kind == SqlPieceKind.Blank)
+            {
+                continue;
+            }
+
+            pieces.Add(
+                new AdjacentPiece(
+                    raw[i],
+                    TouchesPrevious: i > 0 && raw[i - 1].Kind != SqlPieceKind.Blank,
+                    TouchesNext: i + 1 < raw.Count && raw[i + 1].Kind != SqlPieceKind.Blank
+                )
+            );
+        }
 
         return !pieces.Where((x, i) => !IsOfAConstant(pieces, x, i)).Any();
     }
 
-    private static bool IsOfAConstant(List<WrittenPiece> pieces, WrittenPiece piece, int at)
+    private static bool IsOfAConstant(List<AdjacentPiece> pieces, AdjacentPiece current, int at)
     {
-        var previous = at > 0 ? pieces[at - 1] : default;
-        var next = at + 1 < pieces.Count ? pieces[at + 1] : default;
-        var afterNext = at + 2 < pieces.Count ? pieces[at + 2] : default;
+        var piece = current.Piece;
+        var previous = at > 0 ? pieces[at - 1].Piece : default;
+        var next = at + 1 < pieces.Count ? pieces[at + 1].Piece : default;
+        var afterNext = at + 2 < pieces.Count ? pieces[at + 2].Piece : default;
 
         return piece.Kind switch
         {
@@ -257,6 +272,12 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
                         piece.Text == "." && previous.Kind == SqlPieceKind.Number
                         // A sign. Between two values it is an operator, which somebody may have defined.
                         || piece.Text == "-" && previous.Text is null or "(" or "[" or ","
+                        // The sign of an exponent, as in 1E-05 or 1E+20, with no blanks around it.
+                        || piece.Text is "-" or "+"
+                            && current.TouchesPrevious
+                            && current.TouchesNext
+                            && IsExponentPrefix(previous)
+                            && IsDigits(next)
                     ),
             SqlPieceKind.Word when next.Text == "(" => Clock.Contains(piece.Text)
                 && afterNext.Text == ")"
@@ -271,4 +292,21 @@ internal sealed class PostgreSqlDefaultComparison(IDbSession session)
             _ => false,
         };
     }
+
+    private static bool IsExponentPrefix(WrittenPiece piece) =>
+        piece.Kind == SqlPieceKind.Number
+        && piece.Text.Length >= 2
+        && piece.Text[^1] is 'e' or 'E'
+        && piece.Text.AsSpan(0, piece.Text.Length - 1).IndexOfAnyExceptInRange('0', '9') < 0;
+
+    private static bool IsDigits(WrittenPiece piece) =>
+        piece.Kind == SqlPieceKind.Number
+        && piece.Text.Length > 0
+        && piece.Text.AsSpan().IndexOfAnyExceptInRange('0', '9') < 0;
+
+    private readonly record struct AdjacentPiece(
+        WrittenPiece Piece,
+        bool TouchesPrevious,
+        bool TouchesNext
+    );
 }

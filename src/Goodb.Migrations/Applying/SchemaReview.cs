@@ -139,15 +139,24 @@ internal sealed record SchemaReview(
         IReadOnlyList<PhysicalTable> reachable
     )
     {
+        var own = reachable.Select(x => x.Table).ToHashSet();
+
+        var fromApplied = source
+            .ExternalTablesAfter(applied)
+            .Where(x => !x.External!.IsView && !own.Contains(x.Table))
+            .ToList();
+
+        var seen = fromApplied.Select(x => x.Id).ToHashSet();
+
         var pending = source
             .Sequence.Migrations.Where(x => !applied.Contains(x.File.Name))
             .ToList();
 
-        var own = reachable.Select(x => x.Table).ToHashSet();
-
-        return source
+        var beforePending = source
             .Sequence.Externals.Before(pending)
-            .All.Select(x => x.Table)
-            .Where(x => !x.External!.IsView && !own.Contains(x.Table));
+            .BeforeAll.Select(x => x.Table)
+            .Where(x => !x.External!.IsView && !own.Contains(x.Table) && seen.Add(x.Id));
+
+        return [.. fromApplied, .. beforePending];
     }
 }

@@ -102,6 +102,14 @@ internal sealed class PreparedDirectory : IMigrationSource
         ];
     }
 
+    public IReadOnlyList<PhysicalTable> ExternalTablesAfter(IReadOnlyList<MigrationName> applied)
+    {
+        var files = Directory.Files.ToDictionary(x => x.FileName.Name);
+        var state = Directory.Replay([.. applied.Select(x => files[x])]).Final;
+
+        return PhysicalLowering.ExternalTablesOf(state, Directory.Convention);
+    }
+
     public IReadOnlyList<ResolvedView> ViewsAfter(IReadOnlyList<MigrationName> applied)
     {
         var files = Directory.Files.ToDictionary(x => x.FileName.Name);
