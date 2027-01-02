@@ -44,7 +44,8 @@ internal static class RowLockItems
             .Select(UnitItems.NameOf);
     }
 
-    // A project of SQLite alone is refused every one (ORM494), and an aggregate other than the 'any' and 'all' of a 'where' leaves no row to lock (ORM491).
+    // A project of SQLite alone is refused every one (ORM494), and an aggregate leaves no row to lock (ORM491), but for
+    // the 'any' and 'all' of a 'where'.
     private static bool TakesLock(
         CursorScope scope,
         IReadOnlyList<QueryClause> clauses,
