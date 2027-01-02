@@ -3534,3 +3534,8 @@ create entity Notice {
 }
 
 create entity Open { id: Int @primary; of_common: Uuid; of_billing: Uuid }
+
+create module sittings
+create entity Hall { id: Int @primary; number: Int }
+create entity Sitting { id: Int @primary; title: String?; hall: Hall }
+create entity Place { id: Int @primary; label: String; seen: Int?; session: Sitting }

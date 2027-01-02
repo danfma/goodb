@@ -463,7 +463,8 @@ internal sealed class MigrationTranslation
                 ClassifyRemoval(
                     x,
                     remaining,
-                    (old, now) => SettingsOfPolicy.AreOne(old, seenBefore, now, seenAfter)
+                    (old, now) =>
+                        SettingsOfPolicy.AreOneWithoutForce(old, seenBefore, now, seenAfter)
                 )
             )
             .ToList();
@@ -480,12 +481,12 @@ internal sealed class MigrationTranslation
     private static PolicyRemovalKind ClassifyRemoval(
         RemovePolicy removal,
         List<MigrationAddPolicy> remaining,
-        Func<PolicyModel, PolicyModel, bool> readsTheSameSettings
+        Func<PolicyModel, PolicyModel, bool> isOneWithoutForce
     )
     {
         var replacement =
             remaining.FirstOrDefault(x => removal.Policy.IsSameWithoutForce(x.Policy))
-            ?? remaining.FirstOrDefault(x => readsTheSameSettings(removal.Policy, x.Policy));
+            ?? remaining.FirstOrDefault(x => isOneWithoutForce(removal.Policy, x.Policy));
 
         if (replacement is null)
         {

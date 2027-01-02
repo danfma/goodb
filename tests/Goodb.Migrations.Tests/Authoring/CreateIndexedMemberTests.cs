@@ -54,6 +54,33 @@ public sealed class CreateIndexedMemberTests
             .Contains("unique((total - (discount ?? 0)), code, name: \"sale_net_code_key\")");
     }
 
+    // 123: 'slot.session.year' is a path of the row, and no value of the session of a module 'slot'.
+    [Test]
+    [Arguments(
+        "rules { index(net) }",
+        "net: Int { this.slot.session.year }",
+        "index((slot.session.year)"
+    )]
+    [Arguments(
+        "",
+        "net: Int @stored { this.slot.session.year }",
+        "net: Int @stored(slot.session.year)"
+    )]
+    public async Task The_expression_reads_a_part_named_session(
+        string rules,
+        string computed,
+        string written
+    )
+    {
+        var text = Created(
+            [],
+            "module shop; entity Slot { session: Date; number: Int; rules { primary(session, number) } }\n"
+                + $"entity Visit {{ id: Int @primary; slot: Slot; {rules} }}\nextension Visit {{ {computed} }}"
+        );
+
+        await Assert.That(text).Contains(written);
+    }
+
     [Test]
     public async Task Each_body_replays_and_each_change_leaves_nothing_for_a_second_create()
     {

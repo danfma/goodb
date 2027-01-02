@@ -28,7 +28,7 @@ internal sealed class PolicyLines
     private PolicyLines(
         EntityModel source,
         EntityModel target,
-        System.Func<PolicyModel, PolicyModel, bool> isOneInTheDatabase
+        System.Func<PolicyModel, PolicyModel, bool> isOneWithoutForce
     )
     {
         _source = source;
@@ -49,7 +49,12 @@ internal sealed class PolicyLines
 
         foreach (var old in unmatchedOld)
         {
-            if (unmatchedNew.FirstOrDefault(now => isOneInTheDatabase(old, now)) is { } same)
+            if (
+                unmatchedNew.FirstOrDefault(now =>
+                    old.IsForced == now.IsForced && isOneWithoutForce(old, now)
+                ) is
+                { } same
+            )
             {
                 unmatchedNew.Remove(same);
                 renamed.Add((old, same));
@@ -57,7 +62,10 @@ internal sealed class PolicyLines
                 continue;
             }
 
-            var match = unmatchedNew.FirstOrDefault(now => old.IsSameWithoutForce(now));
+            // Of both the database holds the same condition, also where the value is now of another module (123).
+            var match =
+                unmatchedNew.FirstOrDefault(now => old.IsSameWithoutForce(now))
+                ?? unmatchedNew.FirstOrDefault(now => isOneWithoutForce(old, now));
 
             if (
                 match is null
@@ -111,7 +119,7 @@ internal sealed class PolicyLines
         return new(
             pair.Source.Model,
             target.Model,
-            (old, now) => SettingsOfPolicy.AreOne(old, before, now, after)
+            (old, now) => SettingsOfPolicy.AreOneWithoutForce(old, before, now, after)
         );
     }
 
@@ -174,7 +182,9 @@ internal sealed class PolicyLines
                 [
                     "This policy now reads the session value of another module, and is another one in the database. With",
                     "both, a session needs the two values to reach a row, so the one that is there stays alone. Until it",
-                    "is changed, a session that gives the new value alone reaches no row. To change it, write:",
+                    "is changed, a session that gives the new value alone reaches no row.",
+                    .. SaidOfForce(old, now),
+                    "To change it, write:",
                     $"remove {DeclarationText.OfPolicy(old)}",
                     $"add {DeclarationText.OfPolicy(now)}",
                 ]
@@ -239,4 +249,19 @@ internal sealed class PolicyLines
                 : new ChangeLine(line);
         }
     }
+
+    // What a change that waits leaves of the protection from the owner of the table, or takes of it (082).
+    private static IEnumerable<string> SaidOfForce(PolicyModel old, PolicyModel now) =>
+        (old.IsForced, now.IsForced) switch
+        {
+            (false, true) =>
+            [
+                "Its 'force: true' waits too: until then this policy is not forced on the owner of the table.",
+            ],
+            (true, false) =>
+            [
+                "It also takes 'force: true' off: this policy is then not forced on the owner of the table.",
+            ],
+            _ => [],
+        };
 }

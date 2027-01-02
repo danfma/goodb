@@ -104,17 +104,51 @@ public sealed class SessionOfModuleTests
         "query q() { from common in Box where common.session.id == 1 select common { id } }"
     )]
     [Arguments("query q() { from b in Box let common = b.id where common == 1 select b { id } }")]
+    [Arguments("mutation m() { delete Box common where common.session.id == 1 }")]
+    [Arguments(
+        "mutation m(n: Int) { update Box common where common.session.id == n set { common.seen = common.session.id } returning { common.session.id } }"
+    )]
+    [Arguments(
+        "mutation m(n: Int, s: Meeting) { insert Box common matched by common.id { common.id = n; common.session = s } else update { common.seen = common.session.id } }"
+    )]
+    [Arguments(
+        "mutation m() { delete Meeting m where any(from common in Box where common.session.id == m.id) }"
+    )]
+    [Arguments(
+        "mutation m() { delete Box common where any(from m in Meeting where m.id == common.session.id) }"
+    )]
     public async Task A_name_of_the_unit_comes_before_the_module(string unit)
     {
         var files = new[]
         {
             Common,
-            "module orders\nentity Meeting { id: Int @primary }\nentity Box { id: Int @primary; session: Meeting }\n"
+            "module orders\nentity Meeting { id: Int @primary }\nentity Box { id: Int @primary; seen: Int?; session: Meeting }\n"
                 + unit,
         };
 
         await Assert.That(Problems(files)).IsEmpty();
         await Assert.That(Generated(files)).DoesNotContain("CommonSessionValues>();");
+    }
+
+    // The row is a name of its command alone.
+    [Test]
+    [Arguments(
+        "mutation m(n: Int) { insert Box common { common.id = n; common.owner = session.own }; delete Box b where b.owner == common.session.tenant_id }"
+    )]
+    [Arguments(
+        "mutation m(boxes: List<NewBox>) { insert Box b from common in boxes { b.id = common.id; b.owner = session.own }; delete Box b where b.owner == common.session.tenant_id }"
+    )]
+    public async Task The_module_is_read_again_after_the_command_whose_row_has_its_name(string unit)
+    {
+        var files = new[]
+        {
+            Common,
+            "module orders\nsession own: Uuid\nentity Box { id: Int @primary; owner: Uuid }\nrecord NewBox { id: Int }\n"
+                + unit,
+        };
+
+        // So the alias has the name of a module that the unit writes, which is refused.
+        await Assert.That(Problems(files).Select(x => x.Id)).IsEquivalentTo(["ORM434"]);
     }
 
     [Test]
@@ -236,6 +270,27 @@ public sealed class SessionOfModuleTests
         await Assert
             .That(problems.Single().GetMessage(CultureInfo.InvariantCulture))
             .Contains(said);
+    }
+
+    // The database reads the name of a setting without regard to case, and so do the session and the rule of two declarations.
+    [Test]
+    public async Task A_setting_is_one_however_its_case_is_written()
+    {
+        var problems = Problems(
+            Common.Replace(
+                "session tenant_id: Uuid",
+                "session tenant_id: Uuid @setting(\"app.tenant\")",
+                StringComparison.Ordinal
+            ),
+            "module people\nentity Customer extending common.Tenanted { id: Int @primary; rules { unique(tenant_id, id) } }",
+            "module orders\nsession tenant_id: Uuid @setting(\"App.Tenant\")\n"
+                + "entity Order { id: Int @primary; customer: people.Customer; tenant_id: Uuid; "
+                + "rules { postgres::policy(tenant_id == session.tenant_id) } }"
+        );
+
+        await Assert
+            .That(problems.Single().GetMessage(CultureInfo.InvariantCulture))
+            .Contains("share 'tenant_id shared'");
     }
 
     private static async Task AssertUnknownAsync(

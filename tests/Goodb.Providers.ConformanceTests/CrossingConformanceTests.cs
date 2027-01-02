@@ -70,7 +70,7 @@ public sealed class CrossingConformanceTests
         await Assert.That(skipped).IsEmpty();
     }
 
-    // 041: a policy inherited from a trait of another module reads the session of the module of the entity.
+    // 123: a policy inherited from a trait of another module reads the session of the module of the trait.
     [Test]
     public async Task A_policy_of_a_trait_of_another_module_holds_the_rows_of_the_entity_on_postgresql()
     {

@@ -585,12 +585,6 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public override Operand? Session(SessionExpression value)
     {
-        // A name of the unit comes before that of a module (123).
-        if (value.Value.Module is { } first && IsNameOfTheUnit(first))
-        {
-            return Name(value.AsPath());
-        }
-
         if (unit.Entities.SessionValue(value.Value.Of(unit.Module)) is not { } access)
         {
             ReportUnknownSession(value.Value.SeenFrom(unit.Module), value.Location);
@@ -614,13 +608,6 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             Scalar = access.Declared.Scalar,
         };
     }
-
-    private bool IsNameOfTheUnit(string name) =>
-        Row(name) is not null
-        || RecordNamed(name) is not null
-        || Group(name) is not null
-        || GroupShape(name) is not null
-        || _names.Lets.ContainsKey(name);
 
     // The name that the unit wrote is told of by its module, and where the value is declared.
     private void ReportUnknownSession(SessionName name, LocationInfo location) =>

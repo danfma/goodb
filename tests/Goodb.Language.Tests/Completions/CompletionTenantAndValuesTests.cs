@@ -192,6 +192,25 @@ public sealed class CompletionTenantAndValuesTests
             .IsEquivalentTo(["shared_id"]);
     }
 
+    // A member may have the name, and the row of a command comes before a module.
+    [Test]
+    [Arguments("mutation m() { delete Visit common where common.session.| }")]
+    [Arguments(
+        "mutation m() { update Visit common where common.id == 1 set { common.seen = common.session.| } }"
+    )]
+    public async Task After_a_member_named_session_its_members_are_offered(string asked)
+    {
+        var labels = Asked.Labels(
+            Tenant
+                + "entity Meeting { id: Int @primary; title: String }\n"
+                + "entity Visit { id: Int @primary; seen: Int?; session: Meeting }\n"
+                + asked,
+            "module common\nsession shared_id: Uuid"
+        );
+
+        await Assert.That(labels).Contains("id").And.DoesNotContain("shared_id");
+    }
+
     [Test]
     public async Task The_word_session_is_offered_after_a_module_that_has_values()
     {

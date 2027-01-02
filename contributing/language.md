@@ -62,6 +62,9 @@ front end reaches the generator, the tool and the language server is in [the arc
   `UnfinishedConsequences` cannot hold back the errors that only follow from a unit that is still being written.
 - A form that is refused in the middle of a value is passed over whole (`ExpressionParser.PassOverQuery`). What is left of
   it would be read as the next assignment, whose errors are no syntax errors, so `DropSyntaxErrorsAfter` keeps them.
+- `b.session.title` is a value of the session of module `b` only where `b` is no name of the unit, and that is decided while it is read: what
+  goes over a unit by its `NameExpression`s sees no other. A new place that reads an expression, or a new kind of name, says it in
+  `ExpressionParser.IsNameAround` ([123](../specs/123-session-of-another-module/spec.md)).
 - Every name that is read goes to `ParserNames`. Definition, hover, references and highlights are lookups in the
   `NameIndex` made of them, and a name that was not recorded is not found.
 - A form that is taken away stays an error with its replacement (`ORM105`, `RemovedFormSuggestion`), and

@@ -79,6 +79,71 @@ public class CreateSessionOfModuleTests
             .And.Contains("// add postgres::policy(tenant_id == common.session.tenant_id)");
     }
 
+    // The condition is the same in the database, so what the schema says of the owner runs as it does alone (082).
+    [Test]
+    public async Task The_same_setting_with_force_is_forced_at_once()
+    {
+        var first = Schemas.Created([], OwnOrders);
+        var text = Schemas.Created([first], Forced(SharedCommon), Orders);
+
+        await Assert
+            .That(Running(text))
+            .Contains("remove postgres::policy(tenant_id == session.tenant_id)")
+            .And.Contains(
+                "add postgres::policy(tenant_id == common.session.tenant_id, force: true)"
+            );
+
+        await Assert.That(text).DoesNotContain("runs no SQL");
+    }
+
+    [Test]
+    public async Task The_same_setting_without_force_waits_for_a_person()
+    {
+        var first = Schemas.Created([], Forced(OwnOrders));
+        var text = Schemas.Created([first], SharedCommon, Orders);
+
+        await Assert
+            .That(Running(text).Where(x => x.Contains("policy(", StringComparison.Ordinal)))
+            .IsEmpty();
+
+        await Assert.That(text).Contains("// The schema no longer forces this policy on the owner");
+    }
+
+    // The change waits whole, so who reads the comment has to know that the owner is not held yet.
+    [Test]
+    public async Task Another_setting_with_force_says_that_the_owner_is_not_held_yet()
+    {
+        var first = Schemas.Created([], OwnOrders);
+        var text = Schemas.Created([first], Forced(Common), Orders);
+
+        await Assert
+            .That(Running(text).Where(x => x.Contains("policy(", StringComparison.Ordinal)))
+            .IsEmpty();
+
+        await Assert
+            .That(text)
+            .Contains(
+                "'force: true' waits too: until then this policy is not forced on the owner of the table"
+            )
+            .And.Contains("// remove postgres::policy(tenant_id == session.tenant_id)")
+            .And.Contains(
+                "// add postgres::policy(tenant_id == common.session.tenant_id, force: true)"
+            );
+    }
+
+    [Test]
+    public async Task Another_setting_without_force_says_that_the_owner_is_no_longer_held()
+    {
+        var first = Schemas.Created([], Forced(OwnOrders));
+        var text = Schemas.Created([first], Common, Orders);
+
+        await Assert
+            .That(text)
+            .Contains(
+                "It also takes 'force: true' off: this policy is then not forced on the owner of the table"
+            );
+    }
+
     [Test]
     public async Task The_module_of_the_value_is_kept_once_nothing_that_stays_reads_it()
     {
@@ -170,6 +235,9 @@ public class CreateSessionOfModuleTests
             .That(Running(text).Any(x => x.StartsWith("keep module", StringComparison.Ordinal)))
             .IsFalse();
     }
+
+    private static string Forced(string schema) =>
+        schema.Replace("session.tenant_id) }", "session.tenant_id, force: true) }");
 
     private static IReadOnlyList<string> Running(string text) =>
         [

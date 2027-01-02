@@ -29,7 +29,9 @@ query mine() { from o in Order where o.tenant_id == common.session.tenant_id sel
 - **FR-003**: Two modules with a value of one name have two values. Each is found by its module and its name together.
 - **FR-004**: A name that is not there is `ORM356` at its place. The message says how to write the value of each module that has one of
   that name. What a trait of another file wrote wrong is told there, and not again for each entity.
-- **FR-005**: In a unit, a row, a parameter or a `let` that is called as the module comes first, as it does for the call of a function.
+- **FR-005**: In a unit, a name that is called as the module comes first, as it does for the call of a function: a row, also that of a
+  command, the item of a list, a parameter, a `let` and a value of `with`. So a member may be called `session`, and `b.session.title` is a
+  path. The expression of an index and of a kept column in a migration starts at a member, and never at a module.
 
 ## The values
 
@@ -51,6 +53,8 @@ query mine() { from o in Order where o.tenant_id == common.session.tenant_id sel
   where it is not, which was an error. A file by hand that declares it in `b` after the move keeps that of `a` too.
 - **FR-022**: A policy that reads another value **of the same setting and type**, and is otherwise the same, is the same in the database.
   `create` writes the change to run, with a comment that says so, and it has no SQL. Any other change of a policy waits for a person, as before.
+  `force: true` that is gained at once runs, as it does alone, where the setting is the same. With another setting it waits with the rest, and
+  the comment says that it is not forced until then.
 
 ## What means another thing with the same text
 

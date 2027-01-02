@@ -93,6 +93,12 @@ internal sealed class ExpressionParser(
     /// <summary>Whether a new parameter of the unit could not have a name, for a message that shows one.</summary>
     public System.Func<string, bool> IsTakenForParameter { get; init; } = _ => false;
 
+    /// <summary>
+    /// Whether what is around the expression gives something the name, beside the names of a query: the row that a command
+    /// writes, the item of its list or a value of <c>with</c>. Such a name comes before a module (123).
+    /// </summary>
+    public System.Func<string, bool> IsNameAround { get; init; } = _ => false;
+
     /// <summary>What the place of the expression says of it, for the one who asks inside it.</summary>
     public ExpressionPlace Place { get; init; } = ExpressionPlace.Any;
 
@@ -2361,7 +2367,14 @@ internal sealed class ExpressionParser(
         && IsAt(3, TokenKind.Dot)
         && IsAt(4, last)
         && !IsAt(5, TokenKind.LeftParen)
-        && (inCheck || names?.Find(Current.Text) is null && !parameterNames.Contains(Current.Text));
+        && (inCheck || !IsNameOfTheUnit(Current.Text));
+
+    // Also a row that a group took out of sight, for what is said of that.
+    private bool IsNameOfTheUnit(string name) =>
+        names?.Find(name) is not null
+        || names?.WasBeforeGroup(name) is true
+        || parameterNames.Contains(name)
+        || IsNameAround(name);
 
     private SessionExpression ParseSessionOfModule()
     {

@@ -515,6 +515,8 @@ internal sealed class TokenStream
             TakesUnknownModules = true,
             IsOfAMigration = true,
             HasSession = false,
+            // A path starts at a member of the row, so 'slot.session.year' is none of a module (123).
+            IsNameAround = _ => true,
             NestedQueryRefusal = new NestedQueryRefusal(
                 descriptor,
                 $"{reader} reads the members of its row, and no query",

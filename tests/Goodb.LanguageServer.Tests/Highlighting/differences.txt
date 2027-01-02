@@ -141,3 +141,9 @@ tests/Goodb.Providers.ConformanceTests/schema/written_functions.goql | lower | f
 # A computed member in a list of an index, and the group that an aggregate of it reads (126).
 tests/Goodb.Providers.ConformanceTests/schema/leases.goql | ends | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/leases.goql | g | variable | variable.special
+
+# A member called 'session' of a row, as in 'p.session.title' (123): by its syntax it is a value of the session of module 'p'.
+tests/Goodb.Providers.ConformanceTests/schema/member_named_session.goql | hall | property | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/member_named_session.goql | id | property | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/member_named_session.goql | session | property | constant.builtin
+tests/Goodb.Providers.ConformanceTests/schema/member_named_session.goql | title | property | variable.special

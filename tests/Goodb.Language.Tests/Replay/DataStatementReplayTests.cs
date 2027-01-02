@@ -53,6 +53,24 @@ public sealed class DataStatementReplayTests
         await Assert.That(said).IsEqualTo(string.Empty);
     }
 
+    // 123: a migration reads no session, and a member may have the name.
+    [Test]
+    [Arguments("delete Visit v where v.session.id == 1")]
+    [Arguments("update Visit v where v.session.id == 1 set { v.seen = v.session.id }")]
+    public async Task A_statement_reads_a_member_named_session(string statement)
+    {
+        var said = Replayed.Said(
+            """
+            create module shop
+            create entity Meeting { id: Int @primary }
+            create entity Visit { id: Int @primary; seen: Int?; session: Meeting }
+            """,
+            "module shop\n" + statement
+        );
+
+        await Assert.That(said).IsEqualTo(string.Empty);
+    }
+
     // 049: the entity of a statement may be of another module, written with it.
     [Test]
     public async Task A_statement_names_an_entity_of_another_module_with_it()

@@ -591,7 +591,7 @@ The `goodb migration` command writes and applies session values and policies:
 - A policy that comes to read the value of another module **with the same setting** is the same policy in the database. `create`
   writes its `remove` and its `add` to run, with a comment that says that they have no SQL. With another setting it is another policy,
   and both lines are a comment for you to decide. Until they run, the table keeps the old policy, and a session that gives the new
-  value alone reads no row of it and writes none.
+  value alone reads no row of it and writes none. A `force: true` that comes with another setting waits with it, and the comment says so.
 - A value of another module is written with its module, `common.session.tenant_id`. `create` makes the module of it first, also where that
   has no table: its schema in PostgreSQL is then empty.
 - `apply` changes a table and its policy in one transaction, so no other connection sees one without the other.

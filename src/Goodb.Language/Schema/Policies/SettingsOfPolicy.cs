@@ -8,7 +8,8 @@ namespace Goodb.SourceGeneration.Schema.Policies;
 
 /// <summary>
 /// Tells a policy that reads another session value of the same setting and type (123): the condition that the database holds is
-/// the same, whichever module declares the value.
+/// the same, whichever module declares the value. <c>force:</c> is of the table and not of the condition (082).
+/// Two settings that differ by case are two here, though the database reads one: its text of the policy would change.
 /// </summary>
 internal static class SettingsOfPolicy
 {
@@ -18,7 +19,7 @@ internal static class SettingsOfPolicy
     /// <param name="before">The session values that it may read.</param>
     /// <param name="now">That of the schema.</param>
     /// <param name="after">The session values that this one may read.</param>
-    public static bool AreOne(
+    public static bool AreOneWithoutForce(
         PolicyModel old,
         IReadOnlyList<SessionValueModel> before,
         PolicyModel now,
@@ -30,7 +31,7 @@ internal static class SettingsOfPolicy
 
         return mine.Count == theirs.Count
             && mine.Zip(theirs, AreOne).All(x => x)
-            && WithoutSessions(old).IsSameAs(WithoutSessions(now));
+            && WithoutSessions(old).IsSameWithoutForce(WithoutSessions(now));
     }
 
     /// <summary>

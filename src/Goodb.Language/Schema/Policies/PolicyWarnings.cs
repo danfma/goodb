@@ -128,7 +128,7 @@ internal static class PolicyWarnings
     }
 
     // Two that name no module are one by their name, whatever setting each has; with a module, they are one by the setting
-    // that holds them (123).
+    // that holds them (123), whose name the database reads without regard to case.
     private static bool AreOne(
         SessionName mine,
         EntityModel entity,
@@ -149,7 +149,11 @@ internal static class PolicyWarnings
         return mine == seen
             || sessions.Named(mine) is { } one
                 && sessions.Named(seen) is { } two
-                && one.Setting == two.Setting;
+                && string.Equals(
+                    one.Setting,
+                    two.Setting,
+                    System.StringComparison.OrdinalIgnoreCase
+                );
     }
 
     private static IEnumerable<DiagnosticInfo> UniqueValuesOf(

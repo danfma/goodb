@@ -145,9 +145,11 @@ internal sealed partial class UnitParser
 
     // What a completion sees of the unit being read, beside the names of its query.
     private IReadOnlyList<QueryParameter> _parameters = [];
+
+    // The row that the command being read writes.
     private ScopedName? _commandRow;
 
-    // The item of the list that the insert being read takes its rows from, for a completion.
+    // The item of the list that the insert being read takes its rows from.
     private ScopedName? _listRow;
 
     private string? _declaringBinding;
@@ -2307,6 +2309,9 @@ internal sealed partial class UnitParser
     {
         CommandKind kind;
 
+        // That of the command before it is no name of this one.
+        _commandRow = null;
+
         if (IsKeyword("for"))
         {
             Unsupported(ManyRows);
@@ -2384,7 +2389,7 @@ internal sealed partial class UnitParser
         _said?.Covers(aliasToken, _tokens[entityStart - 1], aliasToken);
 
         var row = new ScopedName(alias, NameOrigin.Row, LocationOf(aliasToken), entity);
-        _commandRow = _cursor is null ? null : row;
+        _commandRow = row;
 
         if (kind == CommandKind.Insert)
         {
@@ -2840,15 +2845,12 @@ internal sealed partial class UnitParser
 
         rows = new RowsFromList(variable.Text, list.Text, LocationOf(variable), LocationOf(list));
 
-        if (_cursor is not null)
-        {
-            _listRow = new ScopedName(
-                variable.Text,
-                NameOrigin.Item,
-                LocationOf(variable),
-                _declared.FirstOrDefault(x => x.Name == list.Text)?.Record
-            );
-        }
+        _listRow = new ScopedName(
+            variable.Text,
+            NameOrigin.Item,
+            LocationOf(variable),
+            _declared.FirstOrDefault(x => x.Name == list.Text)?.Record
+        );
 
         return true;
     }
@@ -5867,6 +5869,7 @@ internal sealed partial class UnitParser
         {
             AssignedTo = assignedTo,
             IsTakenForParameter = IsTakenForParameter,
+            IsNameAround = IsNameOfTheCommand,
             Place = place ?? ExpressionPlace.Any,
             NestedQueryRefusal = nestedQueryRefusal,
             AggregateRefusalPlace =
@@ -5884,6 +5887,9 @@ internal sealed partial class UnitParser
             OnBrokenType = () => _isAbandoned = true,
             OnRemovedForm = () => _hasRemovedForms = true,
         };
+
+    private bool IsNameOfTheCommand(string name) =>
+        _commandRow?.Text == name || _listRow?.Text == name || _bindingNames.Contains(name);
 
     // 'member ??= value' is read as 'member = member ?? value' (078); the rest of the build asks how it was written only
     // to refuse it. A 'null' alone is kept, for the translator to refuse.

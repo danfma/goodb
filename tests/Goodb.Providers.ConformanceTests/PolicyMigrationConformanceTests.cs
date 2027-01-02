@@ -653,6 +653,48 @@ public sealed class PolicyMigrationConformanceTests
         await Assert.That(await SeenAsync(database, "app.note", "app", tenant: null)).IsEmpty();
     }
 
+    // The same change, with the owner of the table held from now on: the policy stays, and no row is let go.
+    [Test]
+    public async Task The_same_setting_of_another_module_with_force_needs_no_leave()
+    {
+        var texts = new[]
+        {
+            """
+                create module app
+                create session tenant_id: Uuid @setting("app.tenant_id")
+                create entity Note { id: Int @primary; tenant_id: Uuid; level: Int; rules { postgres::policy(tenant_id == session.tenant_id) } }
+                """,
+            """
+                create module common
+                create session tenant_id: Uuid @setting("app.tenant_id")
+                module app
+                alter entity Note {
+                  remove postgres::policy(tenant_id == session.tenant_id)
+                  add postgres::policy(tenant_id == common.session.tenant_id, force: true)
+                }
+                """,
+        };
+
+        await using var database = await AppliedAsync(allowDestructive: false, texts[..1]);
+        var before = await PolicyIdsAsync(database);
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(texts),
+            allowDestructive: false
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(await PolicyIdsAsync(database)).IsEquivalentTo(before);
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT relforcerowsecurity::text FROM pg_class WHERE oid = 'app.note'::regclass"
+                )
+            )
+            .IsEquivalentTo(["true"]);
+    }
+
     [Test]
     public async Task A_policy_that_comes_to_read_another_setting_is_removed_with_leave_alone()
     {
