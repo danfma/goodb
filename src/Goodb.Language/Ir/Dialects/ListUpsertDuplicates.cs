@@ -113,6 +113,11 @@ internal static class ListUpsertDuplicates
             return true;
         }
 
+        if (insert.Returning is { } returning && returning.Any(HasCallOrScalar))
+        {
+            return true;
+        }
+
         return insert.OnConflict?.Update is { } update
             && update.Assignments.Any(x => HasCallOrScalar(x.Value));
     }

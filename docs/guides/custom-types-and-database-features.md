@@ -624,8 +624,8 @@ clock is not. The build believes the annotation, as it believes the types.
 
 Goodb then writes the call where its value is read, and the database can search an index: a
 [named query](shapes-joins-and-subqueries.md#before-from) that is read twice, a `let` of a view, and an
-[argument](advanced-units.md#functions-with-a-body) that a body reads twice are no longer computed apart. A `let` of a query is
-still one call.
+[argument](advanced-units.md#functions-with-a-body) that a body reads twice are no longer computed apart, and `returning` of a plain
+`insert … else keep` accepts the call. A `let` of a query is still one call.
 
 - It stands before `function`, for every name of the declaration. Anywhere else it is `ORM036`. A function with a body is as pure
   as what it calls, and a function of the language needs none.

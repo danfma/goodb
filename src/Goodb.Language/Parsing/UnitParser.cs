@@ -1272,7 +1272,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        if (!TakeOneOfSelect(alias: string.Empty, isNested: true, out var one))
+        if (!TakeOneOfSelect(alias: string.Empty, out var one))
         {
             return null;
         }
@@ -1910,14 +1910,24 @@ internal sealed partial class UnitParser
             ExpectAtCursor("distinct");
         }
 
+        var isDistinctValue =
+            _names.Find("distinct") is not null || _parameterNames.Contains("distinct");
+
         var isDistinct =
             IsKeyword("distinct")
             && (group is not null || alias != "distinct")
-            && Peek().Kind
-                is TokenKind.Identifier
-                    or TokenKind.LeftBrace
-                    or TokenKind.LeftParen
-                    or TokenKind.Cursor
+            && (
+                Peek().Kind
+                    is TokenKind.Identifier
+                        or TokenKind.LeftBrace
+                        or TokenKind.LeftParen
+                        or TokenKind.Number
+                        or TokenKind.ExponentNumber
+                        or TokenKind.String
+                        or TokenKind.Bang
+                        or TokenKind.Cursor
+                || (Peek().Kind == TokenKind.Minus && !isDistinctValue)
+            )
             && !IsCallOfDistinct();
 
         if (isDistinct)
@@ -1930,7 +1940,7 @@ internal sealed partial class UnitParser
             ExpectAtCursor(OneWord);
         }
 
-        if (!TakeOneOfSelect(alias, isNested, out var one))
+        if (!TakeOneOfSelect(alias, out var one))
         {
             return null;
         }
@@ -5479,7 +5489,7 @@ internal sealed partial class UnitParser
                 ExpectRequiredMember(alias);
             }
 
-            var member = ParseReturnedMember(alias);
+            var member = ParseReturnedMember(alias, isInList: false);
 
             return member is null
                 ? null

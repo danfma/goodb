@@ -25,6 +25,10 @@ public sealed class SelectedMemberFormTests
     [Arguments("select u.email", "select { u.email }", "string")]
     [Arguments("select u.nick", "select { u.nick }", "string?")]
     [Arguments("select distinct u.email", "select distinct { u.email }", "string")]
+    [Arguments("select distinct -u.id", "select distinct { value = -u.id }", "int")]
+    [Arguments("select distinct !(u.id > 0)", "select distinct { value = !(u.id > 0) }", "bool")]
+    [Arguments("select distinct 1", "select distinct { value = 1 }", "int")]
+    [Arguments("select distinct \"x\"", "select distinct { value = \"x\" }", "string")]
     [Arguments("order by u.id select u.email", "order by u.id select { u.email }", "string")]
     [Arguments("select u.team.name", "select { u.team.name }", "string")]
     [Arguments("select u.home.name", "select { u.home.name }", "string?")]
@@ -142,6 +146,18 @@ public sealed class SelectedMemberFormTests
 
         await Assert.That(messages).Count().IsEqualTo(1);
         await Assert.That(messages[0]).StartsWith("ORM059 ");
+    }
+
+    [Test]
+    public async Task A_parameter_named_distinct_subtracts_after_select()
+    {
+        var unit = "query q(distinct: Int) { from u in User select distinct - u.id }";
+
+        await Assert.That(Messages(unit)).IsEmpty();
+
+        await Assert
+            .That(Method(unit))
+            .Contains("ValueTask<global::System.Collections.Generic.IReadOnlyList<int>> Q(");
     }
 
     [Test]

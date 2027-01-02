@@ -155,7 +155,6 @@ internal static class LlmsTextPlaces
             ],
             ["`where b.author == author_id`"] = [OfBooks],
             ["`b.author = author_id`"] = [SetOfBook],
-            ["`select b.title`"] = [SelectOfBooks],
             ["`select { }`, `select b { id, title }`"] = [SelectOfBooks],
             ["`select a { books: { title } }` — a `Set` without the key"] = [SelectOfAuthors],
             ["`select a { books: { id; chapters: { number } } }` — a collection in a collection"] =

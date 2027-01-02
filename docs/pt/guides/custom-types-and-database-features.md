@@ -496,8 +496,8 @@ relógio que corre não é. O build acredita na annotation, como acredita nos ti
 
 O Goodb então escreve a chamada onde o valor dela é lido, e o banco consegue fazer busca por um índice: uma
 [query com nome](shapes-joins-and-subqueries.md#antes-de-from) que é lida duas vezes, um `let` de uma view e um
-[argumento](advanced-units.md#funções-com-corpo) que um corpo lê duas vezes deixam de ser calculados à parte. Um `let` de uma
-query continua a ser uma só chamada.
+[argumento](advanced-units.md#funções-com-corpo) que um corpo lê duas vezes deixam de ser calculados à parte, e o `returning` de um
+`insert … else keep` simples aceita a chamada. Um `let` de uma query continua a ser uma só chamada.
 
 - Ela fica antes de `function`, para todos os nomes da declaração. Em qualquer outro lugar é `ORM036`. Uma função com corpo é tão
   pura quanto o que ela chama, e uma função da linguagem não precisa de nenhuma.

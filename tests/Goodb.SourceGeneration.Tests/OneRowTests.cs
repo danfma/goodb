@@ -484,6 +484,21 @@ public sealed class OneRowTests
         "'returning one'",
         "row"
     )]
+    [Arguments(
+        "mutation m(id: Uuid, one: Int) { delete Author a where a.id == id returning one }",
+        "'returning one'",
+        "value"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid, one: Int) { atomic { delete Author a where a.id == id returning one\n update Author b where b.id == id set { b.born = 1 } } }",
+        "'returning one'",
+        "value"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid) { atomic { delete Author one where one.id == id returning one\n update Author b where b.id == id set { b.born = 1 } } }",
+        "'returning one'",
+        "row"
+    )]
     public async Task A_name_that_the_word_would_hide_is_told_of(
         string unit,
         string clause,
@@ -535,6 +550,113 @@ public sealed class OneRowTests
         await Assert
             .That(Code(run).Replace("global::Shop.", ""))
             .Contains(result.Replace("global::Shop.", ""));
+    }
+
+    [Test]
+    [Arguments(
+        "mutation m(id: Uuid, one: Int) { update Author a where a.id == id set { a.born = 10 } returning one - a.born }",
+        "IReadOnlyList<int>",
+        "- \"born\""
+    )]
+    [Arguments(
+        "mutation m(id: Uuid, one: Int) { update Author a where a.id == id set { a.born = 10 } returning one + a.born }",
+        "IReadOnlyList<int>",
+        "+ \"born\""
+    )]
+    [Arguments(
+        "mutation m(id: Uuid, one: Int) { insert Author a { a.id = id; a.email = \"e\"; a.name = \"n\"; a.born = 10 } returning one - a.born }",
+        "ValueTask<int>",
+        "- \"born\""
+    )]
+    [Arguments(
+        "mutation m(id: Uuid, one: Int) { update Author a where a.id == id set { a.born = 10 } returning one one - a.born }",
+        "ValueTask<int?>",
+        "- \"born\""
+    )]
+    [Arguments(
+        "mutation m(id: Uuid, one: Int?) { update Author a where a.id == id set { a.born = 10 } returning one is null }",
+        "IReadOnlyList<bool>",
+        "IS NULL"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid, one: Int) { update Author a where a.id == id set { a.born = 10 } returning one in [1, 2] }",
+        "IReadOnlyList<bool>",
+        "IN ($4, $5)"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid, one: Int) { update Author a where a.id == id set { a.born = 10 } returning one as Long }",
+        "IReadOnlyList<long>",
+        "CAST("
+    )]
+    [Arguments(
+        "mutation m(id: Uuid, one: String) { update Author a where a.id == id set { a.born = 10 } returning one like \"a%\" }",
+        "IReadOnlyList<bool>",
+        "LIKE"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid) { update Author a where a.id == id set { a.born = 10 } returning one(a.born) }",
+        "IReadOnlyList<int>",
+        "RETURNING \"born\" + $3"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid) { insert Author a { a.id = id; a.email = \"e\"; a.name = \"n\"; a.born = 10 } returning one(a.born) }",
+        "ValueTask<int>",
+        "RETURNING \"born\" + $5"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid) { update Author a where a.id == id set { a.born = 10 } returning one one(a.born) }",
+        "ValueTask<int?>",
+        "RETURNING \"born\" + $3"
+    )]
+    [Arguments(
+        "query q(one: Int) { from a in Author select one in [1, 2] }",
+        "IReadOnlyList<bool>",
+        "IN ($2, $3)"
+    )]
+    [Arguments(
+        "query q(one: Int?) { from a in Author select one is null }",
+        "IReadOnlyList<bool>",
+        "IS NULL"
+    )]
+    [Arguments(
+        "query q(one: Int) { from a in Author select one as Long }",
+        "IReadOnlyList<long>",
+        "CAST("
+    )]
+    [Arguments(
+        "query q(one: String) { from a in Author select one like \"a%\" }",
+        "IReadOnlyList<bool>",
+        "LIKE"
+    )]
+    [Arguments(
+        "query q(one: Int) { from a in Author select one not in [1, 2] }",
+        "IReadOnlyList<bool>",
+        "NOT IN ($2, $3)"
+    )]
+    [Arguments(
+        "query q() { from a in Author let one = a.name select one like \"a%\" }",
+        "IReadOnlyList<bool>",
+        "LIKE"
+    )]
+    [Arguments(
+        "query q(one: Int) { from a in Author select one - a.born }",
+        "IReadOnlyList<int>",
+        "- \"a\".\"born\""
+    )]
+    public async Task A_parameter_let_or_function_named_one_is_read_as_a_value(
+        string unit,
+        string result,
+        string sqlPart
+    )
+    {
+        var schema = unit.Contains("one(a.born)", StringComparison.Ordinal)
+            ? Schema + "\nfunction one(x: Int) { x + 1 }"
+            : Schema;
+
+        var run = DriverOver(schema, unit);
+
+        await Assert.That(Messages(run)).IsEmpty();
+        await Assert.That(Code(run)).Contains(result).And.Contains(sqlPart);
     }
 
     [Test]

@@ -525,6 +525,24 @@ public sealed class MatchedByTests
     }
 
     [Test]
+    public async Task List_upsert_calling_function_in_returning_uses_window_function_on_postgres()
+    {
+        const string source =
+            Schema
+            + "\nfunction norm(value: String): String = \"lower\"\n"
+            + $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows matched by i.id {ListBlock} else update same returning {{ i.id; label = norm(i.code) }} }}";
+
+        var result = RunRaw(source);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        var generated = result.WithSql(".commands.g.cs");
+
+        await Assert.That(generated).Contains("row_number() OVER (PARTITION BY");
+        await Assert.That(generated).DoesNotContain("DuplicateKeyInList =");
+    }
+
+    [Test]
     public async Task Plain_list_insert_and_single_row_upsert_do_not_set_DuplicateKeyInList()
     {
         var plainList =

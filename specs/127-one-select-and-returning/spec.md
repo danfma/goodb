@@ -24,7 +24,8 @@ query names() { from c in Customer order by c.name select c.name }
 - **FR-004**: A value in a list has a name, unless it is a path. `returning n = o.id` without braces, and `returning o { … }`, stay
   refused, with the list in the message.
 - **FR-005**: It is the same with `one`, in a `with`, with `order by row`, after `matched by … else`, and in every statement of a
-  mutation. A `with` still holds one value, so a list there stays `ORM045`.
+  mutation. A `with` still holds one value, so a list there stays `ORM045`. In a plain `insert … else keep` (and
+  `else update … if … else keep`), two statements compute `returning`, so a function of the database without `@pure` there is `ORM703`.
 - **FR-006**: `ORM150` and `ORM093` are told of a computed value that may be missing as of an optional member.
 - **FR-007**: A parameter or a `session` value in it is bound after the values of the statement. The name of a `with` is no value there.
 
