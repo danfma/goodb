@@ -67,7 +67,7 @@ internal sealed record SchemaReview(
             .ConfigureAwait(false);
 
         var policies = await PolicyReview
-            .OfAsync(catalog, source, tables.Reachable, applied, script, cancellationToken)
+            .OfAsync(catalog, source, tables, applied, script, cancellationToken)
             .ConfigureAwait(false);
 
         var views = await ViewReview

@@ -11,7 +11,13 @@ internal sealed record TableFindings(IReadOnlyList<string> Missing, IReadOnlyLis
 /// <summary>What a database has of a table.</summary>
 /// <param name="Name">The table, as the database names it.</param>
 /// <param name="Columns">The columns of it that are there; null when the table is not.</param>
-internal sealed record FoundColumns(string Name, IReadOnlySet<string>? Columns);
+internal sealed record FoundColumns(string Name, IReadOnlySet<string>? Columns)
+{
+    /// <summary>
+    /// Whether the table has row level security enabled and no policy at all, so that only its owner reads its rows (#465).
+    /// </summary>
+    public bool IsClosedByRowSecurity { get; init; }
+}
 
 /// <summary>Looks in a database for the tables of a replayed schema (031, "baseline"; 049, external entities).</summary>
 internal interface ITableLookup

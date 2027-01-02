@@ -138,7 +138,7 @@ public sealed class CollectionTableMigrationConformanceTests
     }
 
     // #417: what the guide says of an entity without a policy. Row level security outlives the policy that is dropped by hand,
-    // and then every role but the owner of the table reads no row, with no error and nothing in the status.
+    // and then every role but the owner of the table reads no row, with no error. The status warns of it (#465).
     [Test]
     [Arguments("", "0")]
     [Arguments("ALTER TABLE app.customer_addresses DISABLE ROW LEVEL SECURITY;", "2")]
@@ -185,7 +185,7 @@ public sealed class CollectionTableMigrationConformanceTests
 
         await Assert.That(report.Refusal?.Message).IsNull();
         await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
-        await Assert.That(status.Warnings).IsEmpty();
+        await Assert.That(status.Warnings).Count().IsEqualTo(besideTheDrop.Length == 0 ? 1 : 0);
         await Assert.That(seen).Contains($"rows {rowsRead}\n");
     }
 

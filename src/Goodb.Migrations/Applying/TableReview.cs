@@ -20,6 +20,12 @@ internal sealed record TableReview(
     /// <summary>The columns that the database computes (116) whose expressions were not compared, with the reason.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
+    /// <summary>
+    /// The tables, as the database quotes them, that have row level security and no policy, in the applied migrations or in
+    /// the database (#465).
+    /// </summary>
+    public IReadOnlyList<string> ClosedByRowSecurity { get; init; } = [];
+
     /// <param name="catalog">The tables of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
     /// <param name="applied">Those that the database has, in the order it got them.</param>
@@ -35,6 +41,7 @@ internal sealed record TableReview(
         var kept = source.KeptColumnsAfter(applied);
         var lacking = new List<string>();
         var warnings = new List<string>();
+        var closed = new List<string>();
         var translation = source.Sequence.Database.Translation;
         var gone = new HashSet<TableRef>();
         var goneColumns = new Dictionary<TableRef, HashSet<string>>();
@@ -48,9 +55,11 @@ internal sealed record TableReview(
 
         foreach (var table in tables)
         {
-            var (name, there) = await catalog
+            var looked = await catalog
                 .ColumnsThereAsync(table, cancellationToken)
                 .ConfigureAwait(false);
+
+            var (name, there) = looked;
 
             if (there is null)
             {
@@ -61,6 +70,12 @@ internal sealed record TableReview(
                 );
 
                 continue;
+            }
+
+            // A policy of the schema that is missing is told as that (ORM554).
+            if (looked.IsClosedByRowSecurity && table.Declared.Policies.Count == 0)
+            {
+                closed.Add(name);
             }
 
             var computed = table
@@ -122,6 +137,7 @@ internal sealed record TableReview(
         )
         {
             Warnings = warnings,
+            ClosedByRowSecurity = closed,
         };
     }
 

@@ -486,7 +486,12 @@ public sealed class ExternalViewConformanceTests
         await using var database = await AppliedDatabase.CreateAsync();
         await AppliesAsync(database, Tables);
 
-        await database.ExecuteAsync("ALTER TABLE sales.sale ENABLE ROW LEVEL SECURITY; " + sql);
+        // With a policy, as a table that has none is a warning of its own (#465).
+        await database.ExecuteAsync(
+            "ALTER TABLE sales.sale ENABLE ROW LEVEL SECURITY; "
+                + "CREATE POLICY of_shop ON sales.sale USING (shop = 1); "
+                + sql
+        );
 
         await AppliesAsync(database, Tables, View);
 

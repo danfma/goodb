@@ -33,9 +33,11 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + "AND a.attname = $3::name AND a.attnum > 0 AND NOT a.attisdropped";
 
     // One row for each of the named columns that is there, and one empty name when none is: no row says that the table
-    // is not. The declared name is what comes back, and PostgreSQL cuts it to compare it, as in 'Column'.
+    // is not. The declared name is what comes back, and PostgreSQL cuts it to compare it, as in 'Column'. Each row also
+    // says whether the table has row level security and no policy, whoever made it (#465).
     private const string ColumnsOfTable =
-        "SELECT coalesce(found.name, '') FROM pg_catalog.pg_class c "
+        "SELECT coalesce(found.name, ''), c.relrowsecurity AND NOT EXISTS "
+        + "(SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid) FROM pg_catalog.pg_class c "
         + "LEFT JOIN LATERAL (SELECT declared.name "
         + "FROM pg_catalog.unnest($3::text[]) AS declared(name) "
         + "JOIN pg_catalog.pg_attribute a ON a.attname = declared.name::name "
@@ -137,14 +139,26 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             }
         );
 
-        var found = await FoundAsync(statement, cancellationToken).ConfigureAwait(false);
+        var found = await FoundAsync(
+                statement,
+                static reader =>
+                    (Column: reader.GetValue<string>(0), IsClosed: reader.GetValue<bool>(1)),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
 
         return new FoundColumns(
             looked.ToString(),
             found.Count == 0
                 ? null
-                : found.Where(x => x.Length > 0).ToHashSet(StringComparer.Ordinal)
-        );
+                : found
+                    .Select(x => x.Column)
+                    .Where(x => x.Length > 0)
+                    .ToHashSet(StringComparer.Ordinal)
+        )
+        {
+            IsClosedByRowSecurity = found.Any(x => x.IsClosed),
+        };
     }
 
     /// <inheritdoc/>
@@ -314,18 +328,20 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         CancellationToken cancellationToken
     ) => FoundAsync(Naming(sql, names), cancellationToken);
 
-    private async ValueTask<IReadOnlyList<string>> FoundAsync(
+    private ValueTask<IReadOnlyList<string>> FoundAsync(
         SqlStatement statement,
+        CancellationToken cancellationToken
+    ) => FoundAsync(statement, static reader => reader.GetValue<string>(0), cancellationToken);
+
+    private async ValueTask<IReadOnlyList<TRow>> FoundAsync<TRow>(
+        SqlStatement statement,
+        RowMaterializer<TRow> read,
         CancellationToken cancellationToken
     )
     {
-        var found = new List<string>();
+        var found = new List<TRow>();
 
-        var rows = session.QueryAsync(
-            new AdmittedStatement(statement),
-            static reader => reader.GetValue<string>(0),
-            cancellationToken
-        );
+        var rows = session.QueryAsync(new AdmittedStatement(statement), read, cancellationToken);
 
         await foreach (var row in rows.ConfigureAwait(false))
         {

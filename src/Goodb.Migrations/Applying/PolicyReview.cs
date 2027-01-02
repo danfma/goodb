@@ -9,21 +9,24 @@ namespace Goodb.Migrations.Applying;
 /// such a table whichever of them left it so (027, 041, 049).
 /// </summary>
 /// <param name="Lacking">What is missing, and how it is made; empty when nothing is.</param>
-/// <param name="Warnings">What widens the policies that are there, and what the database cannot hold.</param>
+/// <param name="Warnings">
+/// What widens the policies that are there, what the database cannot hold, and the tables that have row level security and no
+/// policy.
+/// </param>
 internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList<string> Warnings)
 {
     public IReadOnlyList<string> Notes => [.. Lacking, .. Warnings];
 
     /// <param name="catalog">The tables of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
-    /// <param name="tables">The tables to look at, of what the database has of them.</param>
+    /// <param name="tables">The tables of the applied migrations that the database has.</param>
     /// <param name="applied">Those that the database has, in the order it got them.</param>
     /// <param name="script">The command that writes their SQL.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public static async ValueTask<PolicyReview> OfAsync(
         ITableLookup catalog,
         IMigrationSource source,
-        IReadOnlyList<PhysicalTable> tables,
+        TableReview tables,
         IReadOnlyList<MigrationName> applied,
         ScriptCommand script,
         CancellationToken cancellationToken
@@ -35,9 +38,9 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
         var lacking = new List<string>();
         var scriptless = new List<string>();
         var givers = new HashSet<PreparedMigration>();
-        var warnings = new List<string>();
+        var warnings = new List<string>(tables.ClosedByRowSecurity.Select(Closed));
 
-        foreach (var table in tables.Where(x => x.Declared.Policies.Count > 0))
+        foreach (var table in tables.Reachable.Where(x => x.Declared.Policies.Count > 0))
         {
             var found = await catalog
                 .PoliciesOfAsync(table, cancellationToken)
@@ -92,6 +95,10 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
 
         return new PolicyReview([.. lacking, .. scriptless], warnings);
     }
+
+    private static string Closed(string table) =>
+        $"Table {table} has row level security enabled and no policy, so a role that does not own it reads none of its "
+        + $"rows. Run `ALTER TABLE {table} DISABLE ROW LEVEL SECURITY`, or declare a `postgres::policy(…)`.";
 
     private static string Widening(PolicyFindings found) =>
         $"{found.Table} has permissive policies that the schema does not have: {string.Join(", ", found.Others)}. "

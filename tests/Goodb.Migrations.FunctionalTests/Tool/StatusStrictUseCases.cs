@@ -96,6 +96,61 @@ public sealed class StatusStrictUseCases
         await Assert.That(clean.Error.Trim()).IsEmpty();
     }
 
+    // #465.
+    [Test]
+    public async Task Strict_fails_on_row_level_security_without_a_policy_and_passes_once_it_is_off()
+    {
+        using var solution = new UserSolution();
+
+        solution.AddProject(
+            "App",
+            """
+            module app
+
+            entity Title {
+              id: Int @primary
+            }
+            """
+        );
+
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+        var run = new ProjectRun(solution, database);
+
+        await run.RunAsync("create", "--name", "init");
+        await run.ApplyAsync();
+        await database.ExecuteAsync("ALTER TABLE app.title ENABLE ROW LEVEL SECURITY;");
+
+        var relaxed = await StatusAsync();
+
+        await Assert.That(relaxed.ExitCode).IsEqualTo(0).Because(relaxed.Transcript);
+        await Assert.That(relaxed.Output).Contains("State: UpToDate");
+
+        await Assert
+            .That(relaxed.Error)
+            .Contains("warning:")
+            .And.Contains("Run `ALTER TABLE \"app\".\"title\" DISABLE ROW LEVEL SECURITY`");
+
+        var strict = await StatusAsync("--strict");
+
+        await Assert.That(strict.ExitCode).IsEqualTo(1).Because(strict.Transcript);
+
+        await database.ExecuteAsync("ALTER TABLE \"app\".\"title\" DISABLE ROW LEVEL SECURITY");
+
+        var clean = await StatusAsync("--strict");
+
+        await Assert.That(clean.ExitCode).IsEqualTo(0).Because(clean.Transcript);
+        await Assert.That(clean.Error.Trim()).IsEmpty();
+
+        Task<ProcessRun> StatusAsync(params string[] options) =>
+            run.GoodbAsync([
+                "status",
+                .. options,
+                "--no-build",
+                "--connection",
+                database.ConnectionString,
+            ]);
+    }
+
     [Test]
     public async Task Strict_fails_with_ORM554_when_FORCE_is_removed_by_hand_and_passes_once_restored()
     {

@@ -224,6 +224,13 @@
 - The `todo` that `create` leaves where an entity takes the table of a collection gives the `declare` that keeps the rows, with no copy,
   and leads to the guide of migrations, which has the whole file. Before, it offered only to drop the table or to take another name.
 
+### Migrations — `status` warns of a table with row level security and no policy (#465)
+
+- On PostgreSQL `status` and `baseline`, and `apply` once it ran, warn of a table of an entity or of a collection that has row level
+  security enabled while neither the schema nor the database has a policy for it, as a `DROP POLICY` by hand leaves it. A role that does not
+  own it reads none of its rows, and nothing said so. The warning has the `ALTER TABLE … DISABLE ROW LEVEL SECURITY` to run, and
+  `status --strict` ends with 1. Nothing is run for it.
+
 ### Documentation — a database whose policy is for a role (#417)
 
 - The guide of existing databases tells how to take over a table whose policy is `TO` a role, from `baseline` to `status --strict`, and why
