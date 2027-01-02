@@ -544,8 +544,9 @@ The `goodb migration` command writes and applies session values and policies:
 - The three also name each other permissive policy of such a table, with its roles: PostgreSQL joins them with `OR`.
 - The three also warn of a table of an entity or of a collection that has row level security enabled while neither the schema nor the
   database has a policy for it: a role that does not own it reads none of its rows, with no error. That is what a `DROP POLICY` by hand
-  leaves. Run the `ALTER TABLE … DISABLE ROW LEVEL SECURITY` of the message, or declare a policy. A table with a policy that the schema
-  does not have is not told of here, and neither is an `external entity`.
+  leaves. With `FORCE ROW LEVEL SECURITY` the owner reads none either. If the rows are to be kept apart, declare a policy. The
+  `ALTER TABLE … DISABLE ROW LEVEL SECURITY` of the message shows all of them to every role with a grant. A table with a policy that the
+  schema does not have is not told of here, so one that is closed on purpose says so with `USING (false)`. Neither is an `external entity`.
 - `create` makes the policy of a table that is adopted, and does not only say it:
   [taking over a table with row level security](existing-databases.md#taking-over-a-table-that-has-row-level-security).
 

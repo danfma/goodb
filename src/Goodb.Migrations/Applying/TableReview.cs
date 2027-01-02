@@ -21,8 +21,8 @@ internal sealed record TableReview(
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
     /// <summary>
-    /// The tables, as the database quotes them, that have row level security and no policy, in the applied migrations or in
-    /// the database (#465).
+    /// The tables, as the database quotes them, that have row level security and no policy, neither in the applied
+    /// migrations nor in the database (#465).
     /// </summary>
     public IReadOnlyList<string> ClosedByRowSecurity { get; init; } = [];
 

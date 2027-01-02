@@ -14,7 +14,8 @@ internal sealed record TableFindings(IReadOnlyList<string> Missing, IReadOnlyLis
 internal sealed record FoundColumns(string Name, IReadOnlySet<string>? Columns)
 {
     /// <summary>
-    /// Whether the table has row level security enabled and no policy at all, so that only its owner reads its rows (#465).
+    /// Whether the table has row level security enabled and no policy at all, so that no role that is held to it reads a
+    /// row (#465).
     /// </summary>
     public bool IsClosedByRowSecurity { get; init; }
 }
@@ -33,7 +34,7 @@ internal interface ITableLookup
         CancellationToken cancellationToken
     );
 
-    /// <summary>Which columns of a table are in the database.</summary>
+    /// <summary>Which columns of a table are in the database, and whether row level security closes it.</summary>
     /// <param name="table">A table of the replayed state.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     ValueTask<FoundColumns> ColumnsThereAsync(

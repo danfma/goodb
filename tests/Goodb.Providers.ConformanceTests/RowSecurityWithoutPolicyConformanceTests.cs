@@ -7,7 +7,7 @@ using static Goodb.Providers.ConformanceTests.LanguageMigrations;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// #465: a table of the schema with row level security and no policy, in the schema or in the database, hides its rows
+/// #465: a table of the schema with row level security and no policy, neither in the schema nor in the database, hides its rows
 /// from every role but its owner, and nothing fails. <c>status</c>, <c>baseline</c> and <c>apply</c> tell of it.
 /// </summary>
 public sealed class RowSecurityWithoutPolicyConformanceTests
