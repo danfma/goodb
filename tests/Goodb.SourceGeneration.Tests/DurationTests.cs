@@ -277,6 +277,33 @@ public sealed class DurationTests
             );
     }
 
+    [Test]
+    [Arguments("this.closed ?? this.starts", "COALESCE")]
+    [Arguments("this.length > 3 ? this.starts : this.wait_until", "CASE WHEN")]
+    public async Task What_is_moved_may_be_a_fallback_or_a_choice(string begins, string sql)
+    {
+        foreach (var kept in new[] { string.Empty, " @stored" })
+        {
+            var result = Run(
+                $$"""
+                extension Visit {
+                  begins { {{begins}} }
+                  ends{{kept}} { this.begins + minutes(this.length) }
+                  before { this.begins - std.hours(1) }
+                }
+                entity Visit {
+                  id: Int @primary; starts: DateTime; closed: DateTime?; wait_until: DateTime; length: Int
+                  rules { index(ends); index(before) }
+                }
+                query ending(at: DateTime) { from v in Visit where v.ends < at select { v.id } }
+                """
+            );
+
+            await Assert.That(Messages(result)).IsEmpty();
+            await Assert.That(Text(result)).Contains(sql);
+        }
+    }
+
     // As deep as it is long, and the compiler has little room for it.
     [Test]
     public async Task A_long_chain_of_durations_is_read()

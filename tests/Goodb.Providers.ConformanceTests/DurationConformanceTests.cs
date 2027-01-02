@@ -512,6 +512,55 @@ public sealed class DurationConformanceTests
         await Assert.That(string.Join('\n', ofSqlite)).IsEqualTo(Row);
     }
 
+    // The parentheses are needed: '??' and '? :' would take the sum for their last value (106).
+    [Test]
+    [Arguments("this.closed ?? this.starts")]
+    [Arguments("this.closed is null ? this.starts : this.closed ?? this.starts")]
+    public async Task What_create_writes_moves_the_whole_of_a_fallback_and_of_a_choice(
+        string begins
+    )
+    {
+        using var project = new AuthoredProject();
+
+        var made = project.Create(
+            $$"""
+            module app
+
+            entity Job { id: Int @primary; starts: DateTime; closed: DateTime?; length: Int; rules { index(frees); index(ends) } }
+
+            extension Job {
+              begins { {{begins}} }
+              ends @stored { this.begins + minutes(this.length) }
+              frees { this.begins - hours(1) }
+            }
+            """
+        );
+
+        const string Rows = """
+            module app
+
+            insert Job j { j.id = 1; j.starts = "2026-03-01T12:00:00Z"; j.length = 5 }
+            insert Job j { j.id = 2; j.starts = "2026-03-01T12:00:00Z"; j.closed = "2026-03-01T14:00:00Z"; j.length = 5 }
+            """;
+
+        await using var databases = await BothAsync.CreateAsync();
+        await databases.ApplyAsync(Directory(made, Rows), SqliteDirectory(made, Rows));
+
+        var onPostgres = await databases.PostgreSql.RowsAsync(
+            "SELECT (ends AT TIME ZONE 'UTC')::text FROM app.job ORDER BY id"
+        );
+
+        var ofSqlite = await databases.Sqlite.RowsAsync("SELECT ends FROM \"app.job\" ORDER BY id");
+
+        await Assert
+            .That(string.Join('\n', onPostgres))
+            .IsEqualTo("2026-03-01 12:05:00\n2026-03-01 14:05:00");
+
+        await Assert
+            .That(string.Join('\n', ofSqlite))
+            .IsEqualTo("2026-03-01 12:05:00.000000\n2026-03-01 14:05:00.000000");
+    }
+
     [Test]
     public async Task On_PostgreSql_the_index_serves_the_instant_that_stands_alone()
     {

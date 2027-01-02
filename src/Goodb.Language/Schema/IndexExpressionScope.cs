@@ -29,8 +29,10 @@ internal sealed class IndexExpressionScope(
 
     protected override string Subject => entity;
 
+    // Which function a name of the language is was told when what has it was read (LanguageCalls), and the module may declare
+    // one of that name in a later migration, which changes nothing that an earlier one made.
     public override bool DeclaresFunction(string name) =>
-        functions.Find(functions.Module, name) is not null;
+        LanguageFunctions.Find(name) is null && functions.Find(functions.Module, name) is not null;
 
     // What the databases of the project make of the SQL is asked of it once it is written.
     protected override TargetDatabase Database => TargetDatabase.Every;

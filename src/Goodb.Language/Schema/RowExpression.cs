@@ -222,7 +222,7 @@ internal sealed class RowExpression(
 
         return instant is null || duration is null
             ? null
-            : new ArithmeticExpression(instant, moved.Operator, duration, location);
+            : new ArithmeticExpression(AsOperand(instant), moved.Operator, duration, location);
     }
 
     private FunctionExpression? Call(string? library, string name, IReadOnlyList<SqlExpr> values)

@@ -437,7 +437,8 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
     /// <summary>
     /// Whether the module declares a function of the name, which then comes before that of the language (105). The parser
-    /// of a unit knows it, and that of a migration does not: there what is declared depends on the line.
+    /// of a unit knows it, and that of a migration does not: there what is declared depends on the line. Where the calls are told
+    /// apart before (<see cref="Schema.LanguageCalls"/>), as in an index, no name of the language is asked for again: it is false.
     /// </summary>
     public virtual bool DeclaresFunction(string name) => false;
 
