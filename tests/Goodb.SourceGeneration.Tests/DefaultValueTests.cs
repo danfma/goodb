@@ -209,7 +209,7 @@ public sealed class DefaultValueTests
     }
 
     [Test]
-    public async Task An_insert_writes_what_it_leaves_out_and_nothing_else()
+    public async Task An_insert_leaves_its_defaults_to_the_table_on_both_databases()
     {
         var generated = Filled.Generated(
             Schema,
@@ -218,14 +218,11 @@ public sealed class DefaultValueTests
 
         await Assert
             .That(generated)
-            .Contains(
-                "(\"id\", \"total\", \"status\", \"created_at\", \"price\", \"note\") VALUES ($1, $2, $3, now(), '1.50', 'maybe')"
-            );
+            .Contains("(\"id\", \"total\", \"status\") VALUES ($1, $2, $3)");
+
         await Assert
             .That(generated)
-            .Contains(
-                "VALUES (@p1, @p2, @p3, strftime('%Y-%m-%d %H:%M:%f000', 'now'), '1.50', 'maybe')"
-            );
+            .Contains("(\"id\", \"total\", \"status\") VALUES (@p1, @p2, @p3)");
     }
 
     [Test]
@@ -236,8 +233,7 @@ public sealed class DefaultValueTests
             "mutation add(note: String) { insert Order o { o.id = 1; o.total = 2; o.note = note } }"
         );
 
-        await Assert.That(generated).DoesNotContain("'maybe')");
-        await Assert.That(generated).Contains("now(), '1.50')");
+        await Assert.That(generated).Contains("(\"id\", \"total\", \"note\") VALUES ($1, $2, $3)");
     }
 
     [Test]

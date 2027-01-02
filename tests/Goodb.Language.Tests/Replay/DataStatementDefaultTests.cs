@@ -17,7 +17,7 @@ using NamingConvention = Goodb.SourceGeneration.Emit.NamingConvention;
 
 namespace Goodb.Language.Tests.Replay;
 
-// 031, "Data statements": an 'insert' calls the function of a '@default' that it leaves out, as a mutation does.
+// 031 and 125, "Data statements": an 'insert' leaves the '@default' that it leaves out to the table, as a mutation does.
 public sealed class DataStatementDefaultTests
 {
     private const string Plans = """
@@ -32,7 +32,7 @@ public sealed class DataStatementDefaultTests
         """;
 
     [Test]
-    public async Task A_default_that_is_left_out_is_called()
+    public async Task A_default_that_is_left_out_is_left_to_the_table()
     {
         var result = Replayed.Run(Plans, Insert);
 
@@ -40,9 +40,7 @@ public sealed class DataStatementDefaultTests
 
         await Assert
             .That(Rendered(result).Single())
-            .IsEqualTo(
-                "INSERT INTO \"app\".\"plan\" (\"name\", \"id\") VALUES ($1, \"pg_catalog\".\"uuidv7\"())"
-            );
+            .IsEqualTo("INSERT INTO \"app\".\"plan\" (\"name\") VALUES ($1)");
     }
 
     [Test]
@@ -69,8 +67,9 @@ public sealed class DataStatementDefaultTests
         await Assert.That(Written(renderer, data.Plan)).IsEqualTo(Written(renderer, mutation));
     }
 
+    // The table gives the other value: DefaultDriftConformanceTests runs it.
     [Test]
-    public async Task Each_line_calls_the_function_as_it_is_declared_there()
+    public async Task An_insert_is_the_same_after_the_function_of_its_default_changes()
     {
         var result = Replayed.Run(
             Plans,
@@ -83,8 +82,7 @@ public sealed class DataStatementDefaultTests
         );
 
         await Assert.That(Replayed.Said(result)).IsEqualTo(string.Empty);
-        await Assert.That(Rendered(result)[0]).Contains("\"uuidv7\"()");
-        await Assert.That(Rendered(result)[1]).Contains("\"gen_random_uuid\"()");
+        await Assert.That(Rendered(result).Distinct().Count()).IsEqualTo(1);
     }
 
     [Test]
@@ -135,7 +133,7 @@ public sealed class DataStatementDefaultTests
     }
 
     [Test]
-    public async Task A_default_that_names_another_module_calls_its_function()
+    public async Task A_default_that_names_another_module_is_left_to_the_table()
     {
         var result = Replayed.Run(
             """
@@ -148,7 +146,7 @@ public sealed class DataStatementDefaultTests
         );
 
         await Assert.That(Replayed.Said(result)).IsEqualTo(string.Empty);
-        await Assert.That(Rendered(result).Single()).Contains("\"uuidv7\"()");
+        await Assert.That(Rendered(result).Single()).DoesNotContain("uuidv7");
     }
 
     [Test]

@@ -108,7 +108,7 @@ internal static class ListUpsertDuplicates
 
     private static bool MayRaiseCardinalityElsewhere(InsertStatement insert)
     {
-        if (insert.Values.Any(HasCallOrScalar))
+        if (insert.HasTableCall || insert.Values.Any(HasCallOrScalar))
         {
             return true;
         }

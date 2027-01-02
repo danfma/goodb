@@ -24,6 +24,9 @@ internal sealed class HandMadeMigrations : IMigrationSource
 
     public IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied) => [];
 
+    public IReadOnlyList<PhysicalTable> ExternalTablesAfter(IReadOnlyList<MigrationName> applied) =>
+        [];
+
     public IReadOnlyList<ResolvedView> ViewsAfter(IReadOnlyList<MigrationName> applied) => [];
 
     public IReadOnlySet<(string Entity, string Column)> KeptColumnsAfter(

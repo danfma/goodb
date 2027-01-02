@@ -466,7 +466,7 @@ public sealed class ModuleReferenceFeatureTests
     }
 
     [Test]
-    public async Task An_insert_into_an_external_entity_calls_the_function_of_a_default()
+    public async Task An_insert_into_an_external_entity_leaves_the_function_of_a_default_to_its_table()
     {
         var files = new[]
         {
@@ -476,7 +476,7 @@ public sealed class ModuleReferenceFeatureTests
         };
 
         await Assert.That(Problems(files)).IsEmpty();
-        await Assert.That(Generated(files)).Contains("\"public\".\"today\"()");
+        await Assert.That(Generated(files)).Contains("(\"id\") VALUES ($1)");
     }
 
     [Test]

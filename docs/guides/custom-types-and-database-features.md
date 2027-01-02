@@ -413,7 +413,8 @@ run {
 alter entity Note { add postgres::policy(tenant == session.tenant) }
 ```
 
-Taking the policy off needs `--allow-destructive`. Goodb does not notice a default that was not put back.
+Taking the policy off needs `--allow-destructive`. `status` says a default that was not put back (`ORM645`), but for that of a
+session value, which no column has.
 
 `apply`, `status` and `baseline` compare the size of an `external entity` with that of its table (`ORM436`): a smaller
 column is refused.

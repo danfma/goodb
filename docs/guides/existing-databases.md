@@ -90,8 +90,9 @@ Goodb does not read the database to check it against the schema, so these are yo
   `@generated`, and an insert leaves it out. Any other key is assigned by the insert. An import that writes its own keys
   says `overwrite`, and afterwards, on PostgreSQL, moves the sequence:
   `SELECT setval(pg_get_serial_sequence('"schema"."table"', 'id'), (SELECT max("id") FROM "schema"."table"));`.
-- **Defaults and versions.** Goodb writes a `@default` value itself, and counts a `@concurrency` member itself, so neither
-  needs anything from the table. Defaults of an existing table are not compared with the schema.
+- **Defaults and versions.** An insert leaves a `@default` to the `DEFAULT` of the table, which
+  [has to have it](#defaults-that-the-table-has-to-have). Goodb writes a `@default(session.x)` and counts a `@concurrency` member
+  itself, and neither needs anything from the table.
 - **Types.** Use the GoodbQL type whose column type is that of the database. The types Goodb creates are in the
   [schema basics](schema-basics.md); on SQLite, read [the formats](#sqlite-formats) below.
 - **Other column types.** On PostgreSQL, a column of another type is said with
@@ -351,7 +352,8 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   know that a key of the database is deferred. A migration that writes rows of such a table with a data statement and
   alters the table after it is then refused with `55006` (`pending trigger events`). Declare `@checked_at(commit)` on
   the reference in an earlier migration, or write `postgres::sql { SET CONSTRAINTS ALL IMMEDIATE; }` between the two.
-- It **does not compare** types, nullability or defaults of the columns, the expression text of a check constraint, or
+- It lists each [default that the table lacks or has otherwise](#defaults-that-the-table-has-to-have).
+- It **does not compare** types or nullability of the columns, the expression text of a check constraint, or
   extra constraints present only in the database.
 - Rows are not read, and `sql` and data statements of the recorded files do not run.
 
@@ -466,6 +468,26 @@ postgres::sql {
 
 SQLite renames no constraint, and `ORM645` gives no such statement there: write the table again with the declared name, as
 the message says.
+
+### Defaults That The Table Has To Have
+
+An `insert` that leaves out a member with `@default`, or a collection in a column, leaves the column to the `DEFAULT` of the table. A
+table that Goodb made has each one. One that you adopt may have none, or another one, and then a row gets what the table says:
+an optional column stays empty, and a required one fails.
+
+`baseline`, `apply` and `status` say each such column (`ORM645`), with the statement that corrects it. It changes no row:
+
+```sql
+ALTER TABLE "app"."notes" ALTER COLUMN "kind" SET DEFAULT 'plain';
+```
+
+- SQLite changes no default in place, so the message has the steps to write the table again.
+- Defaults are compared by the value that they give, and not by their text: `CURRENT_TIMESTAMP` is `now()` on PostgreSQL, and
+  `ARRAY[]::text[]` is the empty list. Goodb calls no function of yours to compare; what it could not compare is a warning.
+- On SQLite `CURRENT_TIMESTAMP` is another default than `now()`: it writes the time without its fraction.
+- Nothing is asked of a member whose value Goodb writes itself: `@default(session.x)`, `@concurrency` and the order of a `List`. Nor
+  is it of a key of SQLite that is the number of the row. For an `external` entity, `ORM436` refuses a missing default, and another
+  `DEFAULT` (or an identity or generated column) is a warning in `status`, `apply` and `baseline`, without making `status` `Diverged`.
 
 ### A Unique Index Without A Constraint
 

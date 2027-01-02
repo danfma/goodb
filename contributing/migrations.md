@@ -135,6 +135,9 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 - The rule of a period (108) is looked for as an index and is told as a constraint: `PostgreSqlPeriodLookup` finds it, and
   `IndexReview.DifferingRules` has what differs (`ORM645`), a condition too. `TableElements` leaves it out, as a migration
   adds it after the check, by a statement of its own: together, PostgreSQL answers a wrong row with `22000`.
+- An insert leaves its defaults to the table, so `IDefaultLookup` holds each `DEFAULT` of a database to that of the migrations (`ORM645`).
+  On PostgreSQL it reads and compares defaults with `SET LOCAL search_path = pg_catalog, pg_temp` for that transaction, and computes only constants and the clock, as a default may be `nextval(…)`; a call is compared by what PostgreSQL writes of it over the copy of
+  the table. External entity defaults are checked there too as warnings (not `Diverged`); `ORM436` refuses a missing one. A default that a migration would not write, or one that the insert writes itself, is out of `ColumnDef.IsLeftToTheTable`.
 - A column of an index may take two places in the key of SQLite (`distinct_nulls: false`). Code that writes, pairs or compares the key
   of a database, for both databases or for SQLite, asks its renderer for `IndexKeyParts`, and never for the columns alone.
   What is of PostgreSQL alone asks for the columns, each of which is one place there.

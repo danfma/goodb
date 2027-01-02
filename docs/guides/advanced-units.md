@@ -127,7 +127,7 @@ query tagged(tag: String) {
 | `p.titles[key] = value` | sets one item of a `Map` |
 | `p.titles -= key` | removes one item of a `Map`, whether or not it was there |
 
-An `insert` that leaves the member out writes an empty collection. One statement assigns a member once.
+An `insert` that leaves the member out leaves the column to its `DEFAULT`, the empty collection. One statement assigns a member once.
 
 **Searching.** `x in p.tags` looks in a `Set`, a `List` and a `Bag`, and `has_key(p.titles, k)` asks a `Map`; `count(p.tags)` counts items or entries. Collections are not compared with `==`, sorted by or grouped by.
 

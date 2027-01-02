@@ -1,17 +1,19 @@
 using Goodb.Abstractions.Providers;
+using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Applying;
 
 /// <summary>
 /// What a database that has the migrations lacks of what <c>baseline</c>, <c>apply</c> and <c>status</c> look at: the
-/// policies (041), the indexes (063), the foreign key delete rules (084), the table constraints (<c>ORM645</c>), and the views (099).
+/// policies (041), the indexes (063), the foreign key delete rules (084), the table constraints and the defaults (<c>ORM645</c>), and the views (099).
 /// </summary>
 /// <param name="Tables">The tables and columns that are not there (<c>ORM665</c>), of which nothing else is said.</param>
 /// <param name="Policies">What is missing of the policies, and what widens them.</param>
 /// <param name="Indexes">Indexes that are missing or differ, and warnings about partial index conditions.</param>
 /// <param name="ForeignKeys">Foreign key delete rule mismatches and remarks.</param>
 /// <param name="Constraints">Constraints that are missing (<c>ORM645</c>), and <c>NOT VALID</c> warnings.</param>
+/// <param name="Defaults">Columns whose <c>DEFAULT</c> is missing or is another one (125).</param>
 /// <param name="Views">Views that are missing or are not what the migrations made (<c>ORM691</c>), and those of another query.</param>
 internal sealed record SchemaReview(
     TableReview Tables,
@@ -19,6 +21,7 @@ internal sealed record SchemaReview(
     IndexReview Indexes,
     ForeignKeyReview ForeignKeys,
     ConstraintReview Constraints,
+    DefaultReview Defaults,
     ViewReview Views
 )
 {
@@ -30,6 +33,7 @@ internal sealed record SchemaReview(
             IndexReview.Empty,
             ForeignKeyReview.Empty,
             ConstraintReview.Empty,
+            DefaultReview.Empty,
             ViewReview.Empty
         );
 
@@ -41,6 +45,7 @@ internal sealed record SchemaReview(
             .. Indexes.Notes,
             .. ForeignKeys.Notes,
             .. Constraints.Notes,
+            .. Defaults.Notes,
             .. Views.Notes,
         ];
 
@@ -97,12 +102,22 @@ internal sealed record SchemaReview(
             .ReviewAsync(tables.Reachable, cancellationToken)
             .ConfigureAwait(false);
 
+        var defaults = await database
+            .DefaultsOf(session)
+            .ReviewAsync(
+                [.. tables.Reachable, .. ExternalTablesOf(source, applied, tables.Reachable)],
+                source.KeptColumnsAfter(applied),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
         return new SchemaReview(
             tables,
             policies,
             indexes,
             catalogReview.ForeignKeys,
             catalogReview.Constraints,
+            defaults,
             views
         );
     }
@@ -112,7 +127,36 @@ internal sealed record SchemaReview(
     {
         var all = source.Sequence.Migrations.Select(x => x.File.Name).ToList();
 
-        // Each table is looked for, whatever else it has.
-        return source.TablesAfter(all).Count > 0;
+        // Each table is looked for, whatever else it has, and the defaults of those of external entities (125).
+        return source.TablesAfter(all).Count > 0
+            || source.Sequence.Externals.Before([]).All.Count > 0;
+    }
+
+    // Those that 'ORM436' asks for, whose defaults an insert leaves to them as well (125).
+    private static IEnumerable<PhysicalTable> ExternalTablesOf(
+        IMigrationSource source,
+        IReadOnlyList<MigrationName> applied,
+        IReadOnlyList<PhysicalTable> reachable
+    )
+    {
+        var own = reachable.Select(x => x.Table).ToHashSet();
+
+        var fromApplied = source
+            .ExternalTablesAfter(applied)
+            .Where(x => !x.External!.IsView && !own.Contains(x.Table))
+            .ToList();
+
+        var seen = fromApplied.Select(x => x.Id).ToHashSet();
+
+        var pending = source
+            .Sequence.Migrations.Where(x => !applied.Contains(x.File.Name))
+            .ToList();
+
+        var beforePending = source
+            .Sequence.Externals.Before(pending)
+            .BeforeAll.Select(x => x.Table)
+            .Where(x => !x.External!.IsView && !own.Contains(x.Table) && seen.Add(x.Id));
+
+        return [.. fromApplied, .. beforePending];
     }
 }

@@ -40,9 +40,13 @@ internal static class FilledDocumentation
             {
                 database.AddRange(step.Omitted.ByDatabase.Select(x => Name(entity, x)));
 
-                schema.AddRange(
-                    step.Omitted.BySchema.Select(x => Name(entity, x) + " = " + Value(x))
-                );
+                // What the insert leaves to the DEFAULT of the table, beside what it writes itself (125).
+                foreach (var member in step.Omitted.BySchema)
+                {
+                    (step.LeftToTheTable.Contains(member) ? database : schema).Add(
+                        Name(entity, member) + " = " + Value(member)
+                    );
+                }
 
                 schema.AddRange(
                     step.Omitted.ByPosition.Select(x =>

@@ -10,8 +10,12 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class RowIdKey
 {
     public static PropertyModel? Of(EntityModel entity) =>
-        EntityColumns.SingleKey(entity) is { } key
-        && SqliteRenderer.Instance.TypeName(key.DslType) == "INTEGER"
-            ? key
-            : null;
+        EntityColumns.SingleKey(entity) is { } key && IsNumber(key.DslType) ? key : null;
+
+    /// <summary>
+    /// Whether a key of one column of the type is the number of the row, which SQLite gives to a row that has none, whatever
+    /// the <c>DEFAULT</c> of the column says (125).
+    /// </summary>
+    public static bool IsNumber(string dslType) =>
+        SqliteRenderer.Instance.TypeName(dslType) == "INTEGER";
 }

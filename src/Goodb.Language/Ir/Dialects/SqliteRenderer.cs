@@ -57,6 +57,18 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         return $"(SELECT {order} AS n{columns} FROM {source} LIMIT -1) AS __items";
     }
 
+    protected override string RenderInsert(InsertStatement insert) =>
+        insert.RowNumber is { } number
+            ? base.RenderInsert(
+                insert with
+                {
+                    Columns = [.. insert.Columns, number.Column],
+                    Values = [.. insert.Values, number.Value],
+                    RowNumber = null,
+                }
+            )
+            : base.RenderInsert(insert);
+
     // PostgreSQL refuses to change a row twice in one statement (21000); SQLite takes the last, so the items are
     // numbered by their key in list order, and the statement fails at the second item with a duplicate key. A key with
     // a NULL meets no row, and nor does a row outside a partial index (063).

@@ -122,7 +122,7 @@ query tagged(tag: String) {
 | `p.titles[key] = value` | define um item de um `Map` |
 | `p.titles -= key` | remove um item de um `Map`, estivesse ele lá ou não |
 
-Um `insert` que omite o membro grava uma coleção vazia. Uma instrução atribui um membro uma vez.
+Um `insert` que omite o membro deixa a coluna para o `DEFAULT` dela, a coleção vazia. Uma instrução atribui um membro uma vez.
 
 **Pesquisa.** `x in p.tags` procura em um `Set`, um `List` e um `Bag`, e `has_key(p.titles, k)` consulta um `Map`; `count(p.tags)` conta itens ou entradas. Coleções não são comparadas com `==`, nem usadas para ordenar ou agrupar.
 

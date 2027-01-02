@@ -262,11 +262,12 @@ entity Order {
 | Membro | Quem grava | Um comando pode atribuí-lo? |
 | --- | --- | --- |
 | `@generated` | O banco de dados, no insert | Só com `overwrite`, em um `insert` |
-| `@default(value)` | O Goodb, no SQL de um `insert` que o omite | Sim, com uma atribuição simples |
+| `@default(value)`, e uma [coleção em uma coluna](advanced-units.md) | O `DEFAULT` da tabela, em um `insert` que o omite | Sim, com uma atribuição simples |
+| `@default(session.name)` | O Goodb, no SQL de um `insert` que o omite | Sim, com uma atribuição simples |
 | `@concurrency` | O Goodb: 0 no insert, `+ 1` em cada `update` | Só com `overwrite`, em um `insert`; é lido e comparado em qualquer lugar |
 | [o `index` de uma `List`](references-and-collections.md#list-com-um-index) | A instrução de um `insert` que o omite: a próxima posição do dono | Sim, com uma atribuição simples |
 
-Um `@default(session.name)` é um default desses, também em um membro de uma [chave de vários membros](multi-tenancy.md#o-tenant-na-chave): o `insert` continua retornando a chave inteira.
+Um `@default(session.name)` também pode estar em um membro de uma [chave de vários membros](multi-tenancy.md#o-tenant-na-chave): o `insert` continua retornando a chave inteira.
 
 <!-- example:uses order_entity -->
 ```goql
@@ -276,7 +277,11 @@ mutation place_order(total: Decimal) {
 }
 ```
 
-`returning` e um binding `with` dão o que foi preenchido. A documentação XML do método gerado cita o que o comando não gravou: "Filled by the database: `id`. Filled by the schema: `created_at` = now, `status` = "open", `version` = 0."
+`returning` e um binding `with` dão o que foi preenchido. A documentação XML do método gerado cita o que o comando não gravou: "Filled by the database: `id`, `created_at` = now, `status` = "open". Filled by the schema: `version` = 0."
+
+- O `insert` acima grava só `total` e `version`, então no PostgreSQL um role precisa de `INSERT` apenas dessas colunas (`GRANT INSERT (total, version)`), e não consegue gravar um `created_at` próprio.
+- Uma tabela com outro `DEFAULT` que o do schema dá à linha o dela, e uma tabela sem nenhum deixa vazia uma coluna opcional. O `goodb migration status` [informa os dois casos](existing-databases.md#defaults-que-a-tabela-precisa-ter).
+- O `insert` ainda grava um default cujo valor a instrução precisa saber antes de a linha existir: um na chave de `matched by` com `else keep` ou sobre uma lista, um que o `where:` do índice dessa chave lê, um em uma chave única pela qual o `order by` de uma lista distingue as linhas, o dono de uma lista com `index`, e um membro que uma referência compartilha.
 
 - Um `insert` atribui pelo menos um membro, mesmo quando o schema poderia preencher todos (`ORM059`).
 - Um default vale para um membro que é **omitido**. Um membro opcional que recebe um [valor ausente](#gravando-um-valor-ausente), `null` ou um parâmetro `Type?` sem valor, é armazenado como ausente.

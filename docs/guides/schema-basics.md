@@ -266,8 +266,9 @@ key and a value from a trigger are not supported. A column that the database com
 
 `@default(value)` takes a literal of the type of the member, checked as the values of `@min` and `@one_of` are,
 `now()` for a `DateTime`, or a [function of the database](#a-default-that-a-function-gives). The member of the [`index`](references-and-collections.md#list-with-an-index) of a `List` is filled too, by the next
-position. The insert writes the value, so it holds over a table without the default; the DDL and the
-migrations also give it to the column, so a required member with a default can be added to a table that has rows. In a
+position. An insert that leaves the member out leaves the column out, and the `DEFAULT` of the table fills it. The DDL and the
+migrations give it to the column, so a required member with a default can be added to a table that has rows. A table that
+Goodb did not make [has to have it](existing-databases.md#defaults-that-the-table-has-to-have). In a
 JSON default each quote is written `\"`: `@default("{\"a\": \"b\"}")`.
 
 A key has no default, with two exceptions. A member of a key of **several** members may take a
@@ -314,10 +315,11 @@ In another module, `entity Menu extending platform.Identified { name: String }` 
 - The arguments are literals alone: a text, a number, `true` or `false`. A member of the row, a session value or another
   call is `ORM525`.
 - The result has the type of the member, and one declared with `?` needs an optional member (`ORM156`).
-- An `insert` that leaves the member out calls the function in its statement, once for each row, and returns the value
-  that was written; a `with` binding holds it. Assign the member to write your own value: no `overwrite` is needed, as
+- An `insert` that leaves the member out leaves the column to the table, which calls the function once for each row. `returning`
+  gives the value that was written, and a `with` binding holds it. Assign the member to write your own value: no `overwrite` is needed, as
   the member is not `@generated`.
-- The column has the call as its `DEFAULT`, so a row that another program inserts gets a value too.
+- The column has the call as its `DEFAULT`, so a row that another program inserts gets a value too. On SQLite a key of one whole
+  number is the number of the row, and its `DEFAULT` is never read: there the `insert` of Goodb writes the call.
 - A `matched by` over a key that is such a member, which the insert does not assign, can meet no row (`ORM526`). Over
   a `@unique` member it is accepted: a function such as the user of the session gives the same value to several rows.
 - A [shared part](references-and-collections.md#references-that-share-members-of-the-owner) of a key that a function fills is compared by calling the

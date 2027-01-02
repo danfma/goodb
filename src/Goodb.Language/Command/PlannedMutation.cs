@@ -28,6 +28,9 @@ internal sealed record PlannedCommand(
     /// <summary>What a row of its result becomes, where it has a part of a reference; null for one read by its members.</summary>
     public ReturnedRow? Returned { get; init; }
 
+    /// <summary>The members that an insert leaves to the <c>DEFAULT</c> of its table (125).</summary>
+    public IReadOnlyList<PropertyModel> LeftToTheTable { get; init; } = [];
+
     /// <summary>The properties of the composite key, where the command returns it (040).</summary>
     public IReadOnlyList<KeyProperty>? Key { get; init; }
 

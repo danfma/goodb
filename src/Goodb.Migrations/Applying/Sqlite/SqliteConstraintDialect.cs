@@ -78,7 +78,8 @@ internal sealed class SqliteConstraintDialect : IConstraintDialect
                 .Where(x => Renderer.ConstraintDefinition(x).Length > 0),
         ];
 
-    private static string RebuildRemedy(string tableLabel, string clause) =>
+    /// <summary>What has a table made again, as SQLite changes none of its clauses in place.</summary>
+    public static string RebuildRemedy(string tableLabel, string clause) =>
         $"Run PRAGMA foreign_keys = OFF before BEGIN, then inside the transaction rebuild {tableLabel} "
         + $"with {clause}, run PRAGMA foreign_key_check, COMMIT, "
         + "and run PRAGMA foreign_keys = ON after COMMIT.";

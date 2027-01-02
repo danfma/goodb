@@ -74,4 +74,7 @@ internal interface IMigrationDatabase
 
     /// <summary>Looks at the constraints and foreign keys of a database through a session of this kind.</summary>
     IConstraintLookup ConstraintsOf(IDbSession session);
+
+    /// <summary>Looks at the defaults of the columns of a database through a session of this kind.</summary>
+    IDefaultLookup DefaultsOf(IDbSession session);
 }

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Goodb.Providers.ConformanceTests.Schema.Defaults;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -30,13 +31,17 @@ public sealed class DefaultValueConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
-    public async Task The_value_holds_over_a_table_without_a_default(string provider)
+    public async Task A_required_column_without_the_default_refuses_the_row(string provider)
     {
         await using var harness = await ProviderHarness.CreateEmptyAsync(provider);
         await harness.ExecuteAsync(TableWithoutDefaults(provider));
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        await AssertFilled(session, await session.AddEntry("one"));
+        // The table fills the column (125), and this one has nothing for it.
+        await Assert
+            .That(async () => await session.AddEntry("one"))
+            .Throws<DbException>()
+            .WithMessageContaining(provider == "postgres" ? "23502" : "NOT NULL constraint failed");
     }
 
     [Test]

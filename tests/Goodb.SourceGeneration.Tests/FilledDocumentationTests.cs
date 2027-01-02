@@ -23,6 +23,15 @@ public sealed class FilledDocumentationTests
 
         entity Line { id: Int @primary; order: Order; qty: Int @default(1) }
 
+        function next(value: Int): Int = postgres::"app.next", sqlite::"next"
+
+        entity Tag {
+          id: Int @primary @default(next(1))
+          kind: String @unique @default("a")
+          mood: String @default("b")
+          name: String
+        }
+
         entity Plain { id: Int @primary; name: String }
 
         record NewPlain { id: Int; name: String }
@@ -39,10 +48,26 @@ public sealed class FilledDocumentationTests
         await Assert
             .That(documentation)
             .IsEqualTo(
-                "/// <summary>Filled by the database: <c>id</c>. Filled by the schema: <c>created_at</c> = now, "
+                "/// <summary>Filled by the database: <c>id</c>, <c>created_at</c> = now, "
                     + "<c>status</c> = \"open\", "
                     + Note
-                    + ", <c>qty</c> = 5, <c>version</c> = 0.</summary>"
+                    + ", <c>qty</c> = 5. Filled by the schema: <c>version</c> = 0.</summary>"
+            );
+    }
+
+    // The insert looks for the row by it, and SQLite never reads the default of such a key (125).
+    [Test]
+    public async Task A_default_that_the_insert_writes_itself_is_filled_by_the_schema()
+    {
+        var documentation = Documentation(
+            "mutation put(name: String) { insert Tag t matched by t.kind { t.name = name } else keep returning t }"
+        );
+
+        await Assert
+            .That(documentation)
+            .IsEqualTo(
+                "/// <summary>Filled by the database: <c>mood</c> = \"b\". "
+                    + "Filled by the schema: <c>id</c> = next(1), <c>kind</c> = \"a\".</summary>"
             );
     }
 
@@ -92,7 +117,7 @@ public sealed class FilledDocumentationTests
         await Assert
             .That(documentation)
             .IsEqualTo(
-                "/// <summary>Filled by the database: <c>Order.id</c>. Filled by the schema: <c>Order.qty</c> = 5, <c>Order.version</c> = 0, <c>Line.qty</c> = 1.</summary>"
+                "/// <summary>Filled by the database: <c>Order.id</c>, <c>Order.qty</c> = 5, <c>Line.qty</c> = 1. Filled by the schema: <c>Order.version</c> = 0.</summary>"
             );
     }
 
@@ -143,7 +168,7 @@ public sealed class FilledDocumentationTests
                 "/// <summary>The order of the rows is not guaranteed. Return the key to match them with the items.</summary>"
             );
 
-        await Assert.That(filled).Contains("Filled by the database: <c>id</c>.");
+        await Assert.That(filled).Contains("Filled by the database: <c>id</c>, ");
 
         await Assert
             .That(filled)

@@ -49,7 +49,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules
 | `@primary`, `primary(…)` | a member or scalar; `rules`, with members | Primary key |
 | `@concurrency` | a member or scalar | Optimistic concurrency token, counted by Goodb |
 | `@generated` | a member | The database fills the key |
-| `@default(value)` | a member | What an insert writes when the member is left out |
+| `@default(value)` | a member | What the table gives the column when an insert leaves the member out |
 | `@unique`, `unique(…)` | a member or scalar; `rules`, with members | No two rows alike; with `where:`, a [partial unique index](#partial-unique-indexes) |
 | `@index`, `index(…)` | a member; `rules`, with members | An [index](#indexes) |
 | `@check(expression)`, `check(expression)` | a member or scalar; `rules` | A condition each row meets ([or SQL](#checks-written-in-sql)) |

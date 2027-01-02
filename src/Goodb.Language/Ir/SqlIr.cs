@@ -38,6 +38,9 @@ internal sealed record ColumnDef(
     /// <summary>Whether the database fills the column at the insert (029 FR-003).</summary>
     public bool IsGenerated { get; init; }
 
+    /// <summary>Whether it is the version of <c>@concurrency</c>, whose first value an insert writes (029).</summary>
+    public bool IsVersion { get; init; }
+
     /// <summary>The session value that the column takes when an insert names none, where a database has one (041).</summary>
     public SessionExpr? SessionDefault { get; init; }
 
@@ -51,6 +54,16 @@ internal sealed record ColumnDef(
     public DatabaseColumnType? ColumnType { get; init; }
 
     public StoredType Stored => new(DslType, ColumnType);
+
+    /// <summary>
+    /// Whether an insert that gives it no value leaves the column out, for the <c>DEFAULT</c> of the table to fill (125). The
+    /// value of a session and the version of a row are written by the insert.
+    /// </summary>
+    public bool IsLeftToTheTable =>
+        !IsGenerated
+        && !IsVersion
+        && Kept is null
+        && (Default is not null || CallDefault is not null);
 
     /// <summary>Whether the database has a value for a row that gives none, of the schema or of the session.</summary>
     public bool HasDefault =>
@@ -132,6 +145,18 @@ internal sealed record InsertStatement(
 
     /// <summary>How an insert from a list orders its returned rows by their input items (080); null without <c>order by</c>.</summary>
     public OrderedInsert? OrderByItem { get; init; }
+
+    /// <summary>The columns that an insert leaves out, for the <c>DEFAULT</c> of the table to fill in every database (125).</summary>
+    public IReadOnlyList<string> LeftColumns { get; init; } = [];
+
+    /// <summary>Whether the table calls a function of the database for a column that the insert leaves to it (125).</summary>
+    public bool HasTableCall { get; init; }
+
+    /// <summary>
+    /// The default of a key that SQLite numbers, without a look at the <c>DEFAULT</c> of the column: its insert writes it
+    /// (125). Null without such a key, or where the insert has it among its values.
+    /// </summary>
+    public SqlAssignment? RowNumber { get; init; }
 }
 
 /// <summary>How an insert from a list orders its returned rows by their input items (080).</summary>

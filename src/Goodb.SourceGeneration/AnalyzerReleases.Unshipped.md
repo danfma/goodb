@@ -307,7 +307,7 @@ ORM641  | GoodbQL | Error    | 'each' after what is not a collection
 ORM642  | GoodbQL | Error    | More than one member after 'each'
 ORM643  | GoodbQL | Error    | 'each' without a member
 ORM644  | GoodbQL | Error    | Group key named 'each'
-ORM645  | GoodbQL | Error    | Constraint that the database lacks
+ORM645  | GoodbQL | Error    | Constraint or default that the database lacks
 ORM650  | GoodbQL | Error    | Invalid 'order by', 'take', or 'skip locked' on a command
 ORM651  | GoodbQL | Error    | 'take' cannot be combined with 'matched by'
 ORM652  | GoodbQL | Error    | 'update' with 'take' cannot write a collection table

@@ -23,8 +23,8 @@ internal sealed record MigrationStatus
     /// Why the database and the files do not agree: its history (<c>ORM240</c>, <c>ORM241</c>, <c>ORM242</c>,
     /// <c>ORM246</c>), a table of an external entity (<c>ORM436</c>), a policy that a table lacks (<c>ORM554</c>), an
     /// index that is missing or is another one (<c>ORM574</c>), a foreign key delete rule or referenced key that
-    /// differs (<c>ORM598</c>), a constraint that the database lacks or has as a deferrable one (<c>ORM645</c>), a
-    /// table or column that it lacks (<c>ORM665</c>), or a view that it lacks or has otherwise (<c>ORM691</c>).
+    /// differs (<c>ORM598</c>), a constraint that the database lacks or has as a deferrable one, or a default that it
+    /// lacks or has otherwise (<c>ORM645</c>), a table or column that it lacks (<c>ORM665</c>), or a view that it lacks or has otherwise (<c>ORM691</c>).
     /// </summary>
     public IReadOnlyList<MigrationRefusal> Divergences { get; init; } = [];
 

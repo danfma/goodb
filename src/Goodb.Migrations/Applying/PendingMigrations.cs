@@ -31,6 +31,10 @@ internal interface IMigrationSource
     /// <param name="applied">The migrations of the database, in the order it got them.</param>
     IReadOnlyList<PhysicalTable> TablesAfter(IReadOnlyList<MigrationName> applied);
 
+    /// <summary>The tables of the external entities once these migrations have run (049, 125).</summary>
+    /// <param name="applied">The migrations of the database, in the order it got them.</param>
+    IReadOnlyList<PhysicalTable> ExternalTablesAfter(IReadOnlyList<MigrationName> applied);
+
     /// <summary>The views once these migrations have run (099), each after those that it reads.</summary>
     /// <param name="applied">The migrations of the database, in the order it got them.</param>
     IReadOnlyList<ResolvedView> ViewsAfter(IReadOnlyList<MigrationName> applied);

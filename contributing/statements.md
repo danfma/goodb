@@ -27,6 +27,16 @@ For who changes how a unit of several statements runs, planned in `src/Goodb.Lan
   An `UPDATE … FROM` computes every value first. That is why `RenderUpdate` adds a `FROM (SELECT 1)` there. An `UPDATE` with a
   query in its `SET` is never written for SQLite without a `FROM`.
 
+## What an insert leaves to the table
+
+- `SchemaFill` gives the value of every member that an `insert` leaves out, and `LeftToTheTable` takes out of the statement those that the
+  table has a `DEFAULT` for ([125](../specs/125-default-by-the-database/spec.md)). Everything of a statement that compares, looks for
+  or counts by a column works on the whole list. If you add such a reader, give its columns to `LeftToTheTable`: else it reads the value of the
+  schema while the table may write another.
+- SQLite never reads the `DEFAULT` of a key that is the number of the row. `InsertStatement.RowNumber` holds it, and its renderer alone writes it.
+- A function in a `DEFAULT` runs inside the insert, and its errors are those of the statement: `InsertStatement.HasTableCall` keeps `21000` from
+  being read as a key that is twice in the list.
+
 ## Transactions
 
 - Goodb opens no transaction that nobody asked for. What has to be all or nothing is in `atomic { … }`, and

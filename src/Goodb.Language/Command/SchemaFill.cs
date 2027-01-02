@@ -12,7 +12,10 @@ namespace Goodb.SourceGeneration.Command;
 /// <summary>What a statement writes without the command saying so, as the schema says (029).</summary>
 internal static class SchemaFill
 {
-    /// <summary>The values an insert writes for the members that it leaves to the schema.</summary>
+    /// <summary>
+    /// The values that the schema gives the members an insert leaves out, as the table has them in its <c>DEFAULT</c>: the
+    /// statement writes only those that it has to know (<see cref="LeftToTheTable"/>).
+    /// </summary>
     public static IEnumerable<SqlAssignment> OfInsert(
         InsertOmissions omitted,
         NamingConvention convention
@@ -64,8 +67,8 @@ internal static class SchemaFill
             : null;
 
     /// <summary>
-    /// The calls of the functions of the database that an insert writes for the members that it leaves out (066). A
-    /// statement calls its function itself, so a column that has no default is filled all the same.
+    /// The calls of the functions of the database that the schema gives the members an insert leaves out (066). The table
+    /// makes them, but for those that the statement has to know (<see cref="LeftToTheTable"/>).
     /// </summary>
     public static List<SqlAssignment> OfCalls(
         InsertOmissions omitted,

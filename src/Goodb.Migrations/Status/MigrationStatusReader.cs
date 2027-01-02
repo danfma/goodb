@@ -270,6 +270,7 @@ internal sealed class MigrationStatusReader(
 
         var otherConstraints = review
             .Constraints.Missing.Concat(review.Indexes.DifferingRules)
+            .Concat(review.Defaults.Differing)
             .ToList();
 
         var lackingConstraints =
@@ -322,6 +323,7 @@ internal sealed class MigrationStatusReader(
                 .. review.Indexes.Warnings,
                 .. review.ForeignKeys.Warnings,
                 .. review.Constraints.Warnings,
+                .. review.Defaults.Warnings,
                 .. review.Views.Warnings,
                 .. unheldReads,
             ],

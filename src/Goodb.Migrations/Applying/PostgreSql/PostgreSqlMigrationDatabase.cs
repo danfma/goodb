@@ -120,4 +120,6 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
 
     public IConstraintLookup ConstraintsOf(IDbSession session) =>
         new PostgreSqlConstraintLookup(session);
+
+    public IDefaultLookup DefaultsOf(IDbSession session) => new PostgreSqlDefaultLookup(session);
 }
