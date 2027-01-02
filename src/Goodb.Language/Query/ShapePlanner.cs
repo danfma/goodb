@@ -47,6 +47,24 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             )),
         ]);
 
+    /// <summary>
+    /// The query with the members that a projection names as those of a shape, whose plan says what each of them is.
+    /// </summary>
+    public static QueryModel AsShape(QueryModel query) =>
+        query.IsProjection
+            ? query with
+            {
+                Body = query.Body with
+                {
+                    Select = query.Body.Select with
+                    {
+                        Projection = new EquatableArray<SelectedMember>([]),
+                        Shape = new SelectShape(NodesOf(query)),
+                    },
+                },
+            }
+            : query;
+
     private ShapePlan Shape(
         string resultType,
         QueryModel query,

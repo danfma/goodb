@@ -6,8 +6,9 @@
 // shared-part references `Target(a: b)` to `Target by (a shared, …)` (086); and rewrites removed aggregate methods
 // to aggregate functions (087); writes `name: optional Type` of a query as `name: Type? = null` (100); and writes the
 // methods of a text, `std::` and `session::` as functions of the language and `session.` (105); and writes `nulls: same` of
-// a `unique` as `distinct_nulls: false` (101); and writes the row lock `for update of a, b` as `lock a to delete` and
-// `lock b to delete`, the same lock in SQL (121). The body of a `sql` block is never touched.
+// a `unique` as `distinct_nulls: false` (101); writes the row lock `for update of a, b` as `lock a to delete` and
+// `lock b to delete`, the same lock in SQL (121); and moves the parentheses of `(…) also (…)` around the list (128), in a
+// migration only where a page shows one, since a file still reads the old form. The body of a `sql` block is never touched.
 // Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
@@ -104,6 +105,7 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
         converted = OneSyntaxFile.Convert(path, extension, converted, notes);
         converted = DistinctNullsFile.Convert(extension, converted, notes);
         converted = RowLocksFile.Convert(extension, converted, notes);
+        converted = ListOfQueriesFile.Convert(extension, converted, notes);
     }
 
     // An applied migration is known by its hash, and one with its ';' still reads.
@@ -19713,6 +19715,191 @@ internal static class DistinctNullsFile
         }
 
         return false;
+    }
+}
+
+/// <summary>
+/// Moves the parentheses of the queries that <c>also</c> joins around all of them (128): <c>from e in (A) also (B)</c> is
+/// <c>from e in (A also B)</c>, and <c>from e in a also b</c> is <c>from e in (a also b)</c>.
+/// </summary>
+internal static class ListOfQueriesFile
+{
+    private const string Also = "also";
+
+    private static readonly ConversionMode OfMarkdown = new(
+        IncludesMigrations: true,
+        (x, _, _, _) => Written(x),
+        (x, _, _, _) => Written(x),
+        (x, _) => Written(x),
+        (x, _) => Written(x),
+        (x, notes, _) => WrittenInCSharp(x, notes)
+    )
+    {
+        ReadsProse = true,
+    };
+
+    public static string Convert(string extension, string text, List<Note> notes)
+    {
+        if (!text.Contains(Also, StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        return extension switch
+        {
+            ".cs" => WrittenInCSharp(text, notes),
+            ".md" or ".txt" => MarkdownFile.Convert(text, notes, OfMarkdown),
+            // Its hash is what a database knows it by, and it reads the old form for good.
+            ".goml" => text,
+            _ => Written(text),
+        };
+    }
+
+    private static string Written(string text) => Edit.Apply(text, Edits(text));
+
+    private static string WrittenInCSharp(string text, List<Note> notes) =>
+        CSharpFile.ConvertCalls(text, notes, (x, _) => Edits(x));
+
+    private static List<Edit> Edits(string text)
+    {
+        var blanked = SqlBlocks.Blanked(text);
+        var code = new GoqlCode(blanked);
+        var edits = new List<Edit>();
+
+        for (var i = 2; i < code.Count; i++)
+        {
+            if (
+                code.Is(i, "in")
+                && code.Word(i - 1)
+                && code.Is(i - 2, "from")
+                && !code.Is(i - 3, ".")
+                && QueriesAt(code, i + 1) is { Count: > 1 } queries
+            )
+            {
+                Move(blanked, code, queries, edits);
+            }
+        }
+
+        return edits;
+    }
+
+    // The queries from there on with 'also' between them, each by its first and its last token.
+    private static List<(int First, int Last)> QueriesAt(GoqlCode code, int start)
+    {
+        var queries = new List<(int First, int Last)>();
+
+        for (var i = start; EndOfQuery(code, i) is { } last; i = last + 2)
+        {
+            queries.Add((i, last));
+
+            if (!code.Is(last + 1, Also))
+            {
+                break;
+            }
+        }
+
+        return queries;
+    }
+
+    private static int? EndOfQuery(GoqlCode code, int first)
+    {
+        if (!code.Is(first, "("))
+        {
+            return code.Word(first) && !code.Is(first + 1, ".") ? first : null;
+        }
+
+        var last = code.ClosingOf(first);
+        var startsQuery = code.Is(first + 1, "from") || code.Is(first + 1, "let");
+
+        return startsQuery && code.Is(last, ")") ? last : null;
+    }
+
+    private static void Move(
+        string text,
+        GoqlCode code,
+        List<(int First, int Last)> queries,
+        List<Edit> edits
+    )
+    {
+        var indent = IndentOf(text, code, queries[0]);
+
+        for (var i = 0; i < queries.Count; i++)
+        {
+            var (first, last) = queries[i];
+            var isInParentheses = last > first;
+
+            if (i == 0 && !isInParentheses)
+            {
+                edits.Add(new Edit(code[first].Start, code[first].Start, "("));
+            }
+            else if (i > 0 && isInParentheses)
+            {
+                edits.Add(WithoutOpening(text, code, first));
+            }
+
+            if (i == queries.Count - 1 && !isInParentheses)
+            {
+                edits.Add(new Edit(code[last].End, code[last].End, ")"));
+            }
+            else if (i < queries.Count - 1 && isInParentheses)
+            {
+                edits.Add(WithoutClosing(text, code, last, indent));
+            }
+        }
+    }
+
+    // What stands beside the parentheses goes with them, unless it is a comment.
+    private static Edit WithoutOpening(string text, GoqlCode code, int open)
+    {
+        var (before, after) = (code[open - 1].End, code[open + 1].Start);
+
+        return IsBlankBut(text, before, after, code[open])
+            ? new Edit(before, after, " ")
+            : new Edit(code[open].Start, code[open].End, " ");
+    }
+
+    private static Edit WithoutClosing(string text, GoqlCode code, int close, string? indent)
+    {
+        var (before, after) = (code[close - 1].End, code[close + 1].Start);
+
+        if (!IsBlankBut(text, before, after, code[close]))
+        {
+            return new Edit(code[close].Start, code[close].End, " ");
+        }
+
+        var above = text[before..code[close].Start];
+        var below = text[code[close].End..after];
+
+        if (Lines.HasBreak(below))
+        {
+            return new Edit(before, after, below);
+        }
+
+        return new Edit(
+            before,
+            after,
+            Lines.HasBreak(above) ? (indent is null ? above + "  " : BreakOf(above) + indent) : " "
+        );
+    }
+
+    private static bool IsBlankBut(string text, int start, int end, Token parenthesis) =>
+        string.IsNullOrWhiteSpace(text[start..parenthesis.Start])
+        && string.IsNullOrWhiteSpace(text[parenthesis.End..end]);
+
+    private static string BreakOf(string blank) =>
+        blank.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+
+    // Where the first query starts, when it has a line of its own.
+    private static string? IndentOf(string text, GoqlCode code, (int First, int Last) query)
+    {
+        if (query.First == query.Last || !code.StartsLine(query.First + 1))
+        {
+            return null;
+        }
+
+        var start = code[query.First + 1].Start;
+
+        return text[Lines.StartOf(text, start)..start];
     }
 }
 

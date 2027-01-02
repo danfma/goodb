@@ -179,8 +179,7 @@ query owners_and_backups() {
     from w in Work
     join o in w.owner
     select { w.id; o.name }
-  ) also (
-    from w in Work
+    also from w in Work
     join b in w.backup
     select { w.id; b.name }
   )

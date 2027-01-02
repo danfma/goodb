@@ -418,7 +418,7 @@ public class RowMemberTests
         await Assert
             .That(
                 Reported(
-                    "query q() { from x in (from s in Sale select { s.id; s.net }) also (from s in Sale select { s.id; s.net }) select { id = x.id; net = x.net } }"
+                    "query q() { from x in (from s in Sale select { s.id; s.net } also from s in Sale select { s.id; s.net }) select { id = x.id; net = x.net } }"
                 )
             )
             .IsEmpty();
@@ -486,7 +486,7 @@ public class RowMemberTests
 
             query q() {
               let rows = (from s in Sale select { s.id; m = {{value}} })
-              from e in rows also rows
+              from e in (rows also rows)
               select e
             }
             """;

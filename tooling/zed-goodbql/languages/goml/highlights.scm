@@ -221,6 +221,8 @@
 (from_clause (identifier) @variable)
 (from_clause "in" . (qualified_identifier . (identifier) @variable.parameter @variable.special .))
 (from_clause "also" . (qualified_identifier . (identifier) @variable.parameter @variable.special .))
+(also_clause "also" . (identifier) @variable.parameter @variable.special)
+(subquery_expression . "(" . (identifier) @variable.parameter @variable.special)
 ((from_clause "in" . (qualified_identifier . (identifier) @type .))
   (#match? @type "^[A-Z]"))
 ((from_clause "in" . (qualified_identifier . (identifier) @property . (identifier) @type .))

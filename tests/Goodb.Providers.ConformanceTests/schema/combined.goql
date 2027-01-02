@@ -91,8 +91,7 @@ query combined_statement(holder: Int, size: Int) {
     from p in Payment
     where p.holder.id == holder
     select { p.day; p.amount; kind = "payment"; reason = null }
-  ) also (
-    from r in Refund
+    also from r in Refund
     where r.holder.id == holder
     select { r.day; r.amount; kind = "refund"; r.reason }
   )
@@ -112,7 +111,7 @@ query combined_named(holder: Int, size: Int) {
     where r.holder.id == holder
     select { r.day; r.amount; kind = "refund"; r.reason }
   )
-  from e in payments also refunds
+  from e in (payments also refunds)
   order by e.amount descending, e.kind
   take size
   select e
@@ -120,13 +119,13 @@ query combined_named(holder: Int, size: Int) {
 
 # The same rows twice, and once.
 query combined_repeated() {
-  from e in (from p in Payment select { p.amount; one = 1 }) also (from p in Payment select { one = 1; p.amount })
+  from e in (from p in Payment select { p.amount; one = 1 } also from p in Payment select { one = 1; p.amount })
   order by e.amount
   select e
 }
 
 query combined_distinct() {
-  from e in (from p in Payment select { p.amount }) also (from p in Payment select { p.amount })
+  from e in (from p in Payment select { p.amount } also from p in Payment select { p.amount })
   order by e.amount
   select distinct e
 }
@@ -138,8 +137,7 @@ query combined_first_of_each() {
     order by p.amount descending
     take 1
     select { p.id; p.amount; kind = "payment" }
-  ) also (
-    from r in Refund
+    also from r in Refund
     where r.amount is not null
     order by r.amount descending
     take 1
@@ -154,8 +152,7 @@ query combined_page(passed: Int, size: Int) {
   from e in (
     from p in Payment
     select { p.id; p.day; kind = "payment" }
-  ) also (
-    from r in Refund
+    also from r in Refund
     select { r.id; r.day; kind = "refund" }
   )
   order by e.day descending, e.id, e.kind
@@ -170,8 +167,7 @@ query combined_page_of_first(reach: Int, passed: Int, size: Int) {
     order by p.day descending, p.id
     take reach
     select { p.id; p.day; kind = "payment" }
-  ) also (
-    from r in Refund
+    also from r in Refund
     order by r.day descending, r.id
     take reach
     select { r.id; r.day; kind = "refund" }
@@ -187,8 +183,7 @@ query combined_tied_page(passed: Int, size: Int) {
   from e in (
     from p in Payment
     select { p.id; p.day; kind = "payment" }
-  ) also (
-    from r in Refund
+    also from r in Refund
     select { r.id; r.day; kind = "refund" }
   )
   order by e.day descending
@@ -203,8 +198,7 @@ query combined_tied_page_of_first(reach: Int, passed: Int, size: Int) {
     order by p.day descending
     take reach
     select { p.id; p.day; kind = "payment" }
-  ) also (
-    from r in Refund
+    also from r in Refund
     order by r.day descending
     take reach
     select { r.id; r.day; kind = "refund" }
@@ -221,15 +215,15 @@ query combined_distinct_page() {
     order by p.units descending
     take 2
     select distinct { units = p.units }
-  ) also (from r in Refund select { r.units })
+    also from r in Refund select { r.units })
   order by e.units
   select { e.units; twice = e.units * 2 }
 }
 
 # A Decimal of distinct rows, which SQLite compares by a collation.
 query combined_distinct_inside() {
-  from e in (from p in Payment select distinct { p.amount; p.day; p.flag })
-    also (from p in Payment order by p.amount select distinct { p.amount; p.day; p.flag })
+  from e in (from p in Payment select distinct { p.amount; p.day; p.flag }
+    also from p in Payment order by p.amount select distinct { p.amount; p.day; p.flag })
   order by e.amount
   select e
 }
@@ -242,8 +236,7 @@ query combined_missing_last() {
       p.id; p.day; p.amount; p.units; p.flag; p.ref; p.at; p.local; p.hour; p.ratio; p.weight; p.letter; p.data; p.bytes
       p.mail; p.tags; p.code
     }
-  ) also (
-    from r in Refund
+    also from r in Refund
     select {
       r.id; day = null; amount = null; units = null; flag = null; ref = null; at = null; local = null; hour = null
       ratio = null; weight = null; letter = null; data = null; bytes = null; mail = null; tags = null; code = null
@@ -260,15 +253,13 @@ query combined_missing_first() {
       r.id; day = null; amount = null; units = null; flag = null; ref = null; at = null; local = null; hour = null
       ratio = null; weight = null; letter = null; data = null; bytes = null; mail = null; tags = null; code = null
     }
-  ) also (
-    from r in Refund
+    also from r in Refund
     where r.id < 0
     select {
       r.id; day = null; amount = null; units = null; flag = null; ref = null; at = null; local = null; hour = null
       ratio = null; weight = null; letter = null; data = null; bytes = null; mail = null; tags = null; code = null
     }
-  ) also (
-    from p in Payment
+    also from p in Payment
     select {
       p.id; p.day; p.amount; p.units; p.flag; p.ref; p.at; p.local; p.hour; p.ratio; p.weight; p.letter; p.data; p.bytes
       p.mail; p.tags; p.code
@@ -280,10 +271,10 @@ query combined_missing_first() {
 
 # An Int, a Long, a Decimal and a literal are a Decimal.
 query combined_numbers() {
-  from e in (from p in Payment select { value = p.units; p.code })
-    also (from r in Refund select { value = r.units; r.code })
-    also (from p in Payment select { value = p.amount; p.code })
-    also (from h in Holder select { value = 7; code = h.name })
+  from e in (from p in Payment select { value = p.units; p.code }
+    also from r in Refund select { value = r.units; r.code }
+    also from p in Payment select { value = p.amount; p.code }
+    also from h in Holder select { value = 7; code = h.name })
   where e.value > 6.5
   order by e.value, e.code
   select e
@@ -294,8 +285,7 @@ query combined_filters(day: Date? = null, kind: String? = null) {
     from p in Payment
     where p.day >= day when day
     select { p.id; p.day; kind = "payment" }
-  ) also (
-    from r in Refund
+    also from r in Refund
     where r.day is not null && r.day >= day when day
     select { r.id; r.day; kind = "refund" }
   )
@@ -308,22 +298,22 @@ query combined_filters(day: Date? = null, kind: String? = null) {
 query combined_named_filter(day: Date? = null) {
   let late = (from p in Payment where p.day >= day when day select { p.id; holder = p.holder.id })
   from h in Holder
-  where any(from e in late also late where e.holder == h.id)
+  where any(from e in (late also late) where e.holder == h.id)
   order by h.id
-  select { h.id; twice = count(from e in late also late where e.holder == h.id) }
+  select { h.id; twice = count(from e in (late also late) where e.holder == h.id) }
 }
 
 query combined_by_kind() {
-  from e in (from p in Payment select { p.amount; kind = "payment" })
-    also (from r in Refund select { r.amount; kind = "refund" })
+  from e in (from p in Payment select { p.amount; kind = "payment" }
+    also from r in Refund select { r.amount; kind = "refund" })
   group e by e.kind into g
   order by g.kind
   select { g.kind; rows = count(g); total = sum(from x in g select x.amount) }
 }
 
 query combined_with_holders() {
-  from e in (from p in Payment select { holder = p.holder.id; p.amount })
-    also (from r in Refund select { holder = r.holder.id; r.amount })
+  from e in (from p in Payment select { holder = p.holder.id; p.amount }
+    also from r in Refund select { holder = r.holder.id; r.amount })
   join h in Holder on h.id == e.holder
   let doubled = e.amount * 2
   where doubled > 0
@@ -334,7 +324,7 @@ query combined_with_holders() {
 }
 
 query combined_after_page() {
-  from e in (from p in Payment select { p.id; p.amount }) also (from r in Refund select { r.id; r.amount })
+  from e in (from p in Payment select { p.id; p.amount } also from r in Refund select { r.id; r.amount })
   order by e.id
   take 3
   where e.amount > 1
@@ -355,10 +345,10 @@ query combined_single() {
 
 query combined_totals() {
   select {
-    rows = count(from e in (from p in Payment select { p.amount }) also (from r in Refund select { r.amount }))
-    total = sum(from e in (from p in Payment select { p.amount }) also (from r in Refund select { r.amount }) select e.amount)
+    rows = count(from e in (from p in Payment select { p.amount } also from r in Refund select { r.amount }))
+    total = sum(from e in (from p in Payment select { p.amount } also from r in Refund select { r.amount }) select e.amount)
     dear = any(
-      from e in (from p in Payment select { p.amount }) also (from r in Refund select { r.amount })
+      from e in (from p in Payment select { p.amount } also from r in Refund select { r.amount })
       where e.amount > 1000
     )
   }
@@ -371,11 +361,11 @@ query combined_of_holders() {
   select {
     h.id
     moves = count(
-      from e in (from p in h.payments select { p.amount }) also (from r in h.refunds select { r.amount })
+      from e in (from p in h.payments select { p.amount } also from r in h.refunds select { r.amount })
       where e.amount > 0
     )
     list = (
-      from e in (from p in h.payments select { p.id; p.amount }) also (from r in h.refunds select { r.id; r.amount })
+      from e in (from p in h.payments select { p.id; p.amount } also from r in h.refunds select { r.id; r.amount })
       order by e.id
       select e
     )
@@ -384,16 +374,16 @@ query combined_of_holders() {
 
 query combined_nested() {
   from e in (
-    from x in (from p in Payment select { p.id }) also (from r in Refund select { r.id })
+    from x in (from p in Payment select { p.id } also from r in Refund select { r.id })
     where x.id > 1
     select x
-  ) also (from h in Holder select { h.id })
+    also from h in Holder select { h.id })
   order by e.id
   select e
 }
 
 stream query combined_streamed() {
-  from e in (from p in Payment select { p.id; p.amount }) also (from r in Refund select { r.id; r.amount })
+  from e in (from p in Payment select { p.id; p.amount } also from r in Refund select { r.id; r.amount })
   order by e.id
   select e { id; amount } into Goodb.Providers.ConformanceTests.CombinedMove
 }
@@ -405,14 +395,14 @@ query combined_picked_inside() {
     order by p.amount descending
     pick 1 per p.holder.id
     select { p.id; holder = p.holder.id; p.amount }
-  ) also (from r in Refund select { r.id; holder = r.holder.id; r.amount })
+    also from r in Refund select { r.id; holder = r.holder.id; r.amount })
   order by e.id
   select e
 }
 
 query combined_picked() {
-  from e in (from p in Payment select { p.id; holder = p.holder.id; p.amount })
-    also (from r in Refund select { r.id; holder = r.holder.id; r.amount })
+  from e in (from p in Payment select { p.id; holder = p.holder.id; p.amount }
+    also from r in Refund select { r.id; holder = r.holder.id; r.amount })
   order by e.amount descending
   pick 2 per e.holder
   order by e.holder, e.amount descending
@@ -427,14 +417,13 @@ query combined_joined_pick_first() {
     order by p.amount descending
     pick 1 per h.id
     select { p.id; h.name }
-  ) also (from r in Refund select { r.id; name = r.code })
+    also from r in Refund select { r.id; name = r.code })
   order by e.id
   select e
 }
 
 query combined_joined_pick_second() {
-  from e in (from r in Refund select { r.id; name = r.code }) also (
-    from p in Payment
+  from e in (from r in Refund select { r.id; name = r.code } also from p in Payment
     join h in p.holder
     order by p.amount descending
     pick 1 per h.id
@@ -452,7 +441,7 @@ query combined_joined_after_page() {
     take 2
     where p.id > 1
     select { p.id; h.name }
-  ) also (from r in Refund select { r.id; name = r.code })
+    also from r in Refund select { r.id; name = r.code })
   order by e.id
   select e
 }
@@ -464,7 +453,7 @@ query combined_counts_and_amounts() {
     group p by p.holder.id into g
     where sum(from x in g select x.amount) > 1
     select { value = count(g) }
-  ) also (from p in Payment select { value = p.amount })
+    also from p in Payment select { value = p.amount })
   order by e.value
   select e
 }
@@ -476,7 +465,7 @@ query combined_single_counts_and_amounts() {
     group p by p.holder.id into g
     where sum(from x in g select x.amount) > 1000 || count(g) < 2
     select { value = count(g) }
-  ) also (from p in Payment select { value = p.amount })
+    also from p in Payment select { value = p.amount })
   order by e.value
   select e
 }
@@ -488,7 +477,7 @@ query combined_largest_and_amounts() {
     group p by p.holder.id into g
     where sum(from x in g select x.amount) > 1000 || max(from x in g select x.units) < 3
     select { value = max(from x in g select x.units) }
-  ) also (from p in Payment select { value = p.amount })
+    also from p in Payment select { value = p.amount })
   order by e.value
   select e
 }
@@ -496,11 +485,11 @@ query combined_largest_and_amounts() {
 # A name of the rows of several queries is a collection of rows, in a page too.
 query combined_named_rows() {
   let all = (
-    from e in (from p in Payment select { p.id; p.amount }) also (from r in Refund select { r.id; r.amount })
+    from e in (from p in Payment select { p.id; p.amount } also from r in Refund select { r.id; r.amount })
     select e
   )
   let first = (
-    from e in (from p in Payment select { p.id; p.amount }) also (from r in Refund select { r.id; r.amount })
+    from e in (from p in Payment select { p.id; p.amount } also from r in Refund select { r.id; r.amount })
     order by e.id
     take 2
     select e
@@ -514,16 +503,16 @@ query combined_named_rows() {
 
 # A cast gives a member the type that it has in the other query.
 query combined_cast_amounts(least: Decimal) {
-  from e in (from p in Payment select { p.id; code = p.units as String; amount = p.units as Decimal })
-    also (from r in Refund select { r.id; r.code; r.amount })
+  from e in (from p in Payment select { p.id; code = p.units as String; amount = p.units as Decimal }
+    also from r in Refund select { r.id; r.code; r.amount })
   where e.amount > least
   order by e.amount
   select e
 }
 
 query combined_cast_codes(after: String) {
-  from e in (from p in Payment select { p.id; code = p.units as String; amount = p.units as Decimal })
-    also (from r in Refund select { r.id; r.code; r.amount })
+  from e in (from p in Payment select { p.id; code = p.units as String; amount = p.units as Decimal }
+    also from r in Refund select { r.id; r.code; r.amount })
   where e.code > after
   order by e.code
   select e
@@ -531,8 +520,8 @@ query combined_cast_codes(after: String) {
 
 # What the clocks of a zone show is a member beside a stored LocalDateTime.
 query combined_zone(since: LocalDateTime) {
-  from e in (from p in Payment select { p.id; local = p.at in zone "America/Sao_Paulo"; side = "zone" })
-    also (from p in Payment select { p.id; p.local; side = "stored" })
+  from e in (from p in Payment select { p.id; local = p.at in zone "America/Sao_Paulo"; side = "zone" }
+    also from p in Payment select { p.id; p.local; side = "stored" })
   where e.local >= since
   order by e.local
   select e
@@ -542,7 +531,7 @@ query combined_zone(since: LocalDateTime) {
 mutation mark_combined_payments(least: Decimal) {
   update Payment p
   where any(
-    from e in (from x in Payment select { who = x.holder.id; x.amount }) also (from r in Refund select { who = r.holder.id; r.amount })
+    from e in (from x in Payment select { who = x.holder.id; x.amount } also from r in Refund select { who = r.holder.id; r.amount })
     where e.who == p.holder.id && e.amount > least
   )
   set { p.units = 77 }
@@ -551,7 +540,7 @@ mutation mark_combined_payments(least: Decimal) {
 mutation delete_combined_payments(least: Decimal) {
   delete Payment p
   where !any(
-    from e in (from x in Payment select { who = x.holder.id; x.amount }) also (from r in Refund select { who = r.holder.id; r.amount })
+    from e in (from x in Payment select { who = x.holder.id; x.amount } also from r in Refund select { who = r.holder.id; r.amount })
     where e.who == p.holder.id && e.amount > least
   )
 }
@@ -560,4 +549,48 @@ query combined_payments_left() {
   from p in Payment
   order by p.id
   select { p.id; p.units }
+}
+
+# Feature 128: 'also' between two queries. Each one has its own order and its own rows.
+query listed_first_of_each(size: Int) {
+  from p in Payment
+  order by p.amount descending
+  take size
+  select { p.id; p.day; p.amount; p.code }
+  also from r in Refund
+  order by r.id descending
+  take 1
+  select { r.id; r.day; r.amount; r.code }
+}
+
+stream query listed_stream(holder: Int) {
+  from p in Payment where p.holder.id == holder select { p.id; reason = null }
+  also from r in Refund select { r.id; r.reason }
+}
+
+query listed_places() {
+  let first = (from p in Payment order by p.id take 1 select { p.id } also from r in Refund order by r.id descending take 1 select { r.id })
+  from h in Holder
+  order by h.id
+  select {
+    h.id
+    moves = count(from p in h.payments select { p.id } also from r in h.refunds select { r.id })
+    list = (from p in h.payments order by p.id descending take 1 select { p.id } also from r in h.refunds select { r.id })
+    first = count(first)
+  }
+}
+
+view Move {
+  from p in Payment
+  order by p.id descending
+  take 2
+  select { p.id; p.amount; kind = "payment"; p.code }
+  also from r in Refund
+  select { r.id; r.amount; kind = "refund"; r.code }
+}
+
+query listed_view() {
+  from m in Move
+  order by m.id
+  select m
 }

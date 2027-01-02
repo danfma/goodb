@@ -162,10 +162,16 @@ internal sealed record QueryBlockModel(
     public EquatableArray<LetClause> LetsBefore { get; init; } = new([]);
 
     /// <summary>
-    /// The queries whose rows are the source (098), as <c>(…) also (…)</c>; none where the source is an entity or a
+    /// The queries whose rows are the source (098), as <c>(… also …)</c>; none where the source is an entity or a
     /// collection. A name that a <c>let</c> gave to a query is that query here.
     /// </summary>
     public EquatableArray<SubqueryExpression> SourceQueries { get; init; } = new([]);
+
+    /// <summary>
+    /// Whether it is <c>A also B</c> with no query written around it (128): every row of <see cref="SourceQueries"/>, as it
+    /// is. Its alias is a name that nobody wrote.
+    /// </summary>
+    public bool IsList { get; init; }
 
     /// <summary>Whether the source is made of queries (098).</summary>
     public bool ReadsQueries => SourceQueries.Count > 0;

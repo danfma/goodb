@@ -30,6 +30,29 @@
     }
   },
   {
+    "type": "also_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "from_clause",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "let_clause",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "annotation",
     "named": true,
     "fields": {
@@ -1717,6 +1740,10 @@
       "required": true,
       "types": [
         {
+          "type": "also_clause",
+          "named": true
+        },
+        {
           "type": "from_clause",
           "named": true
         },
@@ -2271,6 +2298,10 @@
       "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
         {
           "type": "query_statement",
           "named": true

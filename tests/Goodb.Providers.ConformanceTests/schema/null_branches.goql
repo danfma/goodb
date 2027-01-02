@@ -168,8 +168,8 @@ query first_of_each() {
 }
 
 query combined(keep: Bool, other: Decimal) {
-  from e in (from t in Ticket select { t.id; price = t.is_urgent ? t.price : null })
-    also (from t in Ticket select { id = t.id + 10; price = keep ? other : null })
+  from e in (from t in Ticket select { t.id; price = t.is_urgent ? t.price : null }
+    also from t in Ticket select { id = t.id + 10; price = keep ? other : null })
   order by e.id
   select e
 }

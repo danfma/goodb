@@ -443,6 +443,23 @@ public sealed class HoverTests
         await Assert.That(hover.Declaration).IsEqualTo("c in Customer");
     }
 
+    // Feature 128: the row of a list has a name that nobody wrote, and the rows of its queries have theirs.
+    [Test]
+    public async Task A_list_of_queries_gives_no_name_to_its_first_word()
+    {
+        const string units = """
+            module shop
+            query q() {
+                from o in Order select { o.id }
+                also from c in Customer select { c.id }
+            }
+            """;
+
+        await Assert.That(Ask(units, "from o in", 0, null)).IsNull();
+        await Assert.That(HoverOn(units, "o in Order").Type).IsEqualTo("Order");
+        await Assert.That(HoverOn(units, "c in Customer").Type).IsEqualTo("Customer");
+    }
+
     // Feature 098.
     [Test]
     public async Task A_row_of_several_queries_shows_their_members()
@@ -451,7 +468,7 @@ public sealed class HoverTests
             module shop
             query q() {
                 let orders = (from o in Order select { o.id; o.created })
-                from e in orders also (from c in Customer select { c.id; created = null })
+                from e in (orders also from c in Customer select { c.id; created = null })
                 order by e.created
                 select { e.id; n = count(from x in orders where x.id == e.id) }
             }

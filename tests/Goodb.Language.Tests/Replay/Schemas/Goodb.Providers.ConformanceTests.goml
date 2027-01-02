@@ -3002,6 +3002,15 @@ create entity Refund {
   code: String
 }
 
+create view Move {
+  from p in Payment
+  order by p.id descending
+  take 2
+  select { p.id; p.amount; kind = "payment"; p.code }
+  also from r in Refund
+  select { r.id; r.amount; kind = "refund"; r.code }
+}
+
 create module revenue
 create entity Shop { id: Int @primary; name: String }
 create entity Sale { id: Int @primary; shop: Shop; status: String; amount: Decimal; sold: DateTime; code: Uuid; gift: Bool; note: String? }

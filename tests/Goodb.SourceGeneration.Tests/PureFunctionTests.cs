@@ -42,7 +42,7 @@ public sealed class PureFunctionTests
     )
     {
         var sql = Query(
-            $"let rows = (from s in Sale select {{ s.id; tax = {call} }}) from e in rows also rows select e"
+            $"let rows = (from s in Sale select {{ s.id; tax = {call} }}) from e in (rows also rows) select e"
         );
 
         await Assert.That(sql).DoesNotContain("MATERIALIZED");
@@ -57,7 +57,7 @@ public sealed class PureFunctionTests
     public async Task One_that_also_calls_another_function_is_held(string call)
     {
         var sql = Query(
-            $"let rows = (from s in Sale select {{ s.id; tax = {call} }}) from e in rows also rows select e"
+            $"let rows = (from s in Sale select {{ s.id; tax = {call} }}) from e in (rows also rows) select e"
         );
 
         await Assert.That(sql).Contains("AS MATERIALIZED");

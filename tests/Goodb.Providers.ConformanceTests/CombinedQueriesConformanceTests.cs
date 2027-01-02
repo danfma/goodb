@@ -408,6 +408,7 @@ public sealed class CombinedQueriesConformanceTests
         var ofSouth = await NamesAsync(school, IsolatedSchool.South);
         await using var north = await school.OpenAsync(IsolatedSchool.North);
         var ofSession = await north.IsolatedNamesOfSession();
+        var listed = await north.IsolatedNamesListed();
 
         await Assert.That(ofNorth.Select(x => x.Kind).Distinct().Count()).IsEqualTo(2);
         await Assert.That(ofNorth.All(x => x.Id < 100)).IsTrue();
@@ -415,6 +416,12 @@ public sealed class CombinedQueriesConformanceTests
         await Assert.That(ofSouth.Select(x => x.Kind).Distinct().Count()).IsEqualTo(2);
         await Assert.That(ofSession.Count).IsEqualTo(ofNorth.Count);
         await Assert.That(ofSession.All(x => x.Tenant == IsolatedSchool.North)).IsTrue();
+
+        await Assert
+            .That(listed.Select(x => (x.Id, x.Kind)))
+            .IsEquivalentTo(ofNorth.Select(x => (x.Id, x.Kind)));
+
+        await Assert.That(listed.All(x => x.Tenant == IsolatedSchool.North)).IsTrue();
     }
 
     // As texts, 10 and 100 would be less than 9.25, and as numbers 9 would come before them among the codes.
@@ -559,6 +566,83 @@ public sealed class CombinedQueriesConformanceTests
                     .Because(page);
             }
         }
+    }
+
+    // Feature 128. An 'order by' or a 'take' of the whole list would give other rows: the payments are the two of the
+    // greatest amounts, and the refund the last one, whose amount is null.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Each_query_of_a_list_has_its_own_clauses(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var rows = await session.ListedFirstOfEach(2);
+        var streamed = new List<string>();
+
+        await foreach (var row in session.ListedStream(1))
+        {
+            streamed.Add($"{row.Id} {row.Reason}");
+        }
+
+        await Assert
+            .That(rows.Select(x => (x.Id, x.Day, x.Amount, x.Code)))
+            .IsEquivalentTo(
+                new (int, DateOnly?, decimal?, string)[]
+                {
+                    (2, new DateOnly(2026, 1, 2), 100m, "P2"),
+                    (1, new DateOnly(2026, 1, 1), 9.5m, "P1"),
+                    (12, null, null, "R2"),
+                }
+            );
+
+        await Assert.That(streamed).IsEquivalentTo(["1 ", "2 ", "11 broken", "12 "]);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_list_is_read_by_a_let_by_an_aggregate_and_as_a_member(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var rows = await session.ListedPlaces();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    rows.Select(x =>
+                        $"{x.Id} {x.Moves} {string.Join(",", x.List.Select(y => y.Id).Order())} {x.First}"
+                    )
+                )
+            )
+            .IsEqualTo("1 4 2,11,12 2|2 1 3 2");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_view_is_a_list_of_queries(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var rows = await session.ListedView();
+
+        await Assert
+            .That(rows.Select(x => (x.Id, x.Amount, x.Kind, x.Code)))
+            .IsEquivalentTo(
+                new (int, decimal?, string, string)[]
+                {
+                    (2, 100m, "payment", "P2"),
+                    (3, 1.5m, "payment", "P3"),
+                    (11, 20.25m, "refund", "R1"),
+                    (12, null, "refund", "R2"),
+                }
+            );
     }
 
     // Ada has two payments and two refunds, one of no amount and no day; Bo has one payment.

@@ -85,7 +85,7 @@ public sealed class RepeatedSelectNameTests
         ),
         (
             "also",
-            "query q() { from e in (from l in Line select { l.id }) also (from o in Order select { $ }) select e }",
+            "query q() { from e in (from l in Line select { l.id } also from o in Order select { $ }) select e }",
             "ORM687"
         ),
         (

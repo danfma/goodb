@@ -293,7 +293,7 @@ public sealed class JoinByPathTests
         "from j in Job join o in j.owner order by j.owner.id select distinct { o.id; o.name }"
     )]
     [Arguments(
-        "from e in (from j in Job join o in j.owner select { o.name }) also (from p in Person join m in p.manager select { m.name }) select e"
+        "from e in (from j in Job join o in j.owner select { o.name } also from p in Person join m in p.manager select { m.name }) select e"
     )]
     [Arguments(
         "from j in Job select { j.id; xs = (from l in j.lines join o in j.owner select { l.id; o.name; x = j.owner.name }) }"

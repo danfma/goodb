@@ -278,13 +278,13 @@ extension Int {
 
 query marked_twice() {
   let rows = (from r in Reading select { r.id; mark = r.count.marked })
-  from e in rows also rows
+  from e in (rows also rows)
   select e
 }
 
 query marked_twice_through_another() {
   let rows = (from r in Reading select { r.id; mark = r.count.marked_again })
-  from e in rows also rows
+  from e in (rows also rows)
   select e
 }
 
@@ -307,14 +307,14 @@ extension Int {
 
 query sized_twice() {
   let rows = (from r in Reading select { r.id; size = r.count.sized; square = r.count.sized.squared; by_call = magnitude(r.count - 5) })
-  from e in rows also rows
+  from e in (rows also rows)
   order by e.id
   select e
 }
 
 query marked_in_each_place() {
   let rows = (from r in Reading select { r.id; mark = r.count.marked_anywhere })
-  from e in rows also rows
+  from e in (rows also rows)
   select e
 }
 
@@ -346,7 +346,7 @@ query marked_after_another() {
     let below = count(from x in Reading where x.count <= r.count)
     select { r.id; mark = below.squared.marked }
   )
-  from e in rows also rows
+  from e in (rows also rows)
   select e
 }
 

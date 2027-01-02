@@ -176,7 +176,10 @@ internal static class QueryJudge
             return null;
         }
 
-        var whole = typed with { Body = CombinedRow.WithItsMembers(typed.Body, row.Model) };
+        var named = typed with { Body = CombinedRow.WithItsMembers(typed.Body, row.Model) };
+
+        // The members of a view that is a list (128) are known only here, and each is a column of its own, as a shape has them.
+        var whole = typed.IsOfAView ? ShapePlanner.AsShape(named) : named;
 
         return Plan(whole, row, file, entities, settings, diagnostics, names);
     }

@@ -48,7 +48,7 @@ public sealed class GeneratedTypeNameTests
         "QResult"
     )]
     [Arguments(
-        "entity A { K } entity QResult { K } query q() { from e in (from a in A select { a.id }) also (from a in A select { a.id }) select distinct e }",
+        "entity A { K } entity QResult { K } query q() { from e in (from a in A select { a.id } also from a in A select { a.id }) select distinct e }",
         "QResult"
     )]
     [Arguments(

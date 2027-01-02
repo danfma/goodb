@@ -102,7 +102,7 @@ internal sealed class ViewResolution(ProjectEntities project, NameIndex? names)
             return null;
         }
 
-        var query = AsShape(written);
+        var query = ShapePlanner.AsShape(written);
 
         var judged = QueryJudge.Judge(
             new QueryFile(
@@ -133,10 +133,11 @@ internal sealed class ViewResolution(ProjectEntities project, NameIndex? names)
             return null;
         }
 
+        var planned = judged.Queries.Concat(judged.OfWithheldTypes).ToList();
+
         return
-            judged.Queries.Concat(judged.OfWithheldTypes).ToList()
-                is [{ Plan: { Shape: { } shape, Statement: SelectBlock block } plan }]
-            && ViewMembers.Of(query, shape, block, _problems) is { } selected
+            planned is [{ Plan: { Shape: { } shape, Statement: SelectBlock block } plan }]
+            && ViewMembers.Of(planned[0].Query, shape, block, _problems) is { } selected
             && Resolved(view, selected, block, plan, MaterializedViewRules.ReadsClock(written))
                 is { } resolved
             ? (resolved, judged.OfWithheldTypes.Count > 0)
@@ -292,20 +293,4 @@ internal sealed class ViewResolution(ProjectEntities project, NameIndex? names)
         ColumnNameRules
             .Problems([model], project.Targets, naming, project.Settings.Database)
             .Concat(EntityMemberNames.Problems([model], project.Targets, naming));
-
-    // The members that a projection names are planned as those of a shape, whose plan says what each of them is.
-    private static QueryModel AsShape(QueryModel query) =>
-        query.IsProjection
-            ? query with
-            {
-                Body = query.Body with
-                {
-                    Select = query.Body.Select with
-                    {
-                        Projection = new EquatableArray<SelectedMember>([]),
-                        Shape = new SelectShape(ShapePlanner.NodesOf(query)),
-                    },
-                },
-            }
-            : query;
 }

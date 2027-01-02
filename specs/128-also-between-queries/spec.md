@@ -26,6 +26,8 @@ what is refused (`ORM686`, `ORM687`) are as they were. A reference is still refu
 - **FR-005**: `also` is no reserved word. It is read as the word after the `select` of a query, or after such a name.
 - **FR-006**: Each query of a list has its `select`, in an aggregate too. `into` and a row lock are of no query of a list, as before.
 
+- **FR-014**: In a `view`, an `order by` that no `take` or `pick` keeps is `ORM688` in each query of the list, as in a view of one query.
+
 ## What leaves
 
 - **FR-007**: `(…) also (…)`, and names with `also` between them without parentheses around the list, are `ORM105`, which shows the new text.

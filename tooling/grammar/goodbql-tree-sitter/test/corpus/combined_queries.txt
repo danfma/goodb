@@ -9,9 +9,9 @@ query q() {
   from e in (
     from p in Payment
     select { p.id; note = p.note }
-  )
     also kept
-    also (from also in Other select { also.id; note = null })
+    also from also in Other select { also.id; note = null }
+  )
   order by e.id
   select e
 }
@@ -70,15 +70,16 @@ query q() {
                     (member_expression
                       (expression
                         (identifier))
-                      (identifier))))))))
-        (qualified_identifier
-          (identifier))
-        (subquery_expression
+                      (identifier)))))))
           (query_statement
-            (from_clause
-              (identifier)
-              (qualified_identifier
-                (identifier))))
+            (also_clause
+              (identifier)))
+          (query_statement
+            (also_clause
+              (from_clause
+                (identifier)
+                (qualified_identifier
+                  (identifier)))))
           (query_statement
             (select_clause
               (shape_expression
@@ -98,6 +99,73 @@ query q() {
             (member_expression
               (expression
                 (identifier))
+              (identifier))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))
+
+==================
+A query that is a list of queries, and a list of named ones (128)
+==================
+
+module a
+
+view v {
+  from p in Payment select { p.id }
+  also from r in Refund select { r.id }
+}
+
+query q() {
+  from e in (payments also refunds) select e
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (view_definition
+    (identifier)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))
+    (query_statement
+      (also_clause
+        (from_clause
+          (identifier)
+          (qualified_identifier
+            (identifier)))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))))))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (subquery_expression
+          (identifier)
+          (query_statement
+            (also_clause
               (identifier))))))
     (query_statement
       (select_clause

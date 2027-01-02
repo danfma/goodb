@@ -11,7 +11,7 @@ function squared(a: Int) { a * a }
 
 query purely_rows_twice() {
   let rows = (from i in Item select { i.id; twice = doubled(i.id) })
-  from e in rows also rows
+  from e in (rows also rows)
   order by e.id
   select { e.id; e.twice; n = count(from r in rows where r.twice <= e.twice) }
 }
@@ -62,7 +62,7 @@ query purely_argument() {
 
 query anew_rows_twice() {
   let rows = (from i in Item select { i.id; twice = doubled_anew(i.id) })
-  from e in rows also rows
+  from e in (rows also rows)
   order by e.id
   select { e.id; e.twice; n = count(from r in rows where r.twice <= e.twice) }
 }

@@ -1571,7 +1571,14 @@ internal sealed class ExpressionParser(
 
     // 'from x in' can only open a query: two names in a row are no expression.
     // A parameter may be called 'from', so '(from in list)' and '(from not in list)' compare it.
-    private bool StartsQuery() => !inCheck && (StartsFrom() || StartsLetOfQuery());
+    private bool StartsQuery() =>
+        !inCheck && (StartsFrom() || StartsLetOfQuery() || StartsListOfNamed());
+
+    // 'payments also …' (128), where the first is the name of a query: no value has a word after it that is no operator.
+    private bool StartsListOfNamed() =>
+        Current.Kind == TokenKind.Identifier
+        && Next is { Kind: TokenKind.Identifier, Text: UnitParser.AlsoWord }
+        && names?.Find(Current.Text) is { Query: not null };
 
     // A 'let' before the 'from' (107): no expression has two names in a row and a '=' after them.
     private bool StartsLetOfQuery() =>
@@ -2902,6 +2909,9 @@ internal enum SubqueryRole
 
     /// <summary>The query of <c>any(…)</c>, which only asks whether there is a row.</summary>
     Test,
+
+    /// <summary>One of the queries that <c>also</c> joins (128), which has no parentheses of its own.</summary>
+    Listed,
 }
 
 /// <summary>Parses a nested query block starting at <paramref name="position"/> for an expression.</summary>
