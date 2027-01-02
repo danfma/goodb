@@ -19,7 +19,7 @@ internal sealed class ReturningValidator(
 {
     private readonly EntityModel _entity = root.Model;
 
-    private readonly ReturnedMembers? _ofReferences = ReturnedMembers.Of(
+    private readonly ReturnedMembers? _planned = ReturnedMembers.Of(
         command,
         root,
         module,
@@ -35,11 +35,6 @@ internal sealed class ReturningValidator(
             return [];
         }
 
-        if (returning.RefusedValue is { } refused)
-        {
-            return [refused.Refusal(KeyAsWritten())];
-        }
-
         var columns = new HashSet<string>(
             _entity.Properties.Select(x => x.Name),
             System.StringComparer.Ordinal
@@ -47,15 +42,13 @@ internal sealed class ReturningValidator(
 
         var unknown = returning
             .Members.Where(x =>
-                x.Path is null
-                && !columns.Contains(x.Name)
-                && !ReturnedMembers.IsReference(_entity, x.Name)
+                !columns.Contains(x.Name) && !ReturnedMembers.IsPlanned(x, root, entities)
             )
             .Select(NoMember)
             .ToList();
 
         // A name that is none is told once, and not again by what reads the members as values.
-        var unread = unknown.Count == 0 ? _ofReferences?.Problems() ?? [] : [];
+        var unread = unknown.Count == 0 ? _planned?.Problems() ?? [] : [];
 
         var missingKey =
             command.OrderByItem is { } orderBy && root.Key is null && !root.HasCompositeKey
@@ -69,8 +62,21 @@ internal sealed class ReturningValidator(
                 }
                 : [];
 
-        return [.. unknown, .. unread, .. missingKey, .. ClashesOfTheRecord(returning)];
+        return
+        [
+            .. unknown,
+            .. TakenForMembers(returning),
+            .. unread,
+            .. missingKey,
+            .. ClashesOfTheRecord(returning),
+        ];
     }
+
+    private IEnumerable<DiagnosticInfo> TakenForMembers(ReturningShape returning) =>
+        returning
+            .Members.Where(x => !x.IsNamed)
+            .Select(x => ParameterForMember.Of(x.Value, root, command.Alias, entities))
+            .OfType<DiagnosticInfo>();
 
     /// <summary>
     /// ORM150 where no row and a missing value would be one answer. Of the last command of a mutation alone: the value of
@@ -84,19 +90,18 @@ internal sealed class ReturningValidator(
                 member.Location,
                 $"Mutation '{command.Name}'",
                 "returning one",
+                member.ValueOf(command.Alias),
                 member.WrittenOf(command.Alias)
             )
             : null;
 
     private DiagnosticInfo NoMember(SelectedMember member) =>
-        entities.Functions.Written.RowMembers.Find(root, member.Name) is { } found
+        _entity.References.Any(x => x.Name == member.Name)
             ? new DiagnosticInfo(
-                DiagnosticDescriptors.FunctionNotCalledHere,
+                DiagnosticDescriptors.InvalidOperand,
                 member.Location!,
                 new EquatableArray<string>([
-                    found.Function.Name,
-                    "a 'returning'",
-                    ReasonsOfNoCall.ReturningTakesWhatIsHeld,
+                    $"'{member.ValueOf(command.Alias)}' is a collection, whose items are other rows than the one that 'returning' gives; read it in a query",
                 ])
             )
             : new DiagnosticInfo(
@@ -104,18 +109,6 @@ internal sealed class ReturningValidator(
                 member.Location!,
                 new EquatableArray<string>([command.Name, member.Name, _entity.Name])
             );
-
-    // The members of the key that 'returning' takes, or the first member where it takes none of them.
-    private string? KeyAsWritten()
-    {
-        var names = _entity.Properties.Select(x => x.Name).ToList();
-        var key = EntityColumns.KeyNames(_entity).Where(names.Contains).ToList();
-        var shown = key.Count > 0 ? key : names.Take(1).ToList();
-
-        return shown.Count == 0
-            ? null
-            : "{ " + string.Join("; ", shown.Select(x => $"{command.Alias}.{x}")) + " }";
-    }
 
     private IEnumerable<DiagnosticInfo> ClashesOfTheRecord(ReturningShape returning)
     {
@@ -129,15 +122,9 @@ internal sealed class ReturningValidator(
             $"a result member of mutation '{command.Name}'"
         );
 
-        var inReference = returning
-            .Members.FirstOrDefault(x =>
-                x.Path is { } path && ReturnedMembers.IsReference(_entity, path.Segments[1].Text)
-            )
-            ?.Path;
-
         return GeneratedName.Check(
             type,
-            returning.Members.Select(x => SelectedMembers.Returned(x, inReference))
+            returning.Members.Select(x => SelectedMembers.Returned(x, _entity.Name, command.Alias))
         );
     }
 }

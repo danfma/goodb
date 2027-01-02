@@ -47,7 +47,7 @@ internal sealed record BoundValue(
         {
             return command.ReturnsRowList || returning.Kind != ReturningKind.Scalar ? null
                 : ReturnedMembers.Of(command, root, module, entities, convention) is { } members
-                    ? OfReference(members)
+                    ? OfPlanned(members)
                 : OfMember(root, returning.Members[0].Name);
         }
 
@@ -98,7 +98,7 @@ internal sealed record BoundValue(
 
     // The key of a reference is taken as that of a new row is, which is the primary key. One that the row refers by instead
     // has no member to go to but a reference by the same members, and is none here; each of its parts is a value.
-    private static BoundValue? OfReference(ReturnedMembers members)
+    private static BoundValue? OfPlanned(ReturnedMembers members)
     {
         if (members.Alone() is not { } value)
         {

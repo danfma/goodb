@@ -163,8 +163,8 @@ A inferência do resultado de uma mutation depende de `returning` estar escrito:
 
 - Sem `returning`: contagem de linhas afetadas (`ValueTask<int>`) para todo comando (`insert`, `update`, `delete`, `insert` de lista e `matched by … else`). Nenhuma cláusula `RETURNING` é emitida.
 - `returning alias`: shape da entidade completa.
-- `returning alias.member`: shape escalar.
-- `returning { ... }`: shape de projeção.
+- `returning alias.member`, ou outro valor da linha sozinho: shape escalar.
+- `returning { ... }`: shape de projeção, com os nomes, os tipos e a nulabilidade de um `select { ... }` do mesmo.
 
 Em `update` e `delete`, o resultado é uma lista desses shapes, com todas as linhas que mudaram, e com `returning one` é um único shape nullable. Em `else discard` e `else update … if` condicional (sem `else keep`), ele também é nullable. `null` significa que nenhuma linha correspondeu ([Returning](mutations.md#returning)). Em um binding `with`, um `insert` sem `returning` ainda vincula a chave primária inserida.
 

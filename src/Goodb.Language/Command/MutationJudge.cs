@@ -502,7 +502,7 @@ internal static class MutationJudge
 
         diagnostics.AddRange(unreturnable);
 
-        return unreturnable.Count == 0 && ok;
+        return !unreturnable.Any(x => x.IsError) && ok;
     }
 
     private static bool ValidateUpdateSelection(

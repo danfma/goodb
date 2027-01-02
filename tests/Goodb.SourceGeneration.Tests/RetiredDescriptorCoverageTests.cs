@@ -111,7 +111,7 @@ public sealed class RetiredDescriptorCoverageTests
     [Arguments("query q() { from o in Order select o { missing: { id } } }", "ORM011")]
     [Arguments("query q() { from u in User select u { orders: missing } }", "ORM011")]
     [Arguments("query q() { from u in User select { u.missing } }", "ORM011")]
-    [Arguments("query q() { from u in User select u.missing }", "ORM001")]
+    [Arguments("query q() { from u in User select u.missing }", "ORM011")]
     [Arguments("mutation m() { delete User u where u.id == 1 returning one u.missing }", "ORM011")]
     [Arguments(
         "mutation m() { delete User u where u.id == 1 returning one { u.missing } }",

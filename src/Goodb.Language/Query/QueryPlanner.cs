@@ -41,6 +41,14 @@ internal sealed class QueryPlanner(PlanningContext context)
     // The queries that are the source, where it is no table (098).
     private RowSource? _combined;
 
+    // What is given by itself (114, 127).
+    private string ValueAlone =>
+        query.Composition is { } composed
+            ? ExpressionText.Shown(composed.Members[0].Value)
+            : $"{query.Alias}.{query.ProjectionFields[0].Name}";
+
+    private bool IsPathAlone => query.Composition?.Members[0].Value is null or NameExpression;
+
     /// <summary>Returns the plan, or <see langword="null"/> after reporting why the query cannot be generated.</summary>
     public PlannedQuery? Plan()
     {
@@ -248,21 +256,20 @@ internal sealed class QueryPlanner(PlanningContext context)
                     one,
                     $"Query '{query.Name}'",
                     "select one",
-                    $"{query.Alias}.{MemberAlone}"
+                    ValueAlone,
+                    IsPathAlone ? ValueAlone : $"name = {ValueAlone}"
                 )
             );
         }
     }
 
+    // One that could not be planned is said already.
     private bool MayGiveNull(ShapePlan? shape) =>
-        shape?.ValueType?.IsNullable
-        ?? root.Model.Properties.Any(x => x.Name == MemberAlone && x.IsNullable);
-
-    // What a 'select one u.email' gives (114).
-    private string MemberAlone =>
-        query.Composition is { } composed
-            ? composed.Members[0].Name
-            : query.ProjectionFields[0].Name;
+        query.ProjectionFields.Count == 0 || shape is not null
+            ? shape?.ValueType is { IsNullable: true }
+            : root.Model.Properties.Any(x =>
+                x.Name == query.ProjectionFields[0].Name && x.IsNullable
+            );
 
     // A projection that names a collection of values (047) or a to-one reference key (086) reads it as a shape does.
     private bool ProjectsShape =>
@@ -319,9 +326,27 @@ internal sealed class QueryPlanner(PlanningContext context)
             }
         }
 
-        if (query.IntoType is not null && !query.IsComposed && !query.IsShaped)
+        if (
+            query.IntoType is not null
+            && (query.SelectsOneValue || (!query.IsComposed && !query.IsShaped))
+        )
         {
             context.Report(DiagnosticDescriptors.IntoWithoutObject);
+        }
+
+        // After a 'group' the row and its members are out of reach.
+        if (
+            query.Body is { Select.IsValueAlone: true, Group: null }
+            && ParameterForMember.Of(
+                query.Composition?.Members[0].Value,
+                root,
+                query.Alias,
+                context.Entities
+            )
+                is { } taken
+        )
+        {
+            context.Diagnostics.Add(taken);
         }
 
         var nodes = ReadNodes();

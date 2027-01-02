@@ -35,7 +35,11 @@ internal sealed partial class UnitParser
             TokenKind.Identifier => !isNested || !FollowsValue(next.Text),
             TokenKind.LeftBrace => alias != OneWord,
             TokenKind.LeftParen => !IsCallOfOne(),
-            TokenKind.Number or TokenKind.String or TokenKind.Cursor => true,
+            TokenKind.Number
+            or TokenKind.ExponentNumber
+            or TokenKind.String
+            or TokenKind.Bang
+            or TokenKind.Cursor => true,
             _ => false,
         };
 
@@ -93,7 +97,10 @@ internal sealed partial class UnitParser
                 or TokenKind.LeftBrace
                 or TokenKind.LeftParen
                 or TokenKind.Number
+                or TokenKind.ExponentNumber
                 or TokenKind.String
+                or TokenKind.Minus
+                or TokenKind.Bang
                 or TokenKind.Cursor
                 or TokenKind.RightBrace
                 or TokenKind.RightParen

@@ -638,12 +638,15 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         if (element.IsNullable)
         {
+            var given = value is null ? "…" : ExpressionText.Shown(value.Unwrapped);
+
             context.Diagnostics.Add(
                 LoneOptionalMember.At(
                     one,
                     $"Query '{context.Query.Name}'",
                     "select one",
-                    value?.Unwrapped is NameExpression written ? written.Path : "…"
+                    given,
+                    value?.Unwrapped is null or NameExpression ? given : $"name = {given}"
                 )
             );
         }

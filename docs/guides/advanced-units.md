@@ -430,7 +430,7 @@ query large_sales(least: Decimal) {
 above holds, and this too:
 
 - **It is no column.** `select s` does not bring it and the C# type does not have it: name it in a list or a shape, as `net` here, and
-  the result has it. `insert`, `set` and `returning` refuse it (`ORM374`): read it in a query. With `@stored` after its name the table
+  the result has it. `returning { s.id; s.net }` gives it too. `insert` and `set` refuse it (`ORM374`). With `@stored` after its name the table
   [keeps it in a column](types-and-constraints.md#a-computed-member-that-the-table-keeps), and all that is said here is the same.
 - `this` is the row, and the body reads what the row itself holds: its members, the key of a reference (`this.customer.id`), and its
   other computed members. `this.customer.first` would be a join that the query does not show, and a collection or a query would be
@@ -529,7 +529,7 @@ The build also refuses, at the line that writes it, a name that the database or 
 | `ORM115` | A member or unit whose name leaves no C# name (`_`), is one a record already has (`equals`, `get_type`, `clone`), or is the name of the type that holds it. The members of a type that `into` names need only a C# name |
 | `ORM116` | A column called `ctid`, `xmin`, `xmax`, `cmin`, `cmax` or `tableoid`, which PostgreSQL adds to every table |
 | `ORM131` | Two types of one namespace with one name: an entity, its `<Entity>Binding`, `<Module>Queries`, `<Module>Commands`, the struct of a group, `<Module>SessionValues` where the module declares a `session` value, a `record`, and the records of results and shapes (`<Unit>Result`, and `<Unit>Result<Reference>` for a nested shape) |
-| `ORM150` | `select one` or `returning one` of one optional member |
+| `ORM150` | `select one` or `returning one` of one value that may be missing |
 
 An entity is a class of its own name, so a name that C# keeps (`class`, `int`, `event`, `record`, `file`, `var` and the
 like) is `ORM115`, as are `Equals` and `GetHashCode` for an entity with a primary key.

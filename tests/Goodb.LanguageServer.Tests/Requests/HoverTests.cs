@@ -114,6 +114,43 @@ public sealed class HoverTests
         await Assert.That(value).Contains(" Titles(string wanted, ");
     }
 
+    // 127: a value alone has no record around it, and what a 'returning' computes is shown as it is read.
+    [Test]
+    [Arguments(
+        "query all_codes() { from i in Item select i.code }",
+        "all_codes",
+        "IReadOnlyList<string>> AllCodes("
+    )]
+    [Arguments(
+        "query all_notes() { from i in Item select i.note }",
+        "all_notes",
+        "IReadOnlyList<string?>> AllNotes("
+    )]
+    [Arguments(
+        "mutation twice() { update Item i where i.id == 1 set { i.id = 2 } returning one i.id * 2 }",
+        "twice",
+        "ValueTask<int?> Twice("
+    )]
+    public async Task A_value_alone_is_shown_as_what_the_unit_gives(
+        string unit,
+        string name,
+        string signature
+    )
+    {
+        await using var session = await Open("plaintext");
+
+        session.Send(
+            "units.goql",
+            "module shop\nentity Item { id: Int @primary; code: String; note: String? }\n"
+                + unit
+                + "\n"
+        );
+
+        var (_, hover, _) = await Shown(session, name + "(");
+
+        await Assert.That(hover).Contains(signature);
+    }
+
     [Test]
     public async Task A_function_of_the_database_and_its_module_are_shown()
     {

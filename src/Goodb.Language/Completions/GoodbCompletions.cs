@@ -295,6 +295,27 @@ internal static class GoodbCompletions
             _ => null,
         };
 
+    private static IEnumerable<Completion> MembersOfTheRowAlone(
+        Expression receiver,
+        ScopeTypes types,
+        CompletionSubject subject
+    ) =>
+        receiver is NameExpression path && types.HeldAt(path) is { } held
+            ? held switch
+            {
+                ReceiverType.OfRow row => MemberItems
+                    .Properties(row.Entity, subject)
+                    .Concat(MemberItems.ToOneReferences(row.Entity, subject))
+                    .Concat(MemberItems.Computed(row.Entity, subject)),
+                ReceiverType.OfKey key => MemberItems.Of(key, subject),
+                _ => [],
+            }
+        // A part of a value, as the year of a date, unless the value is of another row.
+        : receiver is not NameExpression { Segments.Count: > 2 }
+        && types.Of(receiver) is ReceiverType.OfValue value
+            ? MemberItems.Of(value, subject)
+        : [];
+
     private static IEnumerable<Completion> MembersOf(
         ExpectedMember expected,
         CompletionSubject subject
@@ -304,11 +325,7 @@ internal static class GoodbCompletions
 
         if (expected.IsOfTheRowAlone)
         {
-            return
-                expected.Receiver is NameExpression held
-                && types.HeldAt(held) is ReceiverType.OfKey key
-                ? MemberItems.Of(key, subject)
-                : [];
+            return MembersOfTheRowAlone(expected.Receiver, types, subject);
         }
 
         var receiver = types.Of(expected.Receiver);

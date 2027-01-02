@@ -21,7 +21,7 @@ internal sealed record TranslatedUpdateSelection(
 /// <param name="Assignments">What it assigns.</param>
 /// <param name="OnConflict">What its <c>on conflict … update</c> assigns.</param>
 /// <param name="Where">The conditions it filters by.</param>
-/// <param name="Binds">The values it binds.</param>
+/// <param name="Binds">The values it binds, besides those of its <c>returning</c>.</param>
 /// <param name="Filled">What an insert writes besides its assignments, in the order of its columns.</param>
 /// <param name="Omitted">What an insert leaves out; nothing for another command.</param>
 /// <param name="Checks">The shared parts that C# compares, before the statement that writes them.</param>
@@ -53,8 +53,12 @@ internal sealed record TranslatedCommand(
     /// <summary>The <c>if</c> condition of <c>else update</c> (083 FR-010..FR-012), or null.</summary>
     public SqlExpr? ConflictCondition { get; init; }
 
-    /// <summary>What it gives back of a reference of the row, or null where it gives none.</summary>
+    /// <summary>What it gives back where that is more than members of the row as they are, or null.</summary>
     public ReturnedRow? Returned { get; init; }
+
+    /// <summary>The values it binds, those of its <c>returning</c> last, in the order of the parameter numbers.</summary>
+    public IReadOnlyList<SqlBind> BindsWithReturned =>
+        Returned is { Binds.Count: > 0 } returned ? [.. Binds, .. returned.Binds] : Binds;
 
     /// <summary>The call, where the command is one (110), or null.</summary>
     public DatabaseCallExpr? Call { get; init; }
@@ -97,12 +101,12 @@ internal static class CommandStatements
             // Without 'returning' (or a binding), an insert counts its rows and emits no RETURNING (081).
             // With 'else keep' over a list (080), statement 1 inserts with DO NOTHING and statement 2 selects the rows.
             var returned =
-                cmd.Rows is not null && cmd.Conflict is { KeepsRefusedRow: true } ? []
+                ReturnsApart(cmd) ? []
                 : shape is not null
                     ? ReturningColumns(shape, translated.Returned, root, entities, convention)
                 : [];
 
-            List<ColumnExpr> handedBack =
+            List<SqlExpr> handedBack =
             [
                 .. returned,
                 .. OwnerKeyOf(root, entities, convention, translated)
@@ -186,7 +190,7 @@ internal static class CommandStatements
             return new UpdateStatement(table, assignments, translated.Where, returning, rowAlias);
         }
 
-        List<ColumnExpr> columns =
+        List<SqlExpr> columns =
         [
             .. returning ?? [],
             .. key.Select(x => new ColumnExpr(Alias: null, x.Referenced, x.Stored)),
@@ -197,6 +201,17 @@ internal static class CommandStatements
             ? new UpdateStatement(table, assignments, translated.Where, columns, rowAlias)
             : LockedRows(table, returning ?? [], key, translated.Where, cmd.Alias);
     }
+
+    /// <summary>The values that the statement of a command binds.</summary>
+    public static IReadOnlyList<SqlBind> BindsOf(
+        CommandModel command,
+        TranslatedCommand translated
+    ) => ReturnsApart(command) ? translated.Binds : translated.BindsWithReturned;
+
+    // The rows that an insert from a list keeps are read by a statement of their own (080), which alone returns and binds
+    // what the 'returning' has.
+    private static bool ReturnsApart(CommandModel command) =>
+        command is { Rows: not null, Conflict.KeepsRefusedRow: true };
 
     /// <summary>
     /// The columns of the key of the row that the statements over its collections are run for; none where the command
@@ -224,7 +239,7 @@ internal static class CommandStatements
     // What an update would return without setting anything: the columns of the result, then those of the key.
     private static SelectBlock LockedRows(
         TableRef table,
-        IReadOnlyList<ColumnExpr> returning,
+        IReadOnlyList<SqlExpr> returning,
         IReadOnlyList<ReferenceColumn> key,
         IReadOnlyList<SqlExpr> where,
         string alias
@@ -232,7 +247,7 @@ internal static class CommandStatements
     {
         List<SqlSelectItem> items =
         [
-            .. returning.Select(x => new ExpressionItem(x with { Alias = alias })),
+            .. returning.Select(x => new ExpressionItem(ReturnedValues.From(alias, x))),
             .. key.Select(x => new ExpressionItem(new ColumnExpr(alias, x.Referenced, x.Stored))),
         ];
 
@@ -317,7 +332,7 @@ internal static class CommandStatements
 
     // The RETURNING column list (database names) for a result shape: Entity → all columns; Projection → the
     // projected members; Scalar → the single member; Key → the columns of the key.
-    public static List<ColumnExpr> ReturningColumns(
+    public static List<SqlExpr> ReturningColumns(
         ReturningShape shape,
         ReturnedRow? returned,
         CatalogEntity root,
@@ -327,18 +342,19 @@ internal static class CommandStatements
         shape.Kind switch
         {
             _ when returned is not null => [.. returned.Columns],
-            ReturningKind.Entity => ColumnsOfTheTable(root, entities, convention),
+            ReturningKind.Entity => [.. ColumnsOfTheTable(root, entities, convention)],
             ReturningKind.Key =>
             [
                 .. entities
                     .KeyOf(root, convention)
                     .Columns.Select(x => new ColumnExpr(Alias: null, x.Column, x.Stored)),
             ],
-            _ => shape
-                .Members.Select(m =>
+            _ =>
+            [
+                .. shape.Members.Select(m =>
                     Returned(root.Model.Properties.First(x => x.Name == m.Name), convention)
-                )
-                .ToList(),
+                ),
+            ],
         };
 
     /// <summary>Every column of the table of an entity, with its type.</summary>
@@ -398,7 +414,7 @@ internal static class CommandStatements
         TableRef table,
         IReadOnlyList<SqlAssignment> written,
         IReadOnlyList<ColumnExpr> conflictCols,
-        IReadOnlyList<ColumnExpr> returned,
+        IReadOnlyList<SqlExpr> returned,
         TranslatedCommand translated
     )
     {
@@ -427,6 +443,7 @@ internal static class CommandStatements
 
         var paramMap = new Dictionary<int, int>();
         var selectBinds = new List<SqlBind>();
+        var binds = translated.BindsWithReturned;
 
         var rewriter = new SqlRewriter(
             static x => x,
@@ -436,7 +453,7 @@ internal static class CommandStatements
                 {
                     mapped = selectBinds.Count + 1;
                     paramMap[p.Index] = mapped;
-                    selectBinds.Add(translated.Binds[p.Index - 1]);
+                    selectBinds.Add(binds[p.Index - 1]);
                 }
 
                 return p with
@@ -447,7 +464,10 @@ internal static class CommandStatements
         );
 
         var renumbered = predicates.Select(rewriter.Rewrite).ToList();
-        var selectItems = returned.Select(x => (SqlSelectItem)new ExpressionItem(x)).ToList();
+
+        var selectItems = returned
+            .Select(x => (SqlSelectItem)new ExpressionItem(rewriter.Rewrite(x)))
+            .ToList();
 
         var select = new SelectBlock(new TableSource(table, Alias: null), [.. selectItems])
         {
@@ -463,7 +483,7 @@ internal static class CommandStatements
         TableRef table,
         IReadOnlyList<SqlAssignment> written,
         IReadOnlyList<ColumnExpr> conflictCols,
-        IReadOnlyList<ColumnExpr> returned,
+        IReadOnlyList<SqlExpr> returned,
         TranslatedCommand translated
     )
     {
@@ -471,6 +491,7 @@ internal static class CommandStatements
         var paramMap = new Dictionary<int, int>();
         var rowColMap = new Dictionary<int, int>();
         var selectBinds = new List<SqlBind>();
+        var binds = translated.BindsWithReturned;
         var subsetRowBinds = new List<int>();
 
         int MapBind(int oldIndex)
@@ -479,7 +500,7 @@ internal static class CommandStatements
             {
                 mapped = selectBinds.Count + 1;
                 paramMap[oldIndex] = mapped;
-                selectBinds.Add(translated.Binds[oldIndex - 1]);
+                selectBinds.Add(binds[oldIndex - 1]);
             }
 
             return mapped;
@@ -526,7 +547,7 @@ internal static class CommandStatements
         var select = new SelectKeptRowsStatement(
             table,
             new InsertedRows(new EquatableArray<int>([.. subsetRowBinds])),
-            new EquatableArray<ColumnExpr>([.. returned]),
+            [.. returned.Select(rewriter.Rewrite)],
             new EquatableArray<ColumnExpr>([.. conflictCols]),
             new EquatableArray<SqlValue>([.. keyValues]),
             cmd.OrderByItem is not null

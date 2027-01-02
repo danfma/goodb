@@ -1,15 +1,59 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
 internal sealed partial class UnitParser
 {
-    // How a value that the row does not hold is written at the cursor, or null where a member or the row may be.
-    // 'name = value' is of a 'select': the row has no such member to read through its alias (#370).
-    private string? RefusedValueHere() =>
-        IsAtNamedValue() ? $"{Current.Text} = …" : ComputedValueHere();
+    private const string ComputedMemberIsNamed = "a computed member is named, as in 'total = …'";
+
+    private static ExpressionPlace OfTheWrittenRow => new() { ReadsTheRowAlone = true };
+
+    // A member of the list: 'name = value', or a path, which is named by its last part. Any other value has to have a name, as
+    // in a 'select'.
+    private SelectedMember? ParseReturnedItem(string alias)
+    {
+        var start = Current;
+
+        if (IsAtNamedValue())
+        {
+            _said?.Declare(start, NameKind.ResultMember);
+            _pos += 2;
+
+            return ParseExpression(place: OfTheWrittenRow) is { } named
+                ? new SelectedMember(start.Text, LocationOf(start))
+                {
+                    Value = named,
+                    IsNamed = true,
+                }
+                : null;
+        }
+
+        if (!IsAtComputedValue())
+        {
+            return ParseReturnedMember(alias);
+        }
+
+        if (ParseExpression(place: OfTheWrittenRow) is not null)
+        {
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.SyntaxError, start, ComputedMemberIsNamed)
+            );
+        }
+
+        return null;
+    }
+
+    private SelectedMember? ParseComputedValueAlone()
+    {
+        var location = LocationOf(Current);
+
+        return ParseExpression(place: OfTheWrittenRow) is { } value
+            ? new SelectedMember(QueryModel.OneValueName, location) { Value = value }
+            : null;
+    }
 
     // A member of the row, or what the row holds of one that it refers to, as 'o.shop.id'.
     private SelectedMember? ParseReturnedMember(string alias)
@@ -26,10 +70,7 @@ internal sealed partial class UnitParser
 
         var row = Current;
 
-        if (
-            ParseExpression(place: new ExpressionPlace { ReadsTheRowAlone = true })
-            is not NameExpression path
-        )
+        if (ParseExpression(place: OfTheWrittenRow) is not NameExpression path)
         {
             return null;
         }
@@ -45,65 +86,47 @@ internal sealed partial class UnitParser
 
         var last = path.Segments[path.Segments.Count - 1];
 
-        return new SelectedMember(last.Text, last.Location) { Path = path.NamedByItself() };
+        return new SelectedMember(last.Text, last.Location) { Value = path.NamedByItself() };
     }
+
+    // 'session.tenant_id', a parameter or a member of a record.
+    private bool IsAtValueOfTheCaller(string alias) =>
+        Current.Kind == TokenKind.Identifier
+        && Current.Text != alias
+        && (
+            _parameterNames.Contains(Current.Text)
+            || (Current.Text == "session" && Peek().Kind == TokenKind.Dot)
+        );
 
     private bool IsAtNamedValue() =>
         Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Equals;
 
-    // It is refused where the entity is known, since what is said of it names the key (#384). Where the value cannot be read
-    // either, it is refused here and alone: it has no place, whatever it is. A completion offers nothing in it.
-    private RefusedValue? ParseRefusedValue(string written)
-    {
-        var refused = new RefusedValue(written, LocationOf(Current));
-        var said = _diagnostics.Count;
-
-        if (IsAtNamedValue())
-        {
-            _pos += 2;
-        }
-
-        if (_cursor is null && ParseExpression() is not null && _diagnostics.Count == said)
-        {
-            return refused;
-        }
-
-        _diagnostics.RemoveRange(said, _diagnostics.Count - said);
-        _diagnostics.Add(refused.Refusal());
-
-        return null;
-    }
-
-    // How the value at the cursor starts, or null where it may be a member or the row.
-    private string? ComputedValueHere()
+    // Whether what is at the cursor is more than the row or a path of it.
+    private bool IsAtComputedValue()
     {
         if (Current.Kind != TokenKind.Identifier)
         {
-            return Current.Kind switch
-            {
-                TokenKind.Minus or TokenKind.Bang => $"{Current.Text}…",
-                TokenKind.LeftParen => "(…)",
-                TokenKind.Number or TokenKind.ExponentNumber => Current.Text,
-                TokenKind.String => $"\"{Current.Text}\"",
-                _ => null,
-            };
+            return Current.Kind
+                is TokenKind.Minus
+                    or TokenKind.Bang
+                    or TokenKind.LeftParen
+                    or TokenKind.Number
+                    or TokenKind.ExponentNumber
+                    or TokenKind.String;
         }
 
         if (Current.Text is "true" or "false" or "null")
         {
-            return Current.Text;
+            return true;
         }
 
         var end = EndOfPath(_pos);
-        var path = string.Concat(_tokens.GetRange(_pos, end - _pos).ConvertAll(x => x.Text));
-        var next = _tokens[end];
 
-        var isOnItsLine = !ItemEnd.IsNewLine(_tokens[end - 1], next);
-
-        return next.Kind == TokenKind.LeftParen && isOnItsLine ? $"{path}(…)"
-            : next.Kind == TokenKind.LeftBracket && isOnItsLine ? $"{path}[…]"
-            : IsOperatorAfterMember(end) ? $"{path} {next.Text} …"
-            : null;
+        return IsOperatorAfterMember(end)
+            || (
+                _tokens[end].Kind is TokenKind.LeftParen or TokenKind.LeftBracket
+                && !ItemEnd.IsNewLine(_tokens[end - 1], _tokens[end])
+            );
     }
 
     // The token after 'a.b.c', 'a?.b' or 'std::f'.

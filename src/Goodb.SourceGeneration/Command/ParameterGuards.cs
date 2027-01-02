@@ -18,7 +18,7 @@ internal static class ParameterGuards
     {
         var bound = new HashSet<string>(
             mutation
-                .Statements.SelectMany(x => x.Binds)
+                .Statements.SelectMany(x => x.BindsWithKeptRead)
                 .Select(x => ParameterOf(x.Input))
                 .OfType<ParameterInput>()
                 .Select(x => x.Name),
@@ -81,7 +81,7 @@ internal static class ParameterGuards
     )
     {
         var values = steps
-            .SelectMany(x => x.Binds)
+            .SelectMany(x => x.BindsWithKeptRead)
             .Where(x => x.Input is BindingInput { Limit: not null })
             .Select(x => BoundExpression.Of(x, UnitWriter.SessionName))
             .Distinct()
@@ -119,7 +119,7 @@ internal static class ParameterGuards
     )
     {
         var limited = mutation
-            .Statements.SelectMany(x => x.Binds)
+            .Statements.SelectMany(x => x.BindsWithKeptRead)
             .Where(x => isHeld(x.Input))
             .Select(x => BoundExpression.Of(x, UnitWriter.SessionName))
             .Distinct();
@@ -208,7 +208,7 @@ internal static class ParameterGuards
         );
 
         var parts = mutation
-            .Statements.SelectMany(x => x.Binds)
+            .Statements.SelectMany(x => x.BindsWithKeptRead)
             .Where(x => x.Input is ParameterInput { Part: not null })
             .Select(x => (x.Type, Parameter: (ParameterInput)x.Input))
             .Distinct();

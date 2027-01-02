@@ -103,7 +103,7 @@ internal static class MutationPlanner
                 root,
                 result,
                 CommandStatements.Of(command, root, entities, convention, result, translated),
-                translated.Binds,
+                CommandStatements.BindsOf(command, translated),
                 translated.Omitted
             )
             {
@@ -353,6 +353,17 @@ internal static class MutationPlanner
                 )
             );
 
+            var members = ReturnedMembers.Of(command, root, module, entities, convention);
+
+            if (names is not null)
+            {
+                members?.TellNames(names);
+            }
+
+            // The judge found them in the row, and they are bound after everything else.
+            var returned = members?.Plan(called, scope.BindCount);
+            isWhole &= members is null || returned is not null;
+
             var translated = new TranslatedCommand(
                 written,
                 overwritten,
@@ -371,7 +382,7 @@ internal static class MutationPlanner
                     : null,
                 ConflictCondition = conflict.Condition,
                 Selection = selection,
-                Returned = Returned(command, root, module, entities, convention, names),
+                Returned = returned,
             };
 
             ReportUnwritableList(command, translated, diagnostics);
@@ -415,29 +426,6 @@ internal static class MutationPlanner
         }
 
         return isWhole && ErrorCount(diagnostics) == errorsBefore ? statements : null;
-    }
-
-    // The judge found them in the row; here the names in them are told.
-    private static ReturnedRow? Returned(
-        CommandModel command,
-        CatalogEntity root,
-        string module,
-        EntityCatalog entities,
-        NamingConvention convention,
-        NameIndex? names
-    )
-    {
-        if (ReturnedMembers.Of(command, root, module, entities, convention) is not { } members)
-        {
-            return null;
-        }
-
-        if (names is not null)
-        {
-            members.TellNames(names);
-        }
-
-        return members.Plan();
     }
 
     // What only the values that were read tell of an insert from a list.

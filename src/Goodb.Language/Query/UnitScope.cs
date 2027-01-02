@@ -19,7 +19,10 @@ namespace Goodb.SourceGeneration.Query;
 internal sealed record CollectionRefusal(DiagnosticDescriptor Descriptor, string[] Arguments)
 {
     public static CollectionRefusal OfAMutation { get; } =
-        new(DiagnosticDescriptors.UnsupportedForm, ["a collection is not read in a mutation"]);
+        new(
+            DiagnosticDescriptors.UnsupportedForm,
+            ["a collection is not read in a mutation; read it in a query"]
+        );
 }
 
 /// <summary>

@@ -1,0 +1,308 @@
+# Feature 127: a 'returning' takes what a 'select' takes, of the row that was written. Each list stands in a query too.
+module readings
+
+function made_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"calls_new_id"
+function fold(value: String): String = "lower"
+function magnitude(value: Decimal): Decimal = postgres::"pg_catalog.abs", sqlite::"abs"
+
+scalar Phase extending String @csharp("Goodb.UserTypes.Domain.TicketState", converter: "Goodb.UserTypes.Persistence.TicketStateConverter")
+
+entity Station { id: Int @primary; name: String }
+
+entity Reading {
+  id: Int @primary
+  station: Station
+  checked_by: Station?
+  code: String
+  note: String?
+  amount: Int
+  price: Decimal
+  discount: Decimal?
+  factor: Double
+  done: Bool
+  phase: Phase
+  day: Date
+  hour: Time
+  taken_at: DateTime
+  local_at: LocalDateTime
+  closed_at: DateTime?
+  token: Uuid
+}
+
+extension Reading {
+  net { this.price - (this.discount ?? 0) }
+  doubled { this.amount * 2 }
+  kept_net: Decimal @stored { this.price - (this.discount ?? 0) }
+  kept_size @stored { this.amount > 10 ? "big" : "small" }
+  kept_local @stored { this.local_at }
+}
+
+record NewReading {
+  id: Int
+  station: Station
+  code: String
+  amount: Int
+  price: Decimal
+  phase: Phase
+  day: Date
+  hour: Time
+  taken_at: DateTime
+  local_at: LocalDateTime
+  token: Uuid
+}
+
+mutation add_station(id: Int, name: String) { insert Station s { s.id = id; s.name = name } }
+
+mutation add_readings(items: List<NewReading>) {
+  insert Reading r from i in items {
+    r.id = i.id
+    r.station = i.station
+    r.code = i.code
+    r.amount = i.amount
+    r.price = i.price
+    r.factor = 1.5
+    r.done = false
+    r.phase = i.phase
+    r.day = i.day
+    r.hour = i.hour
+    r.taken_at = i.taken_at
+    r.local_at = i.local_at
+    r.token = i.token
+  }
+  returning { reading_id = r.id; twice = r.amount * 2; cost = r.price * r.amount; r.net; r.kept_size; folded = fold(r.code) }
+  order by i
+}
+
+# One of each kind that SQLite keeps in its own way.
+query kinds_of_reading(id: Int, by: Int) {
+  from r in Reading
+  where r.id == id
+  select one {
+    r.station.id
+    reading_id = r.id
+    cost = r.price * r.amount
+    lowered = r.price - (r.discount ?? 0)
+    off = r.discount
+    scaled = r.factor * 2
+    is_done = r.done
+    is_big = r.amount > 10 && !r.done
+    state = r.phase
+    shown = r.done ? r.code : "open"
+    on = r.day
+    at = r.hour
+    taken = r.taken_at
+    local = r.local_at
+    last = r.closed_at ?? r.taken_at
+    year = r.day.year
+    folded = fold(r.code)
+    key = r.token
+    by_caller = r.amount + by
+    steady = magnitude(r.price) * r.amount
+    none = r.note ?? "none"
+    r.checked_by
+    r.net
+    r.doubled
+    r.kept_net
+    r.kept_size
+    r.kept_local
+  }
+}
+
+mutation touch_reading(id: Int, by: Int, amount: Int) {
+  update Reading r where r.id == id set { r.amount = amount; r.discount = 0.25 }
+  returning one {
+    r.station.id
+    reading_id = r.id
+    cost = r.price * r.amount
+    lowered = r.price - (r.discount ?? 0)
+    off = r.discount
+    scaled = r.factor * 2
+    is_done = r.done
+    is_big = r.amount > 10 && !r.done
+    state = r.phase
+    shown = r.done ? r.code : "open"
+    on = r.day
+    at = r.hour
+    taken = r.taken_at
+    local = r.local_at
+    last = r.closed_at ?? r.taken_at
+    year = r.day.year
+    folded = fold(r.code)
+    key = r.token
+    by_caller = r.amount + by
+    steady = magnitude(r.price) * r.amount
+    none = r.note ?? "none"
+    r.checked_by
+    r.net
+    r.doubled
+    r.kept_net
+    r.kept_size
+    r.kept_local
+  }
+}
+
+mutation drop_reading(id: Int, by: Int) {
+  delete Reading r where r.id == id
+  returning one {
+    r.station.id
+    reading_id = r.id
+    cost = r.price * r.amount
+    lowered = r.price - (r.discount ?? 0)
+    off = r.discount
+    scaled = r.factor * 2
+    is_done = r.done
+    is_big = r.amount > 10 && !r.done
+    state = r.phase
+    shown = r.done ? r.code : "open"
+    on = r.day
+    at = r.hour
+    taken = r.taken_at
+    local = r.local_at
+    last = r.closed_at ?? r.taken_at
+    year = r.day.year
+    folded = fold(r.code)
+    key = r.token
+    by_caller = r.amount + by
+    steady = magnitude(r.price) * r.amount
+    none = r.note ?? "none"
+    r.checked_by
+    r.net
+    r.doubled
+    r.kept_net
+    r.kept_size
+    r.kept_local
+  }
+}
+
+mutation fold_codes(amount: Int) { update Reading r where r.amount == amount set { r.done = true } returning fold(r.code) }
+mutation cost_of_one(id: Int) { update Reading r where r.id == id set { r.amount += 1 } returning one r.price * r.amount }
+mutation net_of_one(id: Int) { update Reading r where r.id == id set { r.discount = 1 } returning one r.net }
+mutation kept_of_one(id: Int) { update Reading r where r.id == id set { r.discount = 2 } returning one r.kept_net }
+
+mutation kept_list_of_one(id: Int) { update Reading r where r.id == id set { r.discount = 1 } returning one { r.kept_net } }
+mutation net_list_of_one(id: Int) { update Reading r where r.id == id set { r.discount = 2 } returning one { r.net } }
+
+mutation stamp_reading(id: Int) {
+  update Reading r where r.id == id set { r.done = true } returning one { at = now(); made = made_id(); again = made_id() }
+}
+
+mutation take_readings(count: Int, by: Int) {
+  update Reading r where r.amount > 0 order by r.id take count set { r.amount += 1 }
+  returning { reading_id = r.id; sum = r.amount + by; cost = r.price * r.amount }
+}
+
+mutation take_free_readings(count: Int, by: Int) {
+  update Reading r where r.amount > 0 order by r.id take count skip locked set { r.amount += 1 }
+  returning { reading_id = r.id; sum = r.amount + by; cost = r.price * r.amount }
+}
+
+mutation save_reading(item: NewReading, by: Int) {
+  insert Reading r matched by r.id {
+    r.id = item.id
+    r.station = item.station
+    r.code = item.code
+    r.amount = item.amount
+    r.price = item.price
+    r.factor = 1.5
+    r.done = false
+    r.phase = item.phase
+    r.day = item.day
+    r.hour = item.hour
+    r.taken_at = item.taken_at
+    r.local_at = item.local_at
+    r.token = item.token
+  }
+  else update { r.amount = item.amount }
+  returning { reading_id = r.id; sum = r.amount + by; cost = r.price * r.amount; r.net }
+}
+
+mutation keep_reading(item: NewReading, by: Int) {
+  insert Reading r matched by r.id {
+    r.id = item.id
+    r.station = item.station
+    r.code = item.code
+    r.amount = item.amount
+    r.price = item.price
+    r.factor = 1.5
+    r.done = false
+    r.phase = item.phase
+    r.day = item.day
+    r.hour = item.hour
+    r.taken_at = item.taken_at
+    r.local_at = item.local_at
+    r.token = item.token
+  }
+  else keep
+  returning { reading_id = r.id; sum = r.amount + by; cost = r.price * r.amount; r.net; on = r.day }
+}
+
+mutation keep_readings(items: List<NewReading>, by: Int) {
+  insert Reading r from i in items matched by r.id {
+    r.id = i.id
+    r.station = i.station
+    r.code = i.code
+    r.amount = i.amount
+    r.price = i.price
+    r.factor = 1.5
+    r.done = false
+    r.phase = i.phase
+    r.day = i.day
+    r.hour = i.hour
+    r.taken_at = i.taken_at
+    r.local_at = i.local_at
+    r.token = i.token
+  }
+  else keep
+  returning { reading_id = r.id; sum = r.amount + by; cost = r.price * r.amount; r.net; on = r.day }
+}
+
+mutation save_readings(items: List<NewReading>, by: Int) {
+  insert Reading r from i in items matched by r.id {
+    r.id = i.id
+    r.station = i.station
+    r.code = i.code
+    r.amount = i.amount
+    r.price = i.price
+    r.factor = 1.5
+    r.done = false
+    r.phase = i.phase
+    r.day = i.day
+    r.hour = i.hour
+    r.taken_at = i.taken_at
+    r.local_at = i.local_at
+    r.token = i.token
+  }
+  else update { r.amount = i.amount }
+  returning { reading_id = r.id; sum = r.amount + by; cost = r.price * r.amount }
+  order by i
+}
+
+# A binding holds the value, and the last command gives a list of its own.
+mutation carry_reading(source: Int, target: Int, by: Int) {
+  atomic {
+    with cost = (update Reading r where r.id == source set { r.amount = 3 } returning one r.price * r.amount + by)
+    update Reading r where r.id == target set { r.price = cost } returning one { reading_id = r.id; more = r.price + by; r.net }
+  }
+}
+
+# Feature 127 (#447): a value alone.
+query codes() { from r in Reading order by r.id select r.code }
+query notes() { from r in Reading order by r.id select r.note }
+query station_names() { from r in Reading order by r.id select r.station.name }
+query stations_met() { from r in Reading select distinct r.station.name }
+query folded_codes() { from r in Reading order by r.id select fold(r.code) }
+query costs() { from r in Reading order by r.id select r.price * r.amount }
+query kept_nets() { from r in Reading order by r.id select r.kept_net }
+query closings() { from r in Reading order by r.id select r.closed_at }
+query discounts() { from r in Reading order by r.id select r.discount }
+query checkers() { from r in Reading order by r.id select r.checked_by }
+query raised_discounts() { from r in Reading order by r.id select r.discount * 2 }
+query phases() { from r in Reading order by r.id select r.phase }
+query days() { from r in Reading order by r.id select r.day }
+query code_of(id: Int) { from r in Reading where r.id == id select one r.code }
+query station_name_of(id: Int) { from r in Reading where r.id == id select one r.station.name }
+query cost_of(id: Int) { from r in Reading where r.id == id select one r.price * r.amount }
+query counted_stations() { from r in Reading group r by r.station.name into g order by g.name select count(g) }
+query let_codes() { from r in Reading let c = fold(r.code) order by r.id select c }
+stream query streamed_codes() { from r in Reading order by r.id select r.code }
+stream query streamed_notes() { from r in Reading order by r.id select r.note }

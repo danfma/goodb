@@ -59,8 +59,7 @@ internal sealed record QueryModel(
     public IEnumerable<QueryParameter> DeclaredParameters => Parameters.Concat(Unfinished.Untyped);
 
     /// <summary>
-    /// Whether a query without <c>from</c> selects one value rather than named ones (042, 056), or one with it the value of
-    /// one member (114).
+    /// Whether it selects one value rather than named ones: without a <c>from</c> (042, 056), or of each row (114, 127).
     /// </summary>
     public bool SelectsOneValue { get; init; }
 
@@ -331,8 +330,11 @@ internal sealed record SelectModel(
     /// <summary>Where <c>one</c> stands, which asks for one row at most (114); null without the word.</summary>
     public LocationInfo? One { get; init; }
 
-    /// <summary>Whether <see cref="Projection"/> is a member that <c>select one u.email</c> gives by itself (114).</summary>
-    public bool IsMemberAlone { get; init; }
+    /// <summary>
+    /// Whether it gives one value by itself (114, 127): the one member of <see cref="Projection"/>, as <c>select u.email</c>,
+    /// or that of <see cref="Composition"/>.
+    /// </summary>
+    public bool IsValueAlone { get; init; }
 
     /// <summary>Whether it names members, so that it is neither the row nor one value.</summary>
     public bool HasMembers => Composition is not null || Shape is not null || Projection.Count > 0;
@@ -410,13 +412,23 @@ internal sealed record CompositionMember(string Name, Expression Value, Location
 internal sealed record SelectedMember(string Name, LocationInfo? Location)
 {
     /// <summary>
-    /// The path of one that a <c>returning</c> lists under a reference, as <c>o.shop.id</c>, which has the name of its last
-    /// part; null for a member of the row itself.
+    /// What a <c>returning</c> gives for it (127), where that is no member of the row by its own name: a part of a reference,
+    /// as <c>o.shop.id</c>, which has the name of its last part, or any value with a name of its own.
     /// </summary>
-    public NameExpression? Path { get; init; }
+    public Expression? Value { get; init; }
 
-    /// <summary>It as it is written of the row with the alias.</summary>
-    public string WrittenOf(string alias) => Path?.Path ?? $"{alias}.{Name}";
+    /// <summary>Whether the list gives <see cref="Value"/> the name, as <c>order_id = o.id</c>.</summary>
+    public bool IsNamed { get; init; }
+
+    /// <summary>Its value as it is written of the row with the alias.</summary>
+    public string ValueOf(string alias) =>
+        Value is null ? $"{alias}.{Name}" : ExpressionText.Shown(Value);
+
+    /// <summary>It as a list takes it: a value that is no path has a name there.</summary>
+    public string WrittenOf(string alias) =>
+        IsNamed ? $"{Name} = {ValueOf(alias)}"
+        : Value is null or NameExpression ? ValueOf(alias)
+        : $"name = {ValueOf(alias)}";
 }
 
 /// <summary>

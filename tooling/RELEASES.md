@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Language — `select` and `returning` take the same (127, #462, #447)
+
+- `returning` takes what a `select` takes, as long as the value is of the written row: names with `=`, computed values, calls and computed
+  members, in a list or alone. Names, types and nullability are those of the `select`.
+
+  ```goql
+  returning { o.shop.id; order_id = o.id }    # RETURNING "shop_id", "id"
+  returning { o.id; double = o.total * 2 }    # RETURNING "id", "total" * 2
+  returning lower(o.code)                     # RETURNING lower("code")
+  ```
+
+  The values are those after the write, and of a `delete` those of the row that it deleted. What needs another row (a member beyond a reference, a
+  collection, an aggregate, a query in parentheses) is an error as before: read it in a query. `returning o { … }` and a name without braces stay errors.
+- `select c.name` gives the value alone, as `select one c.name` did: an `IReadOnlyList<string>`, or an `IAsyncEnumerable<string>` of a `stream query`, also
+  after `distinct`. It is any value that a member of a list can be, as `x.customer.name` or `lower(c.name)`. The SQL is that of `select { c.name }`, which
+  stays a record of one member. A `view` takes none, and there is no `into` after one.
+- `select one` and `returning one` of any value that may be missing are `ORM150`, which says how to write it in a list.
+- A parameter alone with the name of a member of the row, as `select name`, is `ORM072`: write `c.name`, or rename the parameter.
+- Two members of one name in a `returning` (`ORM028`) are told the form with a name, as `order_id = o.id`.
+- Nothing that was built before has another SQL or C#.
+
 ### Language — a `join` follows a reference or a collection (120, #459)
 
 - `join o in j.owner`, `left join b in j.backup` and `join l in o.lines` need no `on`: the relation says how the rows are joined, a key of several
@@ -209,7 +230,7 @@
   `by` another one, and each part of a key of several, also one that is `shared`. Only `returning o` gave them before.
 - What needs the other row, as `o.shop.name`, is `ORM065`, which says that a query reads it. `o.shop.id` was `ORM020` of a "leading-dot
   member", which it is not, and `o.shop` an unknown member. That message is of a dot with nothing before it alone now, in a query too.
-- `{ o.shop.id; o.id }` has two members `Id` in C# and is `ORM028`, as in a `select`. Return `o.shop`.
+- `{ o.shop.id; o.id }` has two members `Id` in C# and is `ORM028`, as in a `select`. Name one, as `order_id = o.id`, or return `o.shop`.
 
 ### Language — one row at most, by `select one` and `returning one` (114, #403)
 
@@ -349,11 +370,6 @@
 - A sentence with `from … in …`, `query failed (…)`, `is required` or `when empty`, the text of a log with `{Name}` and a regular expression are no longer
   taken for GoodbQL. A value alone with `is null` may be C#.
 - What is in doubt is listed with its line, and left. So a run may list more texts than before: write those that are GoodbQL by hand.
-
-### Language — a computed value after `returning` is told as one (#407)
-
-- `returning lower(k.email)` said that the alias `lower` is not declared (`ORM022`), and `returning k.paid + 1` was a syntax error alone. A call, an
-  operator, a literal and a value in parentheses are one `ORM001` at the value, also inside `{ … }`, which says what `returning` takes and where to compute the value.
 
 ### Language — `across_tenants: true`, for a `unique` that is meant for all tenants (118, #419)
 
@@ -533,8 +549,8 @@
 
 ### Language — what `returning` takes, and an index over a call under a policy (#370)
 
-- `returning { o.id; n = o.total - 1 }` was `ORM024`, which said to write `o.n`, and there is no such member. It is `ORM001` now, which
-  says that `returning` takes members of the row as they are.
+- `returning { o.id; n = o.total - 1 }` was `ORM024`, which said to write `o.n`, and there is no such member. `returning` takes it
+  now (127).
 - The guides say that PostgreSQL does not search an index over a call, as `index(tenant_id, lower(email))`, by that call for a role that a
   policy holds, and what to do: keep the normalized value in a member, and index that. Nothing changed in the SQL.
 

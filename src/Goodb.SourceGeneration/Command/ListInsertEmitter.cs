@@ -44,7 +44,7 @@ internal static class ListInsertEmitter
         ParameterGuards.EmitDecimalGuardsOfSession(w, mutation);
         SharedPartCheckWriter.Write(w, step.Checks);
 
-        var readsValues = SessionRequirements.ReadsValues([step.Binds]);
+        var readsValues = SessionRequirements.ReadsValues([step.BindsWithKeptRead]);
 
         if (step.Kept is not null && result.Materializer is { } keptMaterializer)
         {

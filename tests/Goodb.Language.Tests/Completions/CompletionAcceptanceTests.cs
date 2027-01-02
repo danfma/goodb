@@ -83,7 +83,7 @@ public sealed partial class CompletionAcceptanceTests
         "is a list",
         "is optional",
         // ORM150: the same member is right in braces, as 'returning { t.seen }'.
-        "of an optional member could not tell",
+        "of a value that may be missing could not tell",
         "is not a method",
         "a parameter, a literal or a 'with' binding of that type",
         // ORM065: an instant is offered where a date or a time is taken, as it begins '(at in zone tz).date', and so is the

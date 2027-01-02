@@ -13,8 +13,9 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Command;
 
 /// <summary>
-/// The members after a <c>returning</c> that names a reference, or what is under one. They are read as a <c>select</c> of
-/// the same members reads them, so both give one type, and what needs a join is refused: a write gives back its row alone.
+/// What a <c>returning</c> gives that is more than members of the row as they are: a reference or what is under one (#418), a
+/// name, a computed value (127). It is read as a <c>select</c> of the same reads it, so both give one type, and what needs
+/// another row is refused: a write gives back its row alone.
 /// </summary>
 internal sealed class ReturnedMembers
 {
@@ -47,8 +48,17 @@ internal sealed class ReturnedMembers
     /// <summary>What is wrong with them, where the row does not hold one.</summary>
     public IReadOnlyList<DiagnosticInfo> Problems()
     {
+        var unread = new List<DiagnosticInfo>();
+        ReadAll(unread, names: null);
+
+        if (unread.Any(x => x.IsError))
+        {
+            return unread;
+        }
+
+        // A 'select' refuses some of what it can read, and only its plan says so. It says the warnings again.
         var problems = new List<DiagnosticInfo>();
-        ReadAll(problems, names: null);
+        PlanOfSelect(problems, new CalledFunctions());
 
         return problems;
     }
@@ -64,16 +74,38 @@ internal sealed class ReturnedMembers
             return null;
         }
 
-        var (scope, called) = CreateScope([], names: null);
-
-        return Read(_members[0], scope, called);
+        return Read(_members[0], CreateScope([], names: null, new CalledFunctions()));
     }
 
-    /// <summary>The columns that the statement returns and what is made of them, once <see cref="Problems"/> has none.</summary>
-    public ReturnedRow Plan()
+    /// <summary>
+    /// What the statement returns and what is made of it, once <see cref="Problems"/> has none; null where it reads a
+    /// declaration that was refused, which is reported there.
+    /// </summary>
+    /// <param name="called">What the functions that the mutation calls say of it.</param>
+    /// <param name="boundBefore">How many values the statement binds before those of its <c>returning</c>.</param>
+    public ReturnedRow? Plan(CalledFunctions called, int boundBefore)
     {
         var problems = new List<DiagnosticInfo>();
-        var (scope, called) = CreateScope(problems, names: null);
+
+        var planned = PlanOfSelect(problems, called);
+
+        // What they read was judged before, so this is an error of the generator and not of the user.
+        if (problems.Any(x => x.IsError))
+        {
+            throw new InvalidOperationException(
+                $"What '{_command.Name}' returns was judged to be in its row, and has no plan."
+            );
+        }
+
+        return planned is var (plan, binds) ? ReturnedRow.Of(plan, binds, boundBefore) : null;
+    }
+
+    private (ShapePlan Plan, IReadOnlyList<SqlBind> Binds)? PlanOfSelect(
+        List<DiagnosticInfo> problems,
+        CalledFunctions called
+    )
+    {
+        var scope = CreateScope(problems, names: null, called);
         var query = AsQuery();
 
         var context = new PlanningContext(
@@ -95,31 +127,22 @@ internal sealed class ReturnedMembers
                 ? planner.SingleValue(_command.ResultTypeName, query)
                 : planner.Composition(_command.ResultTypeName, query);
 
-        // What they read was judged before, so this is an error of the generator and not of the user.
-        if (plan is null || problems.Count > 0)
-        {
-            throw new InvalidOperationException(
-                $"What '{_command.Name}' returns was judged to be in its row, and has no plan."
-            );
-        }
-
-        return ReturnedRow.Of(plan);
+        return plan is null ? null : (plan, scope.Binds);
     }
 
     private void ReadAll(List<DiagnosticInfo> problems, NameIndex? names)
     {
-        var (scope, called) = CreateScope(problems, names);
+        var scope = CreateScope(problems, names, new CalledFunctions());
 
         foreach (var member in _members)
         {
-            Read(member, scope, called);
+            Read(member, scope);
         }
     }
 
-    private Operand? Read(SelectedMember member, UnitScope scope, CalledFunctions called)
+    private Operand? Read(SelectedMember member, UnitScope scope)
     {
         var joinsBefore = scope.Joins.Count;
-        var computedBefore = called.Members.Count;
         var value = ValueOf(member);
 
         if (new PredicateTranslator(scope).ReadWhole(value) is not { } operand)
@@ -127,33 +150,20 @@ internal sealed class ReturnedMembers
             return null;
         }
 
-        if (called.Members.Count > computedBefore)
+        if (scope.Joins.Count > joinsBefore)
         {
-            scope.Report(
-                DiagnosticDescriptors.FunctionNotCalledHere,
-                value.Location,
-                called.Members[called.Members.Count - 1].Member.Function.Name,
-                "a 'returning'",
-                ReasonsOfNoCall.ReturningTakesWhatIsHeld
-            );
+            scope.Report(DiagnosticDescriptors.InvalidOperand, value.Location, BeyondTheRow(value));
 
             return null;
         }
 
-        if (scope.Joins.Count > joinsBefore)
+        if (SqlInspect.ContainsSubquery(operand.Sql) || SqlInspect.ContainsAggregate(operand.Sql))
         {
             scope.Report(
                 DiagnosticDescriptors.InvalidOperand,
                 value.Location,
-                $"'{value.Path}' is not in the row that 'returning' gives, which holds of a reference its key alone, as '{value.UpTo(2).Path}'; read it in a query"
+                $"'{ExpressionText.Shown(value)}' reads other rows, and 'returning' gives what is made of the row that was written; read it in a query"
             );
-
-            return null;
-        }
-
-        if (operand.Key is null && ReturnedColumns.ColumnOf(operand.Sql) is null)
-        {
-            scope.Report(new RefusedValue(value.Path, value.Location).Refusal());
 
             return null;
         }
@@ -161,13 +171,33 @@ internal sealed class ReturnedMembers
         return operand;
     }
 
-    private (UnitScope Scope, CalledFunctions Called) CreateScope(
+    // Whether it is the path that needs the row of another entity, apart from others in the value that do not.
+    private bool LeavesTheRow(NameExpression path)
+    {
+        var scope = CreateScope([], names: null, new CalledFunctions());
+        new PredicateTranslator(scope).ReadWhole(path);
+
+        return scope.Joins.Count > 0;
+    }
+
+    private string BeyondTheRow(Expression value)
+    {
+        var beyond = value
+            .DescendantsAndSelf()
+            .OfType<NameExpression>()
+            .FirstOrDefault(x => x.Segments.Count > 2 && LeavesTheRow(x));
+
+        return beyond is null
+            ? $"'{ExpressionText.Shown(value)}' reads another row than the one that 'returning' gives; read it in a query"
+            : $"'{beyond.Path}' is not in the row that 'returning' gives, which holds of a reference its key alone, as '{beyond.UpTo(2).Path}'; read it in a query";
+    }
+
+    private UnitScope CreateScope(
         List<DiagnosticInfo> diagnostics,
-        NameIndex? names
+        NameIndex? names,
+        CalledFunctions called
     )
     {
-        var called = new CalledFunctions();
-
         var unit = new UnitContext(
             _command.Name,
             _command.Alias,
@@ -183,11 +213,11 @@ internal sealed class ReturnedMembers
             Names = names,
         };
 
-        return (new UnitScope(unit, diagnostics), called);
+        return new UnitScope(unit, diagnostics);
     }
 
-    private NameExpression ValueOf(SelectedMember member) =>
-        member.Path
+    private Expression ValueOf(SelectedMember member) =>
+        member.Value
         ?? ComputedSelection.ValueOf(_command.Alias, member.Name, member.Location ?? Location);
 
     // The query whose 'select' has the same members.
@@ -217,7 +247,7 @@ internal sealed class ReturnedMembers
             NameLocation: _command.NameLocation
         );
 
-    /// <summary>Those of the command, or null where it returns none of a reference.</summary>
+    /// <summary>Those of the command, or null where it returns members of the row as they are.</summary>
     public static ReturnedMembers? Of(
         CommandModel command,
         CatalogEntity root,
@@ -225,17 +255,27 @@ internal sealed class ReturnedMembers
         EntityCatalog entities,
         NamingConvention convention
     ) =>
-        command.Returning is { RefusedValue: null } returning
-        && returning.Members.Any(x => x.Path is not null || IsReference(root.Model, x.Name))
+        command.Returning is { } returning
+        && returning.Members.Any(x => IsPlanned(x, root, entities))
             ? new ReturnedMembers(command, returning.Members, root, module, entities, convention)
             : null;
 
-    /// <summary>Whether <paramref name="member"/> is a reference to one entity, whose key the row holds.</summary>
-    public static bool IsReference(EntityModel entity, string member) =>
+    /// <summary>Whether a member is read as a <c>select</c> reads it, and not as a column by its name.</summary>
+    public static bool IsPlanned(
+        SelectedMember member,
+        CatalogEntity root,
+        EntityCatalog entities
+    ) =>
+        member.Value is not null
+        || IsReference(root.Model, member.Name)
+        || entities.Functions.Written.RowMembers.Find(root, member.Name) is not null;
+
+    // Whether the row holds its key.
+    private static bool IsReference(EntityModel entity, string member) =>
         entity.References.Any(x => x.Kind == ReferenceKind.Ref && x.Name == member);
 
     /// <summary>
-    /// The optional member that is all the command returns, or null. Where there may be no row, a null of it would not say
+    /// The value that may be missing and is all the command returns, or null. Where there may be no row, a null of it would not say
     /// whether there was one.
     /// </summary>
     public static SelectedMember? LoneOptional(
@@ -253,8 +293,8 @@ internal sealed class ReturnedMembers
 
         var member = returning.Members[0];
 
-        var mayBeMissing = Of(command, root, module, entities, convention) is { } ofReference
-            ? ofReference.Alone() is { CanBeNull: true }
+        var mayBeMissing = Of(command, root, module, entities, convention) is { } planned
+            ? planned.Alone() is { CanBeNull: true }
             : root.Model.Properties.Any(x => x.Name == member.Name && x.IsNullable);
 
         return mayBeMissing ? member : null;

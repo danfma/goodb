@@ -232,46 +232,17 @@ internal enum ReturningKind
     /// <summary><c>returning { alias.a, alias.b }</c> — a distinct projection type.</summary>
     Projection,
 
-    /// <summary><c>returning alias.field</c> — a single scalar value.</summary>
+    /// <summary><c>returning alias.field</c>, or a value that is computed of the row (127) — a single value.</summary>
     Scalar,
 
     /// <summary>The columns of a composite key, which a <c>with</c> binding holds; never written (040).</summary>
     Key,
 }
 
-/// <summary>
-/// A value in a <c>returning</c>, which takes members of the row as they are: <c>name = value</c> (#370), or one that is
-/// computed (#407).
-/// </summary>
-/// <param name="Written">How it starts, as <c>n = …</c> or <c>lower(…)</c>.</param>
-/// <param name="Location">Where it starts.</param>
-internal sealed record RefusedValue(string Written, LocationInfo Location)
-{
-    /// <summary>What is told of it (<c>ORM001</c>).</summary>
-    /// <param name="example">What may be written, as <c>{ o.id }</c>, where it is known.</param>
-    public DiagnosticInfo Refusal(string? example = null) =>
-        new(
-            DiagnosticDescriptors.SyntaxError,
-            Location,
-            new EquatableArray<string>([
-                "'returning' takes members of the row as they are"
-                    + (example is null ? string.Empty : $", as '{example}'")
-                    + $", and no '{Written}'; compute the value in C#, or in a query that reads the row",
-            ])
-        );
-}
-
 /// <summary>An explicit mutation <c>returning</c> shape. <see cref="Members"/> is empty for
 /// <see cref="ReturningKind.Entity"/>, a single member for <see cref="ReturningKind.Scalar"/>, and the
 /// projected members for <see cref="ReturningKind.Projection"/> (FR-008/FR-017).</summary>
-internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<SelectedMember> Members)
-{
-    /// <summary>
-    /// The first value that is written in it and that it does not take, or null. The kind and the members
-    /// say nothing where there is one.
-    /// </summary>
-    public RefusedValue? RefusedValue { get; init; }
-}
+internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<SelectedMember> Members);
 
 /// <summary>How an assignment changes its member.</summary>
 internal enum AssignmentOperator

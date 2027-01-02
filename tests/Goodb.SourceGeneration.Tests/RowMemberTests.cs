@@ -370,13 +370,11 @@ public class RowMemberTests
     [Test]
     [Arguments("update Sale s where s.id == id set { s.net = 1 }")]
     [Arguments("update Sale s where s.id == id set { s.net += 1 }")]
-    [Arguments("update Sale s where s.id == id set { s.total = 1 } returning one s.net")]
-    [Arguments("update Sale s where s.id == id set { s.total = 1 } returning one { s.id; s.net }")]
     [Arguments("insert Line l { l.id = id; l.price = 2; l.amount = 1; l.sale.id = 3; l.cost = 2 }")]
     [Arguments(
         "insert Line l matched by l.id { l.id = id; l.price = 2; l.amount = 1; l.sale.id = 3 } else update { l.cost = 1 }"
     )]
-    public async Task It_is_not_written_and_no_returning_gives_it(string command)
+    public async Task It_is_not_written(string command)
     {
         await Assert
             .That(Reported($"mutation m(id: Int) {{ {command} }}"))

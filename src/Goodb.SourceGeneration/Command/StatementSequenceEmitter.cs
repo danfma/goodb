@@ -66,7 +66,9 @@ internal static class StatementSequenceEmitter
         }
 
         // Of the unit and not of each statement, so that a refusal comes before the first write (067).
-        var readsValues = SessionRequirements.ReadsValues(steps.Select(x => x.Step.Binds));
+        var readsValues = SessionRequirements.ReadsValues(
+            steps.Select(x => x.Step.BindsWithKeptRead)
+        );
 
         var items = ParameterGuards.Emit(w, mutation);
         // Of the statements as they run, where a binding that the caller gave is the value of the caller.

@@ -38,13 +38,7 @@ internal static class MutationMethods
         );
 
     internal static void RequireTimeZones(SourceWriter w, IReadOnlyList<PlannedCommand> steps) =>
-        TimeZoneGuards.Write(
-            w,
-            [
-                .. steps.Select(x => x.Binds),
-                .. steps.Where(x => x.Kept is not null).Select(x => x.Kept!.Binds),
-            ]
-        );
+        TimeZoneGuards.Write(w, [.. steps.Select(x => x.BindsWithKeptRead)]);
 
     // Null when no row came back.
     internal static string RowOrNull(string query, string cancellationToken) =>

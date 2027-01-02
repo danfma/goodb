@@ -466,7 +466,7 @@ O que ele aceita:
 - A coluna tem o tipo do membro, e é `NOT NULL` onde o membro sempre tem um valor. `@column("…")` ao lado de `@stored` dá um nome a ela.
 - No PostgreSQL a coluna recebe o que o corpo dá como está. Sobre uma `String` em uma coluna `citext` ou `char(n)`, que compara de outro
   jeito, ou um `Uuid` em uma coluna `text`, é `ORM710`. Um tipo de número por outro é aceito.
-- Um `check`, uma `policy`, uma chave, `matched by` e `returning` não aceitam membros calculados, com ou sem `@stored`.
+- Um `check`, uma `policy`, uma chave e `matched by` não aceitam membros calculados, com ou sem `@stored`. `returning` aceita os dois.
 
 Outro corpo cria a coluna de novo, o que escreve a tabela inteira: veja
 [Membros calculados que a tabela guarda](migrations.md#membros-calculados-que-a-tabela-guarda). Uma coluna calculada que não é guardada

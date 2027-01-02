@@ -355,16 +355,19 @@ mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
 - `returning u` returns the entity.
 - `returning u.id` returns a scalar.
 - `returning { u.id; u.email }` returns a projection (at least one member; an empty `returning { }` is `ORM001`).
-- It takes members of the row as they are. A computed or renamed value, as `returning u.visits + 1`, `returning lower(u.email)` or
-  `returning { u.id; n = u.visits - 1 }`, is `ORM001`:
-  compute it in C#, or in a query that reads the row.
+- It takes what a `select` takes, as long as the value is of the row: a name with `=`, a computed value, a call and a
+  [computed member](advanced-units.md#computed-members-of-a-row), as `returning { user_id = u.id; n = u.visits - 1 }` or `returning lower(u.email)`. The
+  values are those after the write, and of a `delete` those of the row that it deleted.
+- What needs another row is refused (`ORM065`, or the error of the construct): a member beyond a reference, a collection, an aggregate, a
+  query in parentheses. Read it in a query. A name of a `with` is no value there either.
+- A name stands in a list alone: `returning n = u.visits` is `ORM001`, and so is `returning u { id }`. Write `returning { n = u.visits }` and `returning { u.id }`.
 - Of a reference it takes what the row holds, as a `select` does without a join:
   - **`p.author`** is the key of the reference, as `UserKey`, or `UserKey?` of an optional one. A reference `by (code)` gives the type
     of that key.
   - **`p.author.id`** is one member of the key, also one of several or one that is `shared`. Of an optional reference it is nullable.
   - **`p.author.email`** is not in the row: it is `ORM065`. Read it in a query.
   - A part has the name that it has in the other entity, so `{ p.id; p.author.id }` has two named `Id` in C# and is `ORM028`, as it is in a
-    `select`. `returning` gives no other name: return the reference, `{ p.id; p.author }`, and read `Author.Id`.
+    `select`. Give one another name, `{ p.id; author_id = p.author.id }`, or return the reference, `{ p.id; p.author }`.
 
 <!-- example:uses user, post -->
 ```goql
@@ -385,6 +388,23 @@ mutation drop_drafts() {
 ```csharp
 PublishPostResult? post = await session.PublishPost(id);   // post.Author is a UserKey
 IReadOnlyList<Guid> authors = await session.DropDrafts();
+```
+
+<!-- example:uses user, post -->
+```goql
+mutation rename_user(id: Uuid, email: String) {
+  update User u
+  where u.id == id
+  set { u.email = email }
+  returning one { user_id = u.id; size = length(u.email) }
+}
+
+mutation open_drafts() {
+  update Post p
+  where p.status == "draft"
+  set { p.status = "open" }
+  returning length(p.title)
+}
 ```
 
 In a `with` binding, an `insert` without `returning` still binds the primary key of the written row (`p.author = u`).
@@ -894,7 +914,7 @@ A binding holds **one value**, and the build checks that the value fits each mem
 | The binding's command | The value |
 | --- | --- |
 | `insert` without `returning` | The primary key of the new row |
-| `returning x.member` of an `insert`, `returning one x.member` of an `update` or a `delete` | That member, or that part of a reference (`x.author.id`) |
+| `returning x.member` of an `insert`, `returning one x.member` of an `update` or a `delete` | That member, or that part of a reference (`x.author.id`). A computed value too, as `returning one x.visits + 1` |
 | The same with a reference, as `returning one x.author` | Its key, as an `insert` of the other entity gives it. Of a reference `by` another key it is `ORM045`: bind a part |
 | `update` or `delete` without `returning` | The number of affected rows (`Int`) |
 | `returning x`, `returning { ... }`, or the list of an `update` or a `delete` without `one` | None: build error `ORM045` |

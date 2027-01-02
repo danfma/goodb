@@ -124,10 +124,10 @@ public sealed class RefusedQueryTests
         await Assert.That(errors).IsEquivalentTo([expected]);
     }
 
-    // 'returning' takes members alone, and 'with' a command: neither reads the query as anything else.
+    // 'returning' takes what is of the row, and 'with' a command: neither reads the query as anything else.
     [Test]
-    [Arguments($"{Update}h.count = 1 }} returning {Query}", "ORM001 at '('")]
-    [Arguments($"{Update}h.count = 1 }} returning {{ h.id; {Query} }}", "ORM001 at '('")]
+    [Arguments($"{Update}h.count = 1 }} returning {Query}", "ORM140 at 'from'")]
+    [Arguments($"{Update}h.count = 1 }} returning {{ h.id; {Query} }}", "ORM140 at 'from'")]
     [Arguments($"with x = {Query}; delete Holder h where h.name == x", "ORM001 at 'from'")]
     [Arguments($"let x = {Query}; delete Holder h where h.name == x", "ORM001 at 'let'")]
     public async Task A_query_where_no_value_is_taken_tells_one_error(
@@ -135,7 +135,7 @@ public sealed class RefusedQueryTests
         string expected
     )
     {
-        await Assert.That(ErrorsOf(command)).IsEquivalentTo([expected]);
+        await Assert.That(string.Join(", ", ErrorsOf(command))).IsEqualTo(expected);
     }
 
     [Test]

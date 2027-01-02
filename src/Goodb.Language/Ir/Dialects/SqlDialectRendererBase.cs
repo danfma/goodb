@@ -323,9 +323,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     protected virtual string RenderSelectKeptRows(SelectKeptRowsStatement kept)
     {
-        var returned = kept.Returning.Select(x =>
-            RenderRead("__t." + Quote(x.Column), x) ?? ("__t." + Quote(x.Column))
-        );
+        var returned = kept.Returning.Select(x => RenderReturned(x, "__t"));
 
         var predicates = kept.Key.Select(
             (col, i) =>
@@ -2602,16 +2600,29 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return sb.Append(" WHERE ").Append(string.Join(" AND ", conditions)).Append(')').ToString();
     }
 
-    protected void AppendReturning(StringBuilder sb, IReadOnlyList<ColumnExpr>? columns)
+    protected void AppendReturning(StringBuilder sb, IReadOnlyList<SqlExpr>? columns)
     {
         if (columns is null || columns.Count == 0)
         {
             return;
         }
 
-        var returned = columns.Select(x => RenderRead(Quote(x.Column), x) ?? Quote(x.Column));
+        sb.Append(" RETURNING ").Append(string.Join(", ", columns.Select(x => RenderReturned(x))));
+    }
 
-        sb.Append(" RETURNING ").Append(string.Join(", ", returned));
+    /// <summary>A column of the written row, or what is computed of it (127), as the statement gives it back.</summary>
+    /// <param name="value">The value, whose columns have no alias.</param>
+    /// <param name="source">The name of what has its columns, where there is more than the written row; else null.</param>
+    protected string RenderReturned(SqlExpr value, string? source = null)
+    {
+        var sql = value switch
+        {
+            ColumnExpr x => (source is null ? string.Empty : source + ".") + Quote(x.Column),
+            _ when source is null => RenderExpr(value),
+            _ => RenderExpr(ReturnedValues.From(source, value)),
+        };
+
+        return RenderRead(sql, value) ?? sql;
     }
 
     private static (bool NeedsKeyword, bool NeedsStart) AppendPlainAndAdvance(
