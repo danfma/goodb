@@ -38,7 +38,11 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
         var lacking = new List<string>();
         var scriptless = new List<string>();
         var givers = new HashSet<PreparedMigration>();
-        var warnings = new List<string>(tables.ClosedByRowSecurity.Select(Closed));
+
+        var warnings = new List<string>(
+            await ClosedAsync(catalog, source, tables, applied, cancellationToken)
+                .ConfigureAwait(false)
+        );
 
         foreach (var table in tables.Reachable.Where(x => x.Declared.Policies.Count > 0))
         {
@@ -96,9 +100,71 @@ internal sealed record PolicyReview(IReadOnlyList<string> Lacking, IReadOnlyList
         return new PolicyReview([.. lacking, .. scriptless], warnings);
     }
 
-    private static string Closed(string table) =>
-        $"Table {table} has row level security enabled and no policy, so a role that does not own it reads none of its "
-        + $"rows. Run `ALTER TABLE {table} DISABLE ROW LEVEL SECURITY`, or declare a `postgres::policy(…)`.";
+    // The tables with row level security that no policy opens, of the schema or of the database. A policy of the schema that
+    // is missing is told as that (ORM554), and one that a pending migration gives needs no declaration: it needs 'apply',
+    // and the migration is told of as pending.
+    private static async ValueTask<IReadOnlyList<string>> ClosedAsync(
+        ITableLookup catalog,
+        IMigrationSource source,
+        TableReview tables,
+        IReadOnlyList<MigrationName> applied,
+        CancellationToken cancellationToken
+    )
+    {
+        var closed = new List<RowSecuredTable>();
+
+        foreach (var secured in tables.RowSecured.Where(x => x.Table.Declared.Policies.Count == 0))
+        {
+            var hasPolicy = await catalog
+                .HasPolicyAsync(secured.Table, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!hasPolicy)
+            {
+                closed.Add(secured);
+            }
+        }
+
+        if (closed.Count == 0)
+        {
+            return [];
+        }
+
+        var pending = source.Sequence.Migrations.Select(x => x.File.Name).Except(applied);
+
+        var later = source.TablesAfter([.. applied, .. pending]);
+
+        return
+        [
+            .. closed
+                .Where(x => FoundIn(later, x.Table) is not { Declared.Policies.Count: > 0 })
+                .Select(Closed),
+        ];
+    }
+
+    // What the table is once the pending migrations ran, whatever its name is then. One that left is looked for by its name,
+    // as the table of a collection that becomes an entity is the same one, of another entity.
+    private static PhysicalTable? FoundIn(
+        IReadOnlyList<PhysicalTable> later,
+        PhysicalTable table
+    ) =>
+        later.FirstOrDefault(x => x.Id == table.Id && x.EntityId == table.EntityId)
+        ?? later.FirstOrDefault(x =>
+            x.Table.Schema == table.Table.Schema && x.Table.Name == table.Table.Name
+        );
+
+    private static string Closed(RowSecuredTable secured)
+    {
+        var (name, table) = secured;
+
+        var declaring =
+            table.Id == table.EntityId ? "its entity" : "the entity that owns the collection";
+
+        return $"Table {name} has row level security enabled and no policy, so a role that is held to it (the owner too, "
+            + $"with FORCE) reads none of its rows. Declare a `postgres::policy(…)` on {declaring} if its rows are to be "
+            + "kept apart, or create a policy with `USING (false)` by hand if the table is closed on purpose. "
+            + $"`ALTER TABLE {name} DISABLE ROW LEVEL SECURITY` shows all of its rows to every role with a grant.";
+    }
 
     private static string Widening(PolicyFindings found) =>
         $"{found.Table} has permissive policies that the schema does not have: {string.Join(", ", found.Others)}. "

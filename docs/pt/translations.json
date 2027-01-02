@@ -24,11 +24,11 @@
     "code": "41d3c173ac90bd9022da2ea6b196413e5e45f8020a32632c2327b261f3ebe288"
   },
   "guides/migrations.md": {
-    "source": "c86ec9d5c02b78409f10ee83b678a2dfa956232592213fd4a27a07c76395881a",
+    "source": "c2c892f27d41a5ac13d19b1eeb3896b09d307f89aeb335dda93eb37cbdb67a74",
     "code": "94ce63ab63396049c2b49c3cf04cc8c731073c4db634e2c0978980838c0d563e"
   },
   "guides/multi-tenancy.md": {
-    "source": "e616b692f8e06433d40c64f45bd4616e221738a2cbc013eb1eec63e887cdfd53",
+    "source": "5331575a784add4d929e0ad5605137c29e49b6fbf902acfb8e1988b257c5988f",
     "code": "360b9a282a40b6dab26c0090ebb96d6a47e6b5bc8a787064143c7a4fc0410217"
   },
   "guides/mutations.md": {

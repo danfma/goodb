@@ -117,6 +117,13 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
     }
 
     /// <inheritdoc/>
+    /// <remarks>SQLite has no policies.</remarks>
+    public ValueTask<bool> HasPolicyAsync(
+        PhysicalTable table,
+        CancellationToken cancellationToken
+    ) => ValueTask.FromResult(false);
+
+    /// <inheritdoc/>
     /// <remarks>SQLite has no policies: what is of PostgreSQL alone is not looked for.</remarks>
     public ValueTask<PolicyFindings> PoliciesOfAsync(
         PhysicalTable table,

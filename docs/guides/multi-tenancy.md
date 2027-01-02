@@ -543,10 +543,14 @@ The `goodb migration` command writes and applies session values and policies:
   PostgreSQL: Goodb drops policies only by the names of those of the schema.
 - The three also name each other permissive policy of such a table, with its roles: PostgreSQL joins them with `OR`.
 - The three also warn of a table of an entity or of a collection that has row level security enabled while neither the schema nor the
-  database has a policy for it: a role that does not own it reads none of its rows, with no error. That is what a `DROP POLICY` by hand
-  leaves. With `FORCE ROW LEVEL SECURITY` the owner reads none either. If the rows are to be kept apart, declare a policy. The
-  `ALTER TABLE … DISABLE ROW LEVEL SECURITY` of the message shows all of them to every role with a grant. A table with a policy that the
-  schema does not have is not told of here, so one that is closed on purpose says so with `USING (false)`. Neither is an `external entity`.
+  database has a policy for it: a role that does not own it reads none of its rows, with no error, and with `FORCE ROW LEVEL SECURITY`
+  the owner reads none either. That is what a `DROP POLICY` by hand leaves. `status --strict` exits with 1 then. What to do depends on the table:
+  - Its rows are to be kept apart: declare a `postgres::policy(…)` on the entity, or on the one that owns the collection.
+  - It is closed on purpose: say so with a policy by hand, `CREATE POLICY closed ON app.note USING (false);`. A table with a policy that
+    the schema does not have is not told of here.
+  - Every role with a grant may read all of its rows: `ALTER TABLE app.note DISABLE ROW LEVEL SECURITY;`.
+
+  A table whose policy comes with a pending migration is not told of, as `apply` gives it. Neither is an `external entity`.
 - `create` makes the policy of a table that is adopted, and does not only say it:
   [taking over a table with row level security](existing-databases.md#taking-over-a-table-that-has-row-level-security).
 

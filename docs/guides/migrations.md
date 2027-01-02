@@ -722,7 +722,7 @@ alter entity Address {
 - **The entity needs a policy of its own for every role**, as the first one above. If it is to have none, write
   `ALTER TABLE app.customer_addresses DISABLE ROW LEVEL SECURITY;` beside the `DROP POLICY`. Row level security stays on after
   the policy is gone, and then every role but the owner of the table reads no rows, with no error. `status` and `baseline` warn of such
-  a table, and `apply` once it ran, with the statement to run.
+  a table, and `apply` once it ran. Without row level security every role with a grant reads all of its rows.
 - `apply` asks for `--allow-destructive`, since the file says `drop addresses`. Nothing is dropped: the `run` is empty. Read what
   else is pending before you give it.
 - It is one migration, in one transaction, so no other connection sees the table without a policy. SQLite runs the same file,

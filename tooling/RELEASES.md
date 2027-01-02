@@ -228,8 +228,11 @@
 
 - On PostgreSQL `status` and `baseline`, and `apply` once it ran, warn of a table of an entity or of a collection that has row level
   security enabled while neither the schema nor the database has a policy for it, as a `DROP POLICY` by hand leaves it. A role that does not
-  own it reads none of its rows, and nothing said so. The warning has the `ALTER TABLE … DISABLE ROW LEVEL SECURITY` to run, and
-  `status --strict` ends with 1. Nothing is run for it.
+  own it reads none of its rows, and nothing said so. Nothing is run for it, and a table whose policy comes with a pending migration is not told of.
+- **`status --strict` ends with 1 on such a table now**, where it ended with 0. Where the rows are to be kept apart, declare a
+  `postgres::policy(…)`. Where the table is closed on purpose, say so with a policy by hand, which the warning takes for an answer:
+  `CREATE POLICY closed ON app.note USING (false);`. `ALTER TABLE … DISABLE ROW LEVEL SECURITY` ends the warning too, and shows all of its
+  rows to every role with a grant.
 
 ### Documentation — a database whose policy is for a role (#417)
 

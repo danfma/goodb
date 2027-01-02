@@ -4,6 +4,11 @@ using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Applying;
 
+/// <summary>A table that has row level security in the database.</summary>
+/// <param name="QuotedName">Its name, as the database quotes it.</param>
+/// <param name="Table">The table of the applied migrations.</param>
+internal sealed record RowSecuredTable(string QuotedName, PhysicalTable Table);
+
 /// <summary>
 /// The tables and columns of the applied migrations that are not in a database (<c>ORM665</c>): one line for each table,
 /// which names the migration that made what is missing, and one for each column that the database computes otherwise (116).
@@ -20,11 +25,8 @@ internal sealed record TableReview(
     /// <summary>The columns that the database computes (116) whose expressions were not compared, with the reason.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
-    /// <summary>
-    /// The tables, as the database quotes them, that have row level security and no policy, neither in the applied
-    /// migrations nor in the database (#465).
-    /// </summary>
-    public IReadOnlyList<string> ClosedByRowSecurity { get; init; } = [];
+    /// <summary>The tables that have row level security in the database, with a policy or without one (#465).</summary>
+    public IReadOnlyList<RowSecuredTable> RowSecured { get; init; } = [];
 
     /// <param name="catalog">The tables of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
@@ -41,7 +43,7 @@ internal sealed record TableReview(
         var kept = source.KeptColumnsAfter(applied);
         var lacking = new List<string>();
         var warnings = new List<string>();
-        var closed = new List<string>();
+        var secured = new List<RowSecuredTable>();
         var translation = source.Sequence.Database.Translation;
         var gone = new HashSet<TableRef>();
         var goneColumns = new Dictionary<TableRef, HashSet<string>>();
@@ -72,10 +74,9 @@ internal sealed record TableReview(
                 continue;
             }
 
-            // A policy of the schema that is missing is told as that (ORM554).
-            if (looked.IsClosedByRowSecurity && table.Declared.Policies.Count == 0)
+            if (looked.HasRowSecurity)
             {
-                closed.Add(name);
+                secured.Add(new RowSecuredTable(name, table));
             }
 
             var computed = table
@@ -137,7 +138,7 @@ internal sealed record TableReview(
         )
         {
             Warnings = warnings,
-            ClosedByRowSecurity = closed,
+            RowSecured = secured,
         };
     }
 

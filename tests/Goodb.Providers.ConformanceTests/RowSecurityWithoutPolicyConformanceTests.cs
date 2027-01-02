@@ -8,7 +8,7 @@ namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
 /// #465: a table of the schema with row level security and no policy, neither in the schema nor in the database, hides its rows
-/// from every role but its owner, and nothing fails. <c>status</c>, <c>baseline</c> and <c>apply</c> tell of it.
+/// from every role that is held to it, and nothing fails. <c>status</c>, <c>baseline</c> and <c>apply</c> tell of it.
 /// </summary>
 public sealed class RowSecurityWithoutPolicyConformanceTests
 {
@@ -21,7 +21,11 @@ public sealed class RowSecurityWithoutPolicyConformanceTests
     private const string EnabledOnBoth =
         "ALTER TABLE app.note ENABLE ROW LEVEL SECURITY; ALTER TABLE app.note_tags ENABLE ROW LEVEL SECURITY;";
 
-    private static readonly string[] BothTold = [Told("note"), Told("note_tags")];
+    private static readonly string[] BothTold =
+    [
+        Told("note", "its entity"),
+        Told("note_tags", "the entity that owns the collection"),
+    ];
 
     [Test]
     public async Task Status_tells_of_an_entity_and_of_the_table_of_a_collection_until_the_statement_ran()
@@ -35,9 +39,164 @@ public sealed class RowSecurityWithoutPolicyConformanceTests
         await Assert.That(status.Divergences).IsEmpty();
         await Assert.That(status.Warnings).IsEquivalentTo(BothTold);
 
-        await database.ExecuteAsync(string.Join(';', status.Warnings.Select(x => x.Split('`')[1])));
+        var opening = status.Warnings.Select(x =>
+            x.Split('`').Single(y => y.StartsWith("ALTER TABLE", StringComparison.Ordinal))
+        );
+
+        await database.ExecuteAsync(string.Join(';', opening));
 
         await Assert.That((await StatusAsync(database, Open)).Warnings).IsEmpty();
+    }
+
+    // The message says that with FORCE the owner reads nothing either.
+    [Test]
+    [Arguments("", "1")]
+    [Arguments("ALTER TABLE app.note FORCE ROW LEVEL SECURITY;", "0")]
+    public async Task A_table_is_told_of_with_FORCE_too_where_its_owner_reads_no_row_either(
+        string force,
+        string rowsOfTheOwner
+    )
+    {
+        await using var database = await AppliedAsync(Open);
+
+        await database.ExecuteAsync(
+            $"""
+            INSERT INTO app.note (id, tenant_id) VALUES (1, '11111111-1111-1111-1111-111111111111');
+            GRANT USAGE ON SCHEMA app TO PUBLIC;
+            ALTER TABLE app.note OWNER TO pg_monitor;
+            ALTER TABLE app.note ENABLE ROW LEVEL SECURITY;
+            {force}
+            """
+        );
+
+        var seen = await database.RunWithPsqlAsync(
+            """
+            SET ROLE pg_monitor;
+            DO $$ BEGIN RAISE NOTICE 'rows %', (SELECT count(*) FROM app.note); END $$;
+            """,
+            stopsAtAnError: true
+        );
+
+        await Assert.That(seen).Contains($"rows {rowsOfTheOwner}\n");
+
+        await Assert
+            .That((await StatusAsync(database, Open)).Warnings)
+            .IsEquivalentTo([Told("note", "its entity")]);
+    }
+
+    // What needs 'apply' needs no declaration, and the state says that a migration is pending.
+    [Test]
+    [Arguments("alter entity Note { add body: String? }", "note note_tags")]
+    [Arguments("alter entity Note { add postgres::policy(tenant_id == session.tenant_id) }", "")]
+    [Arguments(
+        "rename entity app.Note to app.Memo; "
+            + "alter entity Memo { add postgres::policy(tenant_id == session.tenant_id) }",
+        ""
+    )]
+    [Arguments(
+        """
+            create session tag: String
+            declare {
+              alter entity Note { drop tags }
+              create @table("note_tags") entity Tag {
+                note: Note @when_deleted(delete); value: String
+                rules { primary(note, value) }
+              }
+            } run {}
+            alter entity Tag { add postgres::policy(value == session.tag) }
+            """,
+        "note"
+    )]
+    [Arguments(
+        """
+            create session tag: String
+            declare {
+              alter entity Note { drop tags }
+              create entity NoteTags {
+                note: Note @when_deleted(delete); value: String
+                rules { primary(note, value) }
+              }
+            } run {}
+            alter entity NoteTags { add postgres::policy(value == session.tag) }
+            """,
+        "note"
+    )]
+    public async Task A_table_that_a_pending_migration_gives_a_policy_is_not_told(
+        string pending,
+        string told
+    )
+    {
+        var second = $"module app\n{pending}";
+        await using var database = await AppliedAsync(Open);
+        await database.ExecuteAsync(EnabledOnBoth);
+
+        var before = await StatusAsync(database, Open, second);
+
+        await Assert.That(before.Standing).IsEqualTo(Standing.Pending);
+        await Assert.That(before.Warnings).IsEquivalentTo(Expected());
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(Open, second),
+            allowDestructive: true
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        var after = await StatusAsync(database, Open, second);
+
+        await Assert.That(after.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(after.Warnings).IsEquivalentTo(Expected());
+
+        string[] Expected() =>
+            [.. BothTold.Where(x => told.Split(' ').Any(y => x.Contains($".\"{y}\" has")))];
+    }
+
+    // The policy is of another table then, which only takes the name.
+    [Test]
+    public async Task A_table_whose_name_a_pending_migration_gives_to_one_with_a_policy_is_told()
+    {
+        const string swapped = """
+            module app
+            rename entity app.Note to app.Memo
+            create entity Note { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session.tenant_id) } }
+            """;
+
+        await using var database = await AppliedAsync(Open);
+        await database.ExecuteAsync("ALTER TABLE app.note ENABLE ROW LEVEL SECURITY");
+
+        await Assert
+            .That((await StatusAsync(database, Open, swapped)).Warnings)
+            .IsEquivalentTo([Told("note", "its entity")]);
+    }
+
+    // A database where no table has it keeps its number of round trips.
+    [Test]
+    public async Task The_policies_are_asked_only_of_a_table_with_row_level_security()
+    {
+        await using var database = await AppliedAsync(Open);
+        var usual = await QueriesAsync();
+
+        await database.ExecuteAsync("ALTER TABLE app.note ENABLE ROW LEVEL SECURITY");
+
+        await Assert.That(await QueriesAsync()).IsEqualTo(usual + 1);
+
+        async Task<int> QueriesAsync()
+        {
+            await using var inner = await database.DataSource.OpenAsync();
+            await using var counting = new CountingSession(inner);
+
+            var directory = Directory(Open);
+
+            await SchemaReview.OfAsync(
+                counting,
+                directory,
+                [.. directory.Sequence.Migrations.Select(x => x.File.Name)],
+                new ScriptCommand("postgres", HistorySchema.Default, null),
+                default
+            );
+
+            return counting.QueryCount;
+        }
     }
 
     [Test]
@@ -91,7 +250,7 @@ public sealed class RowSecurityWithoutPolicyConformanceTests
 
         await database.ExecuteAsync(
             "ALTER TABLE app.note ENABLE ROW LEVEL SECURITY; "
-                + $"CREATE POLICY own ON app.note AS {kind} TO pg_monitor USING (true)"
+                + $"CREATE POLICY own ON app.note AS {kind} TO pg_monitor USING (false)"
         );
 
         await Assert.That((await StatusAsync(database, Open)).Warnings).IsEmpty();
@@ -178,10 +337,12 @@ public sealed class RowSecurityWithoutPolicyConformanceTests
         await Assert.That((await StatusAsync(database, policed, removed)).Warnings).IsEmpty();
     }
 
-    private static string Told(string table) =>
-        $"Table \"app\".\"{table}\" has row level security enabled and no policy, so a role that does not own it reads "
-        + $"none of its rows. Run `ALTER TABLE \"app\".\"{table}\" DISABLE ROW LEVEL SECURITY`, or declare a "
-        + "`postgres::policy(…)`.";
+    private static string Told(string table, string declaring) =>
+        $"Table \"app\".\"{table}\" has row level security enabled and no policy, so a role that is held to it (the owner "
+        + "too, with FORCE) reads none of its rows. Declare a `postgres::policy(…)` on "
+        + $"{declaring} if its rows are to be kept apart, or create a policy with `USING (false)` by hand if the table is "
+        + $"closed on purpose. `ALTER TABLE \"app\".\"{table}\" DISABLE ROW LEVEL SECURITY` shows all of its rows to every "
+        + "role with a grant.";
 
     private static async Task<AppliedDatabase> AppliedAsync(string text)
     {

@@ -128,7 +128,8 @@ public sealed class StatusStrictUseCases
         await Assert
             .That(relaxed.Error)
             .Contains("warning:")
-            .And.Contains("Run `ALTER TABLE \"app\".\"title\" DISABLE ROW LEVEL SECURITY`");
+            .And.Contains("Table \"app\".\"title\" has row level security enabled and no policy")
+            .And.Contains("`ALTER TABLE \"app\".\"title\" DISABLE ROW LEVEL SECURITY`");
 
         var strict = await StatusAsync("--strict");
 

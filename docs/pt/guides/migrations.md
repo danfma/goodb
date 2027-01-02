@@ -754,7 +754,7 @@ alter entity Address {
 - **A entidade precisa de uma policy própria para toda role**, como a primeira acima. Se ela não deve ter nenhuma, escreva
   `ALTER TABLE app.customer_addresses DISABLE ROW LEVEL SECURITY;` ao lado do `DROP POLICY`. O row level security continua ligado
   depois que a policy sai, e então nenhuma role além da dona da tabela lê qualquer linha, sem erro. O `status` e o `baseline` avisam de
-  uma tabela assim, e o `apply` depois de rodar, com a instrução a executar.
+  uma tabela assim, e o `apply` depois de rodar. Sem o row level security, toda role com um grant lê todas as linhas dela.
 - O `apply` pede `--allow-destructive`, pois o arquivo diz `drop addresses`. Nada é descartado: o `run` está vazio. Leia o que
   mais está pendente antes de passá-la.
 - É uma única migration, em uma única transação, então nenhuma outra conexão vê a tabela sem uma policy. O SQLite roda o mesmo arquivo,

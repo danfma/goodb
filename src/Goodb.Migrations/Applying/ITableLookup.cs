@@ -13,11 +13,8 @@ internal sealed record TableFindings(IReadOnlyList<string> Missing, IReadOnlyLis
 /// <param name="Columns">The columns of it that are there; null when the table is not.</param>
 internal sealed record FoundColumns(string Name, IReadOnlySet<string>? Columns)
 {
-    /// <summary>
-    /// Whether the table has row level security enabled and no policy at all, so that no role that is held to it reads a
-    /// row (#465).
-    /// </summary>
-    public bool IsClosedByRowSecurity { get; init; }
+    /// <summary>Whether the table has row level security enabled, with a policy or without one (#465).</summary>
+    public bool HasRowSecurity { get; init; }
 }
 
 /// <summary>Looks in a database for the tables of a replayed schema (031, "baseline"; 049, external entities).</summary>
@@ -34,7 +31,7 @@ internal interface ITableLookup
         CancellationToken cancellationToken
     );
 
-    /// <summary>Which columns of a table are in the database, and whether row level security closes it.</summary>
+    /// <summary>Which columns of a table are in the database, and whether it has row level security.</summary>
     /// <param name="table">A table of the replayed state.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     ValueTask<FoundColumns> ColumnsThereAsync(
@@ -51,6 +48,11 @@ internal interface ITableLookup
         ColumnDef column,
         CancellationToken cancellationToken
     );
+
+    /// <summary>Whether the table has any policy in the database, whoever made it.</summary>
+    /// <param name="table">A table of the replayed state.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    ValueTask<bool> HasPolicyAsync(PhysicalTable table, CancellationToken cancellationToken);
 
     /// <summary>What the database has of the policies of a table, which its entity declares.</summary>
     /// <param name="table">A table of the replayed state, whose entity has a policy.</param>

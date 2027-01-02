@@ -186,6 +186,16 @@ public sealed class CollectionTableMigrationConformanceTests
         await Assert.That(report.Refusal?.Message).IsNull();
         await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
         await Assert.That(status.Warnings).Count().IsEqualTo(besideTheDrop.Length == 0 ? 1 : 0);
+
+        await Assert
+            .That(status.Warnings)
+            .All(x =>
+                x.StartsWith(
+                    "Table \"app\".\"customer_addresses\" has row level security enabled and no policy",
+                    StringComparison.Ordinal
+                )
+            );
+
         await Assert.That(seen).Contains($"rows {rowsRead}\n");
     }
 

@@ -116,8 +116,9 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   itself. PostgreSQL takes more: one with `INCLUDE` or `NULLS NOT DISTINCT` becomes another constraint without a word, and the part
   of a partitioned index one that keeps that index from being dropped (#430). Whether an operator class is the default one is read
   off `pg_get_indexdef`, which writes only one that is not.
-- `PolicyReview` asks the policies of the tables that have one in the schema alone. Of the others it knows whether they have row level
-  security and no policy, which the query of the columns brings, as that one runs for every table anyway (`FoundColumns`, #465).
+- `PolicyReview` asks the policies of the tables that have one in the schema. Of another it asks only whether it has any, and only where
+  it has row level security, which the query of the columns brings. That query runs for every table, so it never reads `pg_policy`:
+  a role that may not read that catalog would then fail where no table has row level security too (#465).
 - Never compare the condition of the catalog with the text of the schema: PostgreSQL writes it back in words of its own.
   `PostgreSqlIndexCondition` has PostgreSQL write both. One that cannot be compared is a warning, and never a refusal.
   `PostgreSqlIndexKey` does the same for a call in the key, with its collation; there a difference is another index
